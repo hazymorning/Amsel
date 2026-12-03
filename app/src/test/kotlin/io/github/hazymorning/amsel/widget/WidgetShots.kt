@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import android.util.SizeF
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.testing.ScreenshotTest
 import io.github.hazymorning.amsel.testing.ShotVariant
 import io.github.hazymorning.amsel.ui.theme.isNight
@@ -29,6 +31,8 @@ class WidgetShots : ScreenshotTest() {
     @Test fun states() = snap("widget_states", ShotVariant.entries) { HomeScreen { States() } }
 
     @Test fun resting() = snap("widget_resting", Large, qualifiers = "h1000dp") { HomeScreen { Resting() } }
+
+    @Test fun picker() = snap("widget_picker", Days) { HomeScreen { Picker() } }
 
     @Test fun roomy() = snap("widget_roomy") { HomeScreen { Roomy() } }
 
@@ -136,6 +140,17 @@ class WidgetShots : ScreenshotTest() {
     }
 
     @Composable
+    private fun Picker() {
+        val size = WidgetSample.card
+        Box(Modifier.offset(x = Margin, y = Top).size(size.width.dp, size.height.dp)) {
+            AndroidView(
+                factory = { RemoteViews(it.packageName, R.layout.widget_preview_rest).apply(it, FrameLayout(it)) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Composable
     private fun HomeScreen(content: @Composable () -> Unit) {
         val wallpaper = if (MaterialTheme.colorScheme.isNight) NightWallpaper else DayWallpaper
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(wallpaper))) { content() }
@@ -199,5 +214,6 @@ class WidgetShots : ScreenshotTest() {
         val Rooms = listOf(WidgetSpeaker("kitchen", "Kitchen"), WidgetSpeaker("living", "Living room"))
 
         val Large = listOf(ShotVariant.Light, ShotVariant.LargeFont)
+        val Days = listOf(ShotVariant.Light, ShotVariant.Dark)
     }
 }
