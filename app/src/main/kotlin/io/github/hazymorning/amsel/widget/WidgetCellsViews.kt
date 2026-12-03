@@ -2,7 +2,6 @@ package io.github.hazymorning.amsel.widget
 
 import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
 import android.view.Gravity
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
@@ -27,15 +26,9 @@ internal class WidgetCellsViews(
     private val look: WidgetContent,
     private val pictures: WidgetBitmaps,
     private val tone: WidgetColors,
-    cover: WidgetCover?,
     private val taps: Boolean,
     private val px: (Float) -> Int,
 ) {
-    /** Android 12 and later only: tinting the cell needs RemoteViews.setColorStateList. */
-    private val accent: WidgetAccent? = cover?.accent?.takeIf {
-        setup.style.covered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    }
-
     fun shown(fit: WidgetFit): List<IndexedSlot> = setup.shown(look, fit.buttons)
 
     fun row(
@@ -118,10 +111,8 @@ internal class WidgetCellsViews(
             setInt(cell, "setBackgroundResource", background)
             val drawn = button?.glyphFor(look) ?: R.drawable.ic_speaker
             setImageViewResource(glyph, drawn)
-            val accent = accent.takeIf { filled }
-            cellArgb(cell, accent?.cell)
+            clearTint(cell)
             when {
-                accent != null -> glyphArgb(glyph, accent.glyph)
                 filled -> glyphColor(context, glyph, tone.onDisc)
                 button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet)
                 else -> glyphColor(context, glyph, tone.glyph)
@@ -131,7 +122,6 @@ internal class WidgetCellsViews(
         }
 
     fun press(index: Int, slot: WidgetSlot): PendingIntent = when {
-        !look.signedIn -> open(context, null)
         slot.button == WidgetButton.Speakers -> open(context, DeepLink.Speakers)
         slot.button == WidgetButton.UpNext -> open(context, DeepLink.UpNext)
         slot.button == WidgetButton.Group -> open(context, DeepLink.Group)

@@ -21,9 +21,9 @@ data class WidgetContent(
     /** Null while nothing plays. */
     val title: String? = null,
     val subtitle: String? = null,
-    /** At [COVER_PX], for the blurred background. */
+    /** At [COVER_PX], for the cover's hue. */
     val art: String? = null,
-    /** At [ART_PX], for covers shown sharp and the Darkened background. */
+    /** At [ART_PX], for covers shown sharp. */
     val artLarge: String? = null,
     val playing: Boolean = false,
     /** A book or an episode. */
@@ -49,11 +49,14 @@ data class WidgetContent(
 ) {
     val hasTime: Boolean get() = signedIn && title != null && durationMs > 0 && (clockMs != null || restMs != null)
 
+    /** Nothing to show: signed out, or nothing plays. */
+    val resting: Boolean get() = !signedIn || title == null
+
     /** For stored content read after a restart: not playing, position unknown. */
     fun atRest(): WidgetContent = copy(playing = false, failure = null, clockMs = null, restMs = null)
 }
 
-/** Small: the cover is scaled down to [WidgetArt.SIDE] for the blur. */
+/** Small: only the cover's hue is read from it. */
 const val COVER_PX = 128
 
 /** For covers shown sharp: a 4 × 3 player on a 411 dp phone shows one of 162 dp, 486 px at xxhdpi. */

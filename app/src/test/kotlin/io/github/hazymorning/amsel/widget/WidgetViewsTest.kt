@@ -65,7 +65,7 @@ class WidgetViewsTest {
     @Test fun playAndTheEndStayWhereFewFit() {
         val shown = { size: SizeF -> drawn(WidgetSample.music, size = size).cells().map { it.contentDescription } }
         assertEquals(listOf("Speakers", "Pause", "Next"), shown(WidgetSample.row))
-        // The owner's phone: two cells are 162 dp wide.
+        // A phone whose two cells are 162 dp wide.
         assertEquals(listOf("Pause", "Next"), shown(SizeF(162f, 96f)))
         assertEquals(listOf("Shuffle, off", "Favourite, on", "Speakers", "Pause", "Next"), shown(WidgetSample.player))
         assertEquals("Pause", drawn(WidgetSample.music, size = WidgetSample.tile).contentDescription)
@@ -129,18 +129,28 @@ class WidgetViewsTest {
         assertEquals(3, widget.findViewById<TextView>(R.id.widget_title).maxLines)
     }
 
-    @Test fun nothingPlayingSaysSo() {
+    @Test fun nothingPlayingRestsWithTheBlackbird() {
         val widget = drawn(WidgetSample.idle)
-        assertEquals("Bedroom", widget.text(R.id.widget_speaker))
-        assertEquals("Not playing", widget.text(R.id.widget_title))
-        assertEquals(false, widget.shows(R.id.widget_subtitle))
+        assertEquals("Amsel", widget.text(R.id.widget_title))
+        assertEquals("Quiet", widget.text(R.id.widget_subtitle))
+        assertEquals(true, widget.shows(R.id.widget_bird))
+        assertEquals(0, widget.cells().size)
+        assertEquals("Bedroom. Not playing", widget.contentDescription)
     }
 
     @Test fun signedOutAsksToSignIn() {
         val widget = drawn(WidgetSample.signedOut)
-        assertEquals("Sign in to Amsel", widget.text(R.id.widget_title))
-        assertEquals(false, widget.shows(R.id.widget_speaker_glyph))
+        assertEquals("Amsel", widget.text(R.id.widget_title))
+        assertEquals("Sign in", widget.text(R.id.widget_subtitle))
         assertEquals(0, widget.cells().size)
+    }
+
+    @Test fun nothingPlayingKeepsOnlyButtonsThatStartSomething() {
+        val starts = DefaultSlots + WidgetSample.ownButtons.filter { it.button.starts }
+        val widget = drawn(WidgetSample.idle, starts)
+        assertEquals(starts.count { it.button.starts }, widget.cells().size)
+        assertEquals("Quiet", widget.text(R.id.widget_subtitle))
+        assertEquals(false, widget.shows(R.id.widget_art_box))
     }
 
     @Test fun aFailureStandsWhereTheArtistStood() {
@@ -235,8 +245,9 @@ class WidgetViewsTest {
         assertEquals("Lanterns", widget.text(R.id.widget_title))
     }
 
-    @Test fun signedOutAWidgetOfButtonsAsksToSignIn() {
+    @Test fun signedOutAWidgetOfButtonsRestsWithTheBlackbird() {
         val widget = drawn(WidgetSample.signedOut, setup = WidgetSetup(showsWords = false))
-        assertEquals("Sign in to Amsel", widget.text(R.id.widget_title))
+        assertEquals(true, widget.shows(R.id.widget_bird))
+        assertEquals(0, widget.cells().size)
     }
 }

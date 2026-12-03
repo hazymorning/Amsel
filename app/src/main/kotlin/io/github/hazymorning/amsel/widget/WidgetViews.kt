@@ -6,13 +6,15 @@ import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
+import io.github.hazymorning.amsel.ui.theme.CoverColors
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 
 /** Made off the main thread before the views are built; maps keyed by side in px, [faces] by [faceKey]. */
 @Immutable
 class WidgetBitmaps(
-    /** The background cover: blurred (Cover) or sharp (Darkened). */
-    val cover: WidgetCover? = null,
+    /** The cover's hue, which tints a Cover widget's paper as it tints Now Playing. */
+    val hue: CoverColors? = null,
     /** Sharp covers: a bar's, a player's or a poster's, and a tile's without buttons. */
     val art: Map<Int, Bitmap> = emptyMap(),
     val faces: Map<String, Bitmap> = emptyMap(),
@@ -34,14 +36,30 @@ class WidgetViews(private val context: Context) {
     /** Counts every button, as the widget's page does. */
     fun fit(width: Float, height: Float, setup: WidgetSetup): WidgetFit = fit(width, height, setup, setup.slots.size)
 
-    /** Counts the buttons available in [look]; none while signed out. */
+    /** Counts the buttons available in [look]; a resting widget without any rests ([WidgetForm.Rest]). */
     fun fit(width: Float, height: Float, setup: WidgetSetup, look: WidgetContent): WidgetFit {
-        val buttons = if (look.signedIn) setup.slots.count { it.button.availableIn(look) } else 0
-        return fit(width, height, setup, buttons, look.hasTime)
+        val buttons = setup.slots.count { it.button.availableIn(look) }
+        if (look.resting && buttons == 0) return restFit(width, height, setup.showsWords)
+        return fit(width, height, setup, buttons, look.hasTime, cover = !look.resting)
     }
 
-    private fun fit(width: Float, height: Float, setup: WidgetSetup, buttons: Int, time: Boolean = false) =
-        widgetFit(width, height, buttons, text.type, time, setup.showsWords, bare = setup.cells == WidgetCells.None)
+    private fun fit(
+        width: Float,
+        height: Float,
+        setup: WidgetSetup,
+        buttons: Int,
+        time: Boolean = false,
+        cover: Boolean = true,
+    ) = widgetFit(
+        width,
+        height,
+        buttons,
+        text.type,
+        time,
+        setup.showsWords,
+        bare = setup.cells == WidgetCells.None,
+        cover = cover,
+    )
 
     /** Before Android 12, [fits] holds portrait then landscape, as [WidgetRenderer.sizes] lists them. */
     fun build(
@@ -52,8 +70,9 @@ class WidgetViews(private val context: Context) {
         pictures: WidgetBitmaps,
         clearInk: Boolean,
         taps: Boolean = true,
+        theme: ThemeMode = ThemeMode.System,
     ): RemoteViews {
-        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps)
+        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, theme)
         val sizes = fits.distinctBy { it.width to it.height }.take(MAX_SIZES)
         return when {
             sizes.size == 1 -> drawing.views(sizes[0])

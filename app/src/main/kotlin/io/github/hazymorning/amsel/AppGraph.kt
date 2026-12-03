@@ -54,6 +54,7 @@ import io.github.hazymorning.amsel.playback.SpeakerSelection
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.SpokenWord
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.OptimisticWidgetActions
 import io.github.hazymorning.amsel.widget.SessionTransport
 import io.github.hazymorning.amsel.widget.SpeakerTransport
@@ -71,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -112,6 +114,9 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         data.start()
         PlaybackGraph.instance = playbackGraph
         scope.launch { widgets.follow() }
+        scope.launch {
+            data.prefs.prefs.map { ThemeMode.of(it?.theme) }.distinctUntilChanged().collect { widgets.restyle() }
+        }
         scope.launch {
             merge(data.session.foreground, playbackGraph.serviceCreated).first { it }
             sleepTimer.start()
@@ -229,20 +234,24 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             connected = { data.session.client.state.value is ConnectionState.Connected },
             refreshSpeakers = data::refreshSpeakers,
             plan = WidgetRefreshJobScheduler(app),
+            theme = { ThemeMode.of(data.prefs.prefs.value?.theme) },
         )
     }
 
     private fun widgetSource() = object : WidgetSource {
-        private val heard = combine(data.session.state, data.session.upToDate, ::Pair)
+        private val heard = combine(data.session.state, data.session.upToDate, data.speakers.loads) { s, up, loads ->
+            Triple(s, up, loads > 0)
+        }
 
         override val content =
             combine(playing.speaker, playing.nowPlaying, heard, data.permissions) {
                     speaker,
                     np,
-                    (session, current),
+                    (session, current, listed),
                     may,
                 ->
                 widgetContent(speaker, playing.nameOf(speaker), np, session, may.canWriteLibrary, current)
+                    .takeIf { listed || np != null || !it.signedIn }
             }
 
         override fun contentOf(id: String) = combine(
@@ -251,10 +260,11 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             heard,
             data.permissions,
             favorites.known,
-        ) { speakers, np, (session, current), may, liked ->
+        ) { speakers, np, (session, current, listed), may, liked ->
             val speaker = speakers.firstOrNull { it.id == id } ?: SpeakerUi(id, "", available = false)
             val heart = np?.key?.let(liked::get)?.let { np.copy(favorite = it) } ?: np
             widgetContent(speaker, playing.nameOf(id), heart, session, may.canWriteLibrary, current)
+                .takeIf { listed || np != null || !it.signedIn }
         }
 
         override val failures =

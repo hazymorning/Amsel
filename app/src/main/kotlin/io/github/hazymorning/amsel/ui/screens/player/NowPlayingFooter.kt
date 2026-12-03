@@ -50,7 +50,7 @@ import io.github.hazymorning.amsel.ui.theme.tabular
 
 // Where the row is too short, the volume drops its level first, then the pill its caret, then the
 // speaker's name once only a few letters would be left. Spoken items always show the chapters
-// button, as the owner asked.
+// button.
 @Composable
 internal fun Footer(
     state: NowPlayingUi,

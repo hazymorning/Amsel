@@ -30,7 +30,8 @@ jobs:
         run: |
           case "$KEEP" in ''|*[!0-9]*) echo "::error::keep must be a number, got '$KEEP'"; exit 1 ;; esac
           # Read first: piped straight into the loop, a failed listing would read as "nothing to do".
-          tags=$(gh release list --limit 1000 --json tagName,createdAt \
+          # A draft is not out yet, so the release before it stays.
+          tags=$(gh release list --exclude-drafts --limit 1000 --json tagName,createdAt \
             --jq "sort_by(.createdAt) | reverse | .[$KEEP:] | .[].tagName")
           while read -r tag; do
             [ -n "$tag" ] || continue

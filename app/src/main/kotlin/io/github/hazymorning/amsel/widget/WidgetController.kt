@@ -7,6 +7,9 @@ import android.os.SystemClock
 import android.util.SizeF
 import android.widget.RemoteViews
 import coil3.ImageLoader
+import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.api.RepeatMode
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.WidgetStore.Companion.AMSELS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,10 +32,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 interface WidgetSource {
-    /** For the speaker Amsel plays on. */
-    val content: Flow<WidgetContent>
+    /** For the speaker Amsel plays on; null while not known, before the speakers are first listed. */
+    val content: Flow<WidgetContent?>
 
-    fun contentOf(id: String): Flow<WidgetContent>
+    fun contentOf(id: String): Flow<WidgetContent?>
 
     /** Failed commands from anywhere in Amsel, as (speaker id, message). */
     val failures: Flow<Pair<String, String>>
@@ -59,12 +62,14 @@ class WidgetController(
     private val refreshSpeakers: suspend () -> Boolean = { false },
     private val plan: WidgetRefreshScheduler = WidgetRefreshScheduler.None,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    /** Amsel's own, which a Cover widget follows as Now Playing does. */
+    theme: () -> ThemeMode = { ThemeMode.System },
 ) {
-    private val taps = WidgetTapHandler(context, StateButtonHandler(actions, elapsedRealtime), lastStarted)
+    private val taps = WidgetTapHandler(context, StateButtonHandler(actions, elapsedRealtime), lastStarted, connected)
     private val previews =
         WidgetPreviews(context) { kind, look -> render.draw(0, kind.setup, look, listOf(kind.start), false) }
     private val manager = AppWidgetManager.getInstance(context)
-    private val render = WidgetRenderer(context, images)
+    private val render = WidgetRenderer(context, images, theme)
     private val drawing = Mutex()
     private var following: Job? = null
 
@@ -78,6 +83,9 @@ class WidgetController(
 
     /** A failure message, shown only while the content equals the content it failed on. */
     private val said = MutableStateFlow<Pair<WidgetContent, String>?>(null)
+
+    /** Play or pause tapped while its speaker's look is not known yet, as (speaker key, playing): shown at once. */
+    private val pressed = MutableStateFlow<Pair<String, Boolean>?>(null)
 
     private val pending = MutableStateFlow(0)
 
@@ -153,24 +161,37 @@ class WidgetController(
 
     /** A Clear widget's text colour follows the wallpaper. */
     private val wallpaper = WallpaperColorsListener(context) {
-        if (setups.value.values.any { it.style == WidgetStyle.Clear }) {
-            scope.launch { drawing.withLock { _contents.value?.let { drawLocked(it) } } }
-        }
+        if (setups.value.values.any { it.style == WidgetStyle.Clear }) restyle()
     }
 
+    /** Draws what shows again, as after Amsel's theme or the wallpaper changed. */
+    fun restyle() {
+        scope.launch { drawing.withLock { _contents.value?.let { drawLocked(it) } } }
+    }
+
+    /** A look not known yet keeps the one shown, so a fresh process does not flash "Quiet" while music plays. */
     private fun contentsOf(source: WidgetSource, fixed: Set<String>): Flow<Map<String, WidgetContent>> {
         val flows =
             listOf(source.content.map { AMSELS to it }) + fixed.map { id -> source.contentOf(id).map { id to it } }
-        return combine(flows) { it.toMap() }
+        return combine(flows) { it.toList() }.combine(pressed) { looks, press ->
+            val shown = if (looks.all { it.second != null }) emptyMap() else lastShown()
+            looks.associate { (id, look) -> id to (look ?: stood(shown[id], press?.takeIf { it.first == id }?.second)) }
+        }
     }
 
-    fun contentFor(speaker: String?): Flow<WidgetContent> = if (speaker ==
-        null
-    ) {
-        source().content
-    } else {
-        source().contentOf(speaker)
+    /** The look shown last, without its failure, and playing as tapped. */
+    private fun stood(look: WidgetContent?, playing: Boolean?): WidgetContent {
+        val still = look?.withoutFailure() ?: return WidgetContent()
+        return if (playing == null) still else still.copy(playing = playing)
     }
+
+    fun contentFor(speaker: String?): Flow<WidgetContent> =
+        (if (speaker == null) source().content else source().contentOf(speaker)).map { look ->
+            look ?: lastShown()[speaker ?: AMSELS]?.withoutFailure() ?: WidgetContent()
+        }
+
+    private suspend fun lastShown(): Map<String, WidgetContent> =
+        _contents.value ?: store.contents().mapValues { (_, look) -> look.atRest() }
 
     /** Called when the last widget is removed (onDisabled). */
     @Synchronized
@@ -187,7 +208,7 @@ class WidgetController(
         loadSetups()
         // Read under the lock: content read before it could be older than a draw made meanwhile, and overwrite it.
         drawing.withLock {
-            val looks = _contents.value ?: store.contents().mapValues { (_, look) -> look.atRest() }
+            val looks = lastShown()
             for (id in ids) drawOne(id, looks)
         }
         if (live) follow()
@@ -205,8 +226,16 @@ class WidgetController(
     /** The portrait size: the tallest the launcher lists. */
     fun size(id: Int): SizeF = render.sizes(id, kindOf(id)).maxBy { it.height }
 
-    suspend fun picture(id: Int, setup: WidgetSetup, look: WidgetContent, size: SizeF): RemoteViews =
-        render.draw(id, setup, look, listOf(size), taps = false)
+    /** While nothing plays, the setup shows the widget as it plays, with every button it holds. */
+    suspend fun picture(id: Int, setup: WidgetSetup, look: WidgetContent, size: SizeF): RemoteViews {
+        val shown = if (!look.resting) {
+            look
+        } else {
+            val title = context.getString(R.string.player_not_playing)
+            look.copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
+        }
+        return render.draw(id, setup, shown, listOf(size), taps = false)
+    }
 
     suspend fun forget(ids: IntArray) {
         store.forget(ids.toList())
@@ -215,6 +244,7 @@ class WidgetController(
 
     /** On sign-out: nothing of the previous user's listening stays on disk or in memory. */
     suspend fun forgetContent() = drawing.withLock {
+        pressed.value = null
         store.forgetContents()
         render.forget()
     }
@@ -223,6 +253,7 @@ class WidgetController(
     suspend fun tap(widgetId: Int, slot: Int, shownPlaying: Boolean) {
         val setup = setup(widgetId)
         val button = setup.slots.getOrNull(slot) ?: return
+        if (button.button == WidgetButton.PlayPause) pressed.value = (setup.speaker ?: AMSELS) to !shownPlaying
         // The tap may have started the process, which then follows nothing yet.
         follow()
         val shown = suspend { (_contents.value ?: store.contents())[setup.speaker ?: AMSELS] }

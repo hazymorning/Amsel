@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import android.util.SizeF
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.testing.ScreenshotTest
 import io.github.hazymorning.amsel.testing.ShotVariant
 import io.github.hazymorning.amsel.ui.theme.isNight
@@ -26,13 +28,15 @@ class WidgetShots : ScreenshotTest() {
 
     @Test fun looks() = snap("widget_looks") { HomeScreen { Looks() } }
 
-    @Test fun states() = snap("widget_states") { HomeScreen { States() } }
+    @Test fun states() = snap("widget_states", ShotVariant.entries) { HomeScreen { States() } }
+
+    @Test fun resting() = snap("widget_resting", Large, qualifiers = "h1000dp") { HomeScreen { Resting() } }
+
+    @Test fun picker() = snap("widget_picker", Days) { HomeScreen { Picker() } }
 
     @Test fun roomy() = snap("widget_roomy") { HomeScreen { Roomy() } }
 
     @Test fun parts() = snap("widget_parts") { HomeScreen { Parts() } }
-
-    @Test fun darkened() = snap("widget_darkened") { HomeScreen { Darkened() } }
 
     @Test fun setup() = snap("widget_setup") { Setup() }
 
@@ -53,23 +57,6 @@ class WidgetShots : ScreenshotTest() {
             column = 0,
             row = 4,
         )
-    }
-
-    @Composable
-    private fun Darkened() {
-        val darkened = WidgetSetup(style = WidgetStyle.Darkened)
-        val play = listOf(WidgetSlot(WidgetButton.PlayPause))
-        val blueHour = listOf(WidgetSlot(WidgetButton.PlayItem, WidgetSample.blueHour))
-        val upNext = listOf(WidgetButton.UpNext, WidgetButton.PlayPause, WidgetButton.Next).map(::WidgetSlot)
-        val rest = listOf(WidgetButton.Favourite, WidgetButton.UpNext, WidgetButton.PlayPause, WidgetButton.Next)
-        val own = blueHour + rest.map(::WidgetSlot)
-        Widget(darkened, WidgetSample.music, WidgetSample.row, column = 0, row = 0)
-        Widget(darkened.copy(slots = blueHour), WidgetSample.music, WidgetSample.tile, column = 2, row = 0)
-        Widget(darkened.copy(slots = play), WidgetSample.music, WidgetSample.tile, column = 3, row = 0)
-        Widget(darkened, WidgetSample.music, WidgetSample.card, column = 0, row = 1)
-        Widget(darkened.copy(slots = upNext), WidgetSample.book, WidgetSample.card, column = 2, row = 1)
-        Widget(darkened, WidgetSample.music, WidgetSample.bar, column = 0, row = 3)
-        Widget(darkened.copy(slots = own), WidgetSample.music, WidgetSample.player, column = 0, row = 4)
     }
 
     @Composable
@@ -126,12 +113,41 @@ class WidgetShots : ScreenshotTest() {
 
     @Composable
     private fun States() {
-        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.card, column = 0, row = 0)
-        Widget(WidgetSetup(), WidgetSample.signedOut, WidgetSample.card, column = 2, row = 0)
-        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.player, column = 0, row = 2)
-        Widget(WidgetSetup(), WidgetSample.signedOut, WidgetSample.bar, column = 0, row = 4)
-        Widget(WidgetSetup(slots = emptyList()), WidgetSample.music, WidgetSample.tile, column = 0, row = 5)
-        Widget(WidgetSetup(slots = emptyList()), WidgetSample.music, WidgetSample.row, column = 1, row = 5)
+        val play = listOf(WidgetSlot(WidgetButton.PlayPause))
+        val starts = DefaultSlots + WidgetSample.ownButtons.filter { it.button.starts }
+        val failed = WidgetSample.idle.copy(failure = "Nothing to continue")
+        Widget(WidgetSetup(slots = play), WidgetSample.idle, WidgetSample.tile, column = 0, row = 0)
+        Widget(WidgetSetup(), WidgetSample.signedOut, WidgetSample.tile, column = 1, row = 0)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.row, column = 2, row = 0)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.card, column = 0, row = 1)
+        Widget(WidgetSetup(), WidgetSample.signedOut, WidgetSample.card, column = 2, row = 1)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.bar, column = 0, row = 3)
+        Widget(WidgetSetup(slots = starts), failed, WidgetSample.player, column = 0, row = 4)
+        Widget(WidgetSetup(slots = starts), WidgetSample.idle, WidgetSample.bar, column = 0, row = 6)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.strip, column = 0, row = 7)
+    }
+
+    @Composable
+    private fun Resting() {
+        val unreachable = WidgetSample.idle.copy(failure = "Can’t reach Music Assistant")
+        Widget(WidgetSetup(), WidgetSample.idle, SizeF(264f, 96f), column = 0, row = 0)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.tile, column = 3, row = 0)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.player, column = 0, row = 1)
+        Widget(WidgetSetup(), WidgetSample.idle, SizeF(264f, 204f), column = 0, row = 3)
+        Widget(WidgetSetup(), WidgetSample.idle, SizeF(80f, 204f), column = 3, row = 3)
+        Widget(WidgetSetup(), WidgetSample.idle, WidgetSample.tallCard, column = 0, row = 5)
+        Widget(WidgetSetup(), unreachable, WidgetSample.tallCard, column = 2, row = 5)
+    }
+
+    @Composable
+    private fun Picker() {
+        val size = WidgetSample.card
+        Box(Modifier.offset(x = Margin, y = Top).size(size.width.dp, size.height.dp)) {
+            AndroidView(
+                factory = { RemoteViews(it.packageName, R.layout.widget_preview_rest).apply(it, FrameLayout(it)) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     @Composable
@@ -196,5 +212,8 @@ class WidgetShots : ScreenshotTest() {
         val Wallpaper = Color(0xFFC9D2C5)
 
         val Rooms = listOf(WidgetSpeaker("kitchen", "Kitchen"), WidgetSpeaker("living", "Living room"))
+
+        val Large = listOf(ShotVariant.Light, ShotVariant.LargeFont)
+        val Days = listOf(ShotVariant.Light, ShotVariant.Dark)
     }
 }

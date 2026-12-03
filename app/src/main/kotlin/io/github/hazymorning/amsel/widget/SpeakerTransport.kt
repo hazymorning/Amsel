@@ -45,10 +45,9 @@ internal class SpeakerTransport(
             val offered = withTimeoutOrNull(OFFER_WAIT_MS) {
                 while (commands.none(player::isCommandAvailable)) delay(POLL_MS)
             } != null
-            if (offered) {
-                command(player)
-                delay(SETTLE_MS)
-            }
+            if (!offered) throw CommandNotOfferedException()
+            command(player)
+            delay(SETTLE_MS)
         } finally {
             player.release()
         }

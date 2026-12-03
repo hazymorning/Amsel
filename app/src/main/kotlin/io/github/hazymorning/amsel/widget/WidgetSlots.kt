@@ -52,10 +52,14 @@ internal class WidgetSlots(private val context: Context) {
     }
 
     fun summary(look: WidgetContent): String {
-        if (!look.signedIn) return context.getString(R.string.widget_sign_in)
+        if (look.resting) {
+            val where = look.speaker.takeIf { look.signedIn }?.ifBlank { null } ?: context.getString(R.string.app_name)
+            val why = look.failure
+                ?: context.getString(if (look.signedIn) R.string.player_not_playing else R.string.setup_sign_in)
+            return "$where. $why"
+        }
         val volume = look.volume?.let { ". " + context.getString(R.string.player_volume_now, it) }.orEmpty()
-        val title = look.title ?: return context.getString(R.string.player_not_playing) + volume
-        val what = listOfNotNull(title, look.subtitle).joinToString(", ")
+        val what = listOfNotNull(look.title, look.subtitle).joinToString(", ")
         val where = look.speaker.ifBlank { return what }
         val said = if (look.playing) R.string.widget_summary_playing else R.string.widget_summary_paused
         return context.getString(said, what, where) + volume
@@ -72,6 +76,10 @@ internal class WidgetSlots(private val context: Context) {
         const val SKIP_BACK_S = (SKIP_BACK_MS / 1000).toInt()
     }
 }
+
+/** A resting widget's line under "Amsel": a failed tap's message while it stands, else why it rests, in a word. */
+internal fun restLine(context: Context, look: WidgetContent): String = look.failure
+    ?: context.getString(if (look.signedIn) R.string.widget_at_rest else R.string.setup_sign_in)
 
 @DrawableRes
 internal fun WidgetButton.glyphFor(look: WidgetContent): Int = when {
@@ -90,9 +98,12 @@ internal fun WidgetButton.isOff(look: WidgetContent): Boolean = when (this) {
     else -> false
 }
 
-internal fun WidgetButton.availableIn(look: WidgetContent): Boolean = when (this) {
-    WidgetButton.Favourite -> look.favourite != null
-    WidgetButton.Shuffle -> look.shuffle != null
-    WidgetButton.Repeat -> look.repeat != null
+/** While nothing plays only a button that starts something does anything. */
+internal fun WidgetButton.availableIn(look: WidgetContent): Boolean = when {
+    !look.signedIn -> false
+    look.title == null -> starts
+    this == WidgetButton.Favourite -> look.favourite != null
+    this == WidgetButton.Shuffle -> look.shuffle != null
+    this == WidgetButton.Repeat -> look.repeat != null
     else -> true
 }

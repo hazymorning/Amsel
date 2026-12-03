@@ -1,10 +1,15 @@
-# Homing instinct
+# Song post
+
+## New
+
+- **A blackbird at rest:** while nothing plays, the widget shows Amsel's name, one short word and the blackbird from Amsel's icon, at every size. Buttons that start something, such as Continue listening, stay.
 
 ## Better
 
-- **Updates speak up:** when Android does not install an update, Amsel now says so itself and offers to try again, instead of leaving you with a bare error from Android's installer.
+- **The widget in Now Playing's colours:** Cover now looks like Now Playing, on its paper tinted by the cover, with its text and play button, and from Android 12 it follows Amsel's light or dark theme. The darkened look is now Cover too.
+- **Setting up while nothing plays:** the widget's page shows the widget as it plays, with all its buttons.
 
 ## Fixed
 
-- **Updates inside Amsel:** on Android 16, Amsel found the new version, but Android's installer then refused it. Amsel now hands updates to Android the way Android asks apps to, and hears back how it went. Amsel 1.2 still uses the old way, so install this version once from the APK below: it installs over Amsel and keeps everything, your sign-ins included.
-- **Updates on Android 9 and 10:** they no longer stop at "not signed as Amsel".
+- **No flash after a restart:** a widget no longer shows nothing playing for a moment while Amsel starts and music plays.
+- **Taps answer at once:** play and pause change on the widget right away, even when Amsel was closed, and a tap that cannot reach Music Assistant says so.

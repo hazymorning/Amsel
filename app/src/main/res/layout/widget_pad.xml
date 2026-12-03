@@ -9,22 +9,6 @@
     android:clipToOutline="true"
     tools:targetApi="31">
 
-    <ImageView
-        android:id="@+id/widget_cover"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
-
-    <!-- An ImageView, not a View: RemoteViews inflate only the classes allowed in widgets. -->
-    <ImageView
-        android:id="@+id/widget_veil"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:visibility="gone" />
-
     <LinearLayout
         android:id="@+id/widget_pad"
         android:layout_width="match_parent"

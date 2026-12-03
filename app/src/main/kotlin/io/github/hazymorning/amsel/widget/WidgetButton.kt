@@ -30,6 +30,9 @@ enum class WidgetButton(val id: String, @StringRes val label: Int, @DrawableRes 
     PlayItem("item", R.string.widget_play_something, R.drawable.ic_album),
     ;
 
+    /** Starts something of its own, so it works while nothing plays. */
+    val starts: Boolean get() = this == PlayItem || this == ContinueListening
+
     companion object {
         fun of(id: String): WidgetButton? = entries.firstOrNull { it.id == id }
     }

@@ -10,6 +10,7 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.playback.PhoneNotReadyException
+import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.playback.failureText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,6 +70,8 @@ internal class WidgetTapHandler(
     private val context: Context,
     private val states: StateButtonHandler,
     private val lastStarted: suspend () -> WidgetItem?,
+    /** Whether the server's socket is open. */
+    private val connected: () -> Boolean = { true },
 ) {
     suspend fun tap(
         button: WidgetSlot,
@@ -103,6 +106,9 @@ internal class WidgetTapHandler(
             say(context.getString(failureText(e, play = true)))
         } catch (e: PhoneNotReadyException) {
             say(context.getString(failureText(e, play = true)))
+        } catch (e: CommandNotOfferedException) {
+            // With the server reached, the speaker takes no such command now (a station's next): nothing to say.
+            if (!connected()) say(context.getString(PlaybackR.string.error_not_connected))
         }
     }
 

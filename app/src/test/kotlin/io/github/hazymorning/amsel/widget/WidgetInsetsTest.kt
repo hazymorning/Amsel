@@ -228,7 +228,7 @@ class WidgetInsetsTest {
     @Test fun aPlayerKeepsItsFrameAndGaps() {
         for (actual in around(WidgetSample.player)) {
             val name = "player at $actual"
-            val drawn = draw(WidgetSample.ownButtons, WidgetSample.idle, WidgetSample.player, actual)
+            val drawn = draw(WidgetSample.ownButtons, music, WidgetSample.player, actual)
             assertFrame(WidgetSizes.PADDING, drawn, name)
             assertCells(drawn, actual.height - WidgetSizes.PADDING - WidgetSizes.CELL_HEIGHT / 2, 4, name)
         }
@@ -237,7 +237,7 @@ class WidgetInsetsTest {
     @Test fun aBarKeepsItsFrameAndGaps() {
         for (actual in around(WidgetSample.bar)) {
             val name = "bar at $actual"
-            val drawn = draw(DefaultSlots, WidgetSample.idle, WidgetSample.bar, actual)
+            val drawn = draw(DefaultSlots, music, WidgetSample.bar, actual)
             assertFrame(WidgetSizes.PADDING, drawn, name)
         }
     }
@@ -245,9 +245,9 @@ class WidgetInsetsTest {
     @Test fun aTallPlayerKeepsItsFrame() {
         for (actual in around(WidgetSample.tallPlayer)) {
             val name = "tall player at $actual"
-            val drawn = draw(DefaultSlots, WidgetSample.idle, WidgetSample.tallPlayer, actual)
+            val drawn = draw(DefaultSlots, music, WidgetSample.tallPlayer, actual)
             assertFrame(WidgetSizes.PADDING, drawn, name)
-            assertCells(drawn, actual.height - WidgetSizes.PADDING - WidgetSizes.CELL_HEIGHT / 2, 3, name)
+            assertCells(drawn, actual.height - WidgetSizes.PADDING - WidgetSizes.CELL_HEIGHT / 2, 5, name)
         }
     }
 
@@ -270,9 +270,20 @@ class WidgetInsetsTest {
     @Test fun aPosterKeepsItsFrameAndGaps() {
         for (actual in around(WidgetSample.tallCard)) {
             val name = "poster at $actual"
-            val drawn = draw(DefaultSlots.takeLast(3), WidgetSample.idle, WidgetSample.tallCard, actual)
+            val drawn = draw(DefaultSlots.takeLast(3), music, WidgetSample.tallCard, actual)
             assertFrame(WidgetSizes.PADDING, drawn, name)
             assertCells(drawn, actual.height - WidgetSizes.PADDING - WidgetSizes.CELL_HEIGHT / 2, 3, name)
+        }
+    }
+
+    @Test fun aRestingWidgetsBirdStandsOnTheFoot() {
+        for (actual in around(WidgetSample.card)) {
+            val name = "resting card at $actual"
+            val (start, top, end, bottom) = draw(DefaultSlots, WidgetSample.idle, WidgetSample.card, actual).frame()
+            assertEquals("$name start", WidgetSizes.PADDING, start, TOLERANCE)
+            assertEquals("$name top", WidgetSizes.PADDING, top, TOLERANCE)
+            assertEquals("$name end", WidgetSizes.PADDING, end, TOLERANCE)
+            assertEquals("$name bottom", 0f, bottom, TOLERANCE)
         }
     }
 

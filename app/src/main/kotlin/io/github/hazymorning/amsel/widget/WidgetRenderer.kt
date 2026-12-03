@@ -13,10 +13,17 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import io.github.hazymorning.amsel.ui.theme.CoverColors
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
+import io.github.hazymorning.amsel.ui.theme.coverColorsOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal class WidgetRenderer(private val context: Context, private val images: ImageLoader) {
+internal class WidgetRenderer(
+    private val context: Context,
+    private val images: ImageLoader,
+    private val theme: () -> ThemeMode = { ThemeMode.System },
+) {
     val views = WidgetViews(context)
     private val manager = AppWidgetManager.getInstance(context)
     private val density get() = context.resources.displayMetrics.density
@@ -26,7 +33,10 @@ internal class WidgetRenderer(private val context: Context, private val images: 
     }
     private val blanks = HashMap<Int, Bitmap>()
 
-    private val grounds = LruCache<String, WidgetCover>(GROUNDS)
+    /** By cover; null for a grey one. A cover that does not load is tried again at the next draw. */
+    private val hues = LruCache<String, Hue>(HUES)
+
+    private class Hue(val colors: CoverColors?)
 
     /** In dp. Before Android 12: portrait (min width, max height), then landscape, as [WidgetViews.build] needs. */
     fun sizes(id: Int, kind: WidgetKind): List<SizeF> {
@@ -59,7 +69,7 @@ internal class WidgetRenderer(private val context: Context, private val images: 
         val fits = sizes.map { views.fit(it.width, it.height, setup, look) }
         val pictures = pictures(setup, look, fits, faces(setup, fits))
         val ink = setup.style == WidgetStyle.Clear && (clearInk ?: wallpaperWantsDarkText(context))
-        return views.build(id, setup, look, fits, pictures, ink, taps)
+        return views.build(id, setup, look, fits, pictures, ink, taps, theme())
     }
 
     private suspend fun pictures(
@@ -68,8 +78,8 @@ internal class WidgetRenderer(private val context: Context, private val images: 
         fits: List<WidgetFit>,
         faces: Map<String, Bitmap>,
     ): WidgetBitmaps {
-        val playing = look.signedIn && look.title != null
-        val covered = fits.filter { it.form in Covered }.map { views.px(it.art) }
+        val playing = !look.resting
+        val covered = fits.filter { it.form in Covered && it.art > 0f }.map { views.px(it.art) }
         val tiles = fits.filter { it.form == WidgetForm.Tile }
         val bare = tiles.filter { it.buttons == 0 }.map { views.px(minOf(it.width, it.height)) }
         val art = if (!playing) emptyMap() else pictured(look.artLarge ?: look.art, (covered + bare).distinct())
@@ -79,14 +89,9 @@ internal class WidgetRenderer(private val context: Context, private val images: 
         val tileArt = pictured(item, buttoned.distinct())
         // Blank shapes: the empty cover, and the night tint's mask over every cover shown.
         val shapes = covered + art.keys + tileArt.keys
-        val ground = when {
-            !playing -> null
-            setup.style == WidgetStyle.Cover -> ground(look.art, COVER_PX, WidgetArt::cover)
-            setup.style == WidgetStyle.Darkened -> ground(look.artLarge ?: look.art, ART_PX, WidgetArt::darkened)
-            else -> null
-        }
+        val hue = if (playing && setup.style == WidgetStyle.Cover) hue(look.art) else null
         return WidgetBitmaps(
-            cover = ground,
+            hue = hue,
             art = art,
             faces = faces,
             tiles = tileArt,
@@ -123,14 +128,13 @@ internal class WidgetRenderer(private val context: Context, private val images: 
         blanks.getOrPut(side) { WidgetArt.blank(side, density) }
     }
 
-    private suspend fun ground(url: String?, px: Int, make: (Bitmap) -> WidgetCover): WidgetCover? {
+    private suspend fun hue(url: String?): CoverColors? {
         if (url == null) return null
-        val key = "$url@$px"
-        grounds.get(key)?.let { return it }
-        val bitmap = load(url, px) ?: return null
-        val made = withContext(Dispatchers.Default) { make(bitmap) }
-        grounds.put(key, made)
-        return made
+        hues.get(url)?.let { return it.colors }
+        val bitmap = load(url, HUE_PX) ?: return null
+        val colors = withContext(Dispatchers.Default) { coverColorsOf(bitmap) }
+        hues.put(url, Hue(colors))
+        return colors
     }
 
     private suspend fun load(url: String, px: Int): Bitmap? {
@@ -141,15 +145,18 @@ internal class WidgetRenderer(private val context: Context, private val images: 
     /** On sign-out: no cover of the previous user's music stays in memory; blanks hold none. */
     fun forget() {
         shaped.evictAll()
-        grounds.evictAll()
+        hues.evictAll()
     }
 
     private companion object {
         /** About four sharp covers at two sizes each. */
         const val SHAPED_BYTES = 8 * 1024 * 1024
 
-        /** The current and the previous background for each of the two cover styles. */
-        const val GROUNDS = 4
+        /** The current and the previous cover of each speaker a widget shows, about. */
+        const val HUES = 8
+
+        /** As Now Playing samples a cover for its hue. */
+        const val HUE_PX = 64
 
         /** A small cover is scaled down from at least this, which keeps the picture sharp. */
         const val MIN_SOURCE_PX = 128

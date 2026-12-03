@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The resting widget for the picker and the moment before the first draw; WidgetRestViews draws the live one. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_cover"
+    android:clipToOutline="true"
+    tools:targetApi="31">
+
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/widget_preview_bird"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="@dimen/widget_padding"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bird"
+        android:tint="@color/widget_quiet_light"
+        android:tintMode="src_in" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/widget_words_lead_out"
+        android:layout_marginTop="@dimen/widget_words_lead_out"
+        android:layout_marginEnd="@dimen/widget_words_lead_out"
+        android:orientation="vertical"
+        android:padding="@dimen/widget_padding">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:includeFontPadding="false"
+            android:lineHeight="24sp"
+            android:maxLines="1"
+            android:paddingStart="5dp"
+            android:paddingEnd="@dimen/widget_words_lead"
+            android:text="@string/app_name"
+            android:textColor="@color/widget_words_light"
+            android:textFontWeight="700"
+            android:textSize="19.2sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:includeFontPadding="false"
+            android:lineHeight="19.2sp"
+            android:maxLines="1"
+            android:paddingStart="5dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="@dimen/widget_words_lead"
+            android:text="@string/widget_at_rest"
+            android:textColor="@color/widget_quiet_light"
+            android:textFontWeight="400"
+            android:textSize="15.6sp" />
+    </LinearLayout>
+</FrameLayout>

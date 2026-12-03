@@ -18,6 +18,9 @@ enum class WidgetForm {
     Player,
 
     Poster,
+
+    /** While nothing plays and no button starts something: the words and the blackbird ([WidgetRestViews]). */
+    Rest,
 }
 
 /** In dp at the phone's font scale, which Android 14 applies non-linearly: large text grows less. */
@@ -111,7 +114,10 @@ object WidgetSizes {
     const val WIDE = 300f
 }
 
-/** [words]: whether the text shows at all; [bare]: buttons without cells, which reach into the frame. */
+/**
+ * [words]: whether the text shows at all; [bare]: buttons without cells, which reach into the frame;
+ * [cover]: whether a cover shows, which a resting widget's start buttons go without.
+ */
 fun widgetFit(
     width: Float,
     height: Float,
@@ -120,6 +126,7 @@ fun widgetFit(
     time: Boolean = false,
     words: Boolean = true,
     bare: Boolean = false,
+    cover: Boolean = true,
 ): WidgetFit {
     val s = WidgetSizes
     val oneRow = height < s.TWO_CELLS
@@ -136,6 +143,8 @@ fun widgetFit(
         buttons > 0 && (!words || (oneRow && width < s.WIDE)) -> WidgetForm.Pad
 
         oneRow -> if (width >= s.WIDE) WidgetForm.Bar else WidgetForm.Line
+
+        !cover -> WidgetForm.Card
 
         width >= s.WIDE -> WidgetForm.Player
 
@@ -157,10 +166,10 @@ fun widgetFit(
         }
 
         WidgetForm.Bar -> {
-            val art = innerHeight
+            val art = if (cover) innerHeight else 0f
             // WORDS_MIN grows with the font scale, so at large text a button gives way before the text.
             val least = s.WORDS_MIN * type.title / WidgetLineHeights().title
-            val room = inner - art - s.ART_TO_WORDS - least - s.WORDS_TO_CELLS
+            val room = inner - art - (if (cover) s.ART_TO_WORDS else 0f) - least - s.WORDS_TO_CELLS
             val shown = floor((room + s.GAP + EPSILON) / s.BAR_CELL).toInt().coerceIn(0, buttons)
             said(WidgetFit(form, width, height, shown, art), innerHeight, type, shown == 0, strip = true)
         }
@@ -175,8 +184,22 @@ fun widgetFit(
             val art = minOf(innerHeight - under(rows), inner * s.ART_SHARE)
             said(WidgetFit(form, width, height, shown, art, columns = columns), art, type, shown == 0, time)
         }
+
+        WidgetForm.Rest -> WidgetFit(form, width, height, 0)
     }
 }
+
+/** A resting widget's words, if it shows any; which of them fit beside the bird is up to [WidgetRestViews]. */
+fun restFit(width: Float, height: Float, words: Boolean): WidgetFit = WidgetFit(
+    WidgetForm.Rest,
+    width,
+    height,
+    buttons = 0,
+    words = if (words && width >= WidgetSizes.TWO_CELLS) REST else WidgetWords.None,
+)
+
+/** "Amsel" and why it rests. */
+internal val REST = WidgetWords(speaker = false, titleLines = 1, subtitle = true)
 
 /** One row, and more while the text keeps [floor] dp of [room]; none when [across] is 0. */
 private fun rows(room: Float, floor: Float, across: Int, buttons: Int): Int {
@@ -205,7 +228,7 @@ internal fun cellSize(fit: WidgetFit, bare: Boolean): Pair<Float, Float>? {
         WidgetForm.Card, WidgetForm.Player, WidgetForm.Poster ->
             span(fit.width, bare) / fit.columns - s.GAP to s.CELL_HEIGHT
 
-        WidgetForm.Tile, WidgetForm.Line -> null
+        WidgetForm.Tile, WidgetForm.Line, WidgetForm.Rest -> null
     }
 }
 

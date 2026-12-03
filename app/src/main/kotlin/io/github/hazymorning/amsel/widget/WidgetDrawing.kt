@@ -6,6 +6,7 @@ import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.navigation.DeepLink
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.WidgetSizes.ART_TO_WORDS
 import io.github.hazymorning.amsel.widget.WidgetSizes.BAR_CELL
 import io.github.hazymorning.amsel.widget.WidgetSizes.CELL_HEIGHT
@@ -28,14 +29,15 @@ internal class WidgetDrawing(
     private val pictures: WidgetBitmaps,
     clearInk: Boolean,
     private val taps: Boolean,
+    theme: ThemeMode,
 ) {
-    private val playing = look.signedIn && look.title != null
-    private val ground = WidgetBackground.of(setup.style, pictures.cover.takeIf { playing }, clearInk)
+    private val playing = !look.resting
+    private val ground = WidgetBackground.of(setup.style, pictures.hue.takeIf { playing }, clearInk, theme)
     private val tone = ground.tone
     private val density = context.resources.displayMetrics.density
-    private val cells =
-        WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ground.cover, taps, ::px)
+    private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, taps, ::px)
     private val words = WidgetWordsViews(context, text, look, tone, ::px)
+    private val rest = WidgetRestViews(context, text, look, tone, words, ::px)
 
     /** Bare buttons draw no cell, so their row may reach into the frame. */
     private val side = if (setup.cells == WidgetCells.None) REACH else PADDING - GAP / 2
@@ -46,6 +48,7 @@ internal class WidgetDrawing(
         WidgetForm.Line, WidgetForm.Card, WidgetForm.Poster -> column(fit)
         WidgetForm.Bar -> bar(fit)
         WidgetForm.Player -> player(fit)
+        WidgetForm.Rest -> grounded(R.layout.widget_rest).apply { rest.fill(this, fit) }
     }
 
     private fun after(shown: List<IndexedSlot>) = setup.words == WidgetWordsPosition.After && shown.isNotEmpty()
@@ -103,9 +106,10 @@ internal class WidgetDrawing(
         val gap = px(WORDS_TO_CELLS - GAP / 2)
         setViewPadding(R.id.widget_cells_start, 0, upright, gap, upright)
         setViewPadding(R.id.widget_cells_end, 0, upright, 0, upright)
-        setViewPadding(R.id.widget_words_box, px(ART_TO_WORDS), 0, if (shown.isEmpty() || after) 0 else gap, 0)
+        val toWords = if (playing) ART_TO_WORDS else 0f
+        setViewPadding(R.id.widget_words_box, px(toWords), 0, if (shown.isEmpty() || after) 0 else gap, 0)
         val cellsWidth = if (shown.isEmpty()) 0f else shown.size * BAR_CELL - GAP + WORDS_TO_CELLS
-        words(fit, WordsAlign.Middle, fit.width - 2 * PADDING - fit.art - ART_TO_WORDS - cellsWidth)
+        words(fit, WordsAlign.Middle, fit.width - 2 * PADDING - fit.art - toWords - cellsWidth)
         val (row, other) = rowsBy(after)
         clear(other)
         shows(row, shown.isNotEmpty())
@@ -127,19 +131,11 @@ internal class WidgetDrawing(
     private fun RemoteViews.ground(clear: Boolean = false) {
         val background = if (clear) R.drawable.widget_background_clear else ground.background
         setInt(android.R.id.background, "setBackgroundResource", background)
-        val cover = ground.cover?.takeUnless { clear }
-        if (cover != null) {
-            setImageViewBitmap(R.id.widget_cover, cover.bitmap)
-            setInt(R.id.widget_veil, "setBackgroundResource", ground.veil)
-        }
-        shows(R.id.widget_cover, cover != null)
-        shows(R.id.widget_veil, cover != null)
+        paper(android.R.id.background, ground.paper.takeUnless { clear })
         setContentDescription(android.R.id.background, slots.summary(look))
+        // At rest it opens Amsel where music is chosen, and nothing opens later unasked.
         if (taps) {
-            setOnClickPendingIntent(
-                android.R.id.background,
-                open(context, if (look.signedIn) DeepLink.NowPlaying else null),
-            )
+            setOnClickPendingIntent(android.R.id.background, open(context, DeepLink.NowPlaying.takeIf { playing }))
         }
     }
 
@@ -171,6 +167,9 @@ internal class WidgetDrawing(
 
     /** [cap]: a player's cover is limited to ART_SHARE of the width, so a tall player keeps space for the text. */
     private fun RemoteViews.art(fit: WidgetFit, cap: Boolean) {
+        // A resting widget's start buttons stand beside no empty cover.
+        shows(R.id.widget_art_box, playing)
+        if (!playing) return
         val side = px(fit.art)
         val picture = pictures.art[side]?.takeIf { playing }
         val blank = pictures.blanks[side]
@@ -220,18 +219,10 @@ internal class WidgetDrawing(
         } else {
             cells.tileCell(this, slot)
         }
-        val says = when {
-            !look.signedIn -> context.getString(R.string.widget_sign_in)
-            slot == null -> context.getString(R.string.open_now_playing)
-            else -> slots.label(slot, look)
-        }
+        val says = if (slot == null) context.getString(R.string.open_now_playing) else slots.label(slot, look)
         setContentDescription(android.R.id.background, says)
         if (!taps) return@apply
-        val press = when {
-            !look.signedIn -> open(context, null)
-            slot == null -> open(context, DeepLink.NowPlaying)
-            else -> cells.press(first.index, slot)
-        }
+        val press = if (slot == null) open(context, DeepLink.NowPlaying) else cells.press(first.index, slot)
         setOnClickPendingIntent(android.R.id.background, press)
     }
 

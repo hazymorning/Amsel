@@ -7,19 +7,19 @@ Design: `docs/DESIGN.md`. Architecture: `docs/ARCHITECTURE.md`. Server behaviour
 
 ## Writing style (owner's rules, strict)
 
-- No AI slop. Comments only where the code cannot say it: a non-obvious why, a constraint, a
+- No filler. Comments only where the code cannot say it: a non-obvious why, a constraint, a
   workaround. Never restate the code, never narrate, no banner or decorative comments. KDoc only
   where a public API would be misread without it.
-- No AI or assistant branding anywhere: code, comments, commit messages, pull requests, release
-  notes, docs. No `Co-Authored-By`, session links or "generated with" lines.
-- If a name for the assistant or its tooling is unavoidable, use German bird words:
-  **Kiebitz** (the assistant), **Nest** (its working branch or session), **Schwarm** (several
-  agents at once), **Gezwitscher** (drafts and working notes).
+- No tool branding anywhere: code, comments, commit messages, pull requests, release notes, docs.
+  No `Co-Authored-By`, session links or "generated with" lines.
+- If a name for a helper or its tooling is unavoidable, use German bird words: **Kiebitz** (the
+  helper), **Nest** (its working branch or session), **Schwarm** (several at once), **Gezwitscher**
+  (drafts and working notes).
 - Commit messages: short imperative subject; a body only when it adds information.
 - Docs stay short and factual. The README is the owner's: the header (`docs/design/readme`, drawn
   by `scripts/design/readme-header.py`), what Amsel is, four screens in GitHub's light or dark
   theme (laid out by `scripts/design/readme-screens.py`), the ideas behind it, and small at its foot
-  the blackbird's line and the owner's note that Amsel is developed with the help of AI tools.
+  the blackbird's line.
 - Every release has a short name of its own with some character, from a bird's life, the heading of
   `release/NOTES.md`, a version counted from 1.0 (1.1, 1.2, …), and is titled "Nesting luck • 1.1";
   its notes have 100 to 150 words under New, Better and Fixed (`docs/RELEASING.md`).
@@ -39,13 +39,13 @@ owner's explicit wishes come first.
 - One working branch per task, from `main`, ending in one pull request squash-merged into `main`
   once its CI is green; then delete the branch. No other branch is left behind (`signing` holds the release key and
   stays).
-- The repo stays clean: no files for an assistant or its tools (`CLAUDE.md`, `.claude/`, hooks,
+- The repo stays clean: no files for helpers or their tools (their settings folders, hooks,
   prompts, task or work-queue files), no stray branches, nothing left half done.
 - Spend effort where a user would notice: a bug, a crash, lost data, a security hole, or what the
   owner asked for. No open-ended review rounds: at most one, on what the task touched. Wording,
   renames and tidying only alongside such a change.
-- Before work that runs several agents or many hours, say what it will cost and wait for the
-  owner's go. Stop when asked.
+- Before work that runs several helpers at once or many hours, say what it will cost and wait for
+  the owner's go. Stop when asked.
 - A clear request is done, not asked about. Replies: the answer or link first, in the first line;
   then at most a few short lines; no recap of the work.
 

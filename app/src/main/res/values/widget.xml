@@ -27,4 +27,6 @@
     <dimen name="widget_art_to_words_lead">6dp</dimen>
     <!-- Concentric with a 28dp widget corner: 28 less the 16dp padding. -->
     <dimen name="widget_cell_radius">12dp</dimen>
+    <!-- About half a two-by-two widget's height, as WidgetRestViews draws the bird there. -->
+    <dimen name="widget_preview_bird">96dp</dimen>
 </resources>
