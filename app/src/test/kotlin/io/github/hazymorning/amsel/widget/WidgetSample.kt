@@ -65,7 +65,7 @@ object WidgetSample {
     val bar = SizeF(356f, 96f)
     val player = SizeF(356f, 204f)
 
-    /** One row on a phone with low rows, as the owner's (about 65 dp). */
+    /** One row on a phone with low rows (about 65 dp). */
     val strip = SizeF(356f, 66f)
 
     val tallCard = SizeF(172f, 312f)

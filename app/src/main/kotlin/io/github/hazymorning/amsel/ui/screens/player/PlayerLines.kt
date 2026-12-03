@@ -71,8 +71,8 @@ private const val MIN_STEP_MS = 16L
 private const val MAX_STEP_MS = 250L
 
 // After a seek the line holds the released place until the next report. The times show always for
-// spoken word, as the owner asked, and for music while seeking and shortly after; they take no
-// height, so nothing below moves.
+// spoken word, and for music while seeking and shortly after; they take no height, so nothing
+// below moves.
 @Composable
 internal fun SeekBar(
     state: NowPlayingUi,

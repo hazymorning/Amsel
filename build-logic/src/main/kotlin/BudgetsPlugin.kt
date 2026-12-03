@@ -77,10 +77,10 @@ class BudgetsPlugin : Plugin<Project> {
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
             "android.permission.WAKE_LOCK",
-            // Downloads, at the owner's request: their foreground service and its notification.
+            // Downloads: their foreground service and its notification.
             "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
             "android.permission.POST_NOTIFICATIONS",
-            // In-app updates, at the owner's request: the package installer needs it.
+            // In-app updates: the package installer needs it.
             "android.permission.REQUEST_INSTALL_PACKAGES",
         )
     }

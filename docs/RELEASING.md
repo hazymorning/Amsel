@@ -2,23 +2,22 @@
 
 1. Run `scripts/check.sh` before the pull request: CI's checks as CI runs them, the live tests
    against both Music Assistant servers in Docker too. CI then passes the first time; a failed run
-   mails the owner.
+   sends a mail.
 2. Write `release/NOTES.md`: a heading with the release's name, short (two or three words), from a
    bird's life, its own and with some character ("Nesting luck"), then 100 to 150 words in plain
    language under the headings `## New`, `## Better` and `## Fixed` (only those with something in
    them), one line each: `- **Name:** what it does for the people using the app.`
 3. Set `release/VERSION` to the new version, through the pull request, so it reaches `main`.
-   Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`, and a new first number only
-   when the owner says. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
+   Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`; the first number goes up only
+   on purpose. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
    those before every version since.
 4. The Release workflow builds the signed APK (the pull request's CI tested that code) and drafts
    the release here, https://github.com/hazymorning/Amsel, as "Nesting luck • 1.1", with the notes
    as written and the APK as its one file. A name an earlier release already has stops it, and fails
    the pull request's CI before that (`scripts/release/check-name.sh`). Actions → Release → Run
    workflow drafts the version in `release/VERSION` if it has no release or draft yet.
-5. The owner installs the draft's APK and tries it, then publishes the draft (Edit, Publish
-   release) as the latest release, which tags it. Until then the update check and Obtainium do not
-   see it.
+5. Install the draft's APK and try it, then publish the draft (Edit, Publish release) as the
+   latest release, which tags it. Until then the update check and Obtainium do not see it.
 6. Once the draft is up, the workflow's `caches` job runs CI's checks on main once more, only to
    fill the Gradle cache that pull requests start from (they can read main's caches and no others):
    a pull request then downloads next to nothing and builds and tests again only what it changed. A
@@ -35,7 +34,7 @@ caches, and every workflow run but the newest of each workflow.
 
 ## The signing key
 
-The owner sets one repository secret
+Set one repository secret
 (https://github.com/hazymorning/Amsel/settings/secrets/actions/new): `AMSEL_SIGNING_PASSWORD`, a
 long password from a password manager.
 

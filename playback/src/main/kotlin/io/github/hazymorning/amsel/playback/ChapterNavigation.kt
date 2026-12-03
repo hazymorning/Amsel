@@ -1,6 +1,5 @@
 package io.github.hazymorning.amsel.playback
 
-/** 15 s back is the owner's choice. */
 const val SKIP_BACK_MS: Long = 15_000L
 const val SKIP_FORWARD_MS: Long = 30_000L
 

@@ -65,7 +65,7 @@ class WidgetViewsTest {
     @Test fun playAndTheEndStayWhereFewFit() {
         val shown = { size: SizeF -> drawn(WidgetSample.music, size = size).cells().map { it.contentDescription } }
         assertEquals(listOf("Speakers", "Pause", "Next"), shown(WidgetSample.row))
-        // The owner's phone: two cells are 162 dp wide.
+        // A phone whose two cells are 162 dp wide.
         assertEquals(listOf("Pause", "Next"), shown(SizeF(162f, 96f)))
         assertEquals(listOf("Shuffle, off", "Favourite, on", "Speakers", "Pause", "Next"), shown(WidgetSample.player))
         assertEquals("Pause", drawn(WidgetSample.music, size = WidgetSample.tile).contentDescription)
