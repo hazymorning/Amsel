@@ -103,7 +103,6 @@ internal fun StyleChoices(current: WidgetStyle, onChoose: (WidgetStyle) -> Unit)
         stringResource(
             when (it) {
                 WidgetStyle.Cover -> R.string.widget_look_cover_note
-                WidgetStyle.Darkened -> R.string.widget_look_darkened_note
                 WidgetStyle.Plain -> R.string.widget_look_plain_note
                 WidgetStyle.Clear -> R.string.widget_look_clear_note
             },
@@ -195,7 +194,6 @@ internal fun slotTitle(slot: WidgetSlot): String = slot.item?.takeIf {
 internal val WidgetStyle.label: Int
     get() = when (this) {
         WidgetStyle.Cover -> R.string.widget_look_cover
-        WidgetStyle.Darkened -> R.string.widget_look_darkened
         WidgetStyle.Plain -> R.string.widget_look_plain
         WidgetStyle.Clear -> R.string.widget_look_clear
     }

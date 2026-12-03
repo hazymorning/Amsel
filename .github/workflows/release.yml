@@ -1,10 +1,10 @@
 name: Release
 
 # A release starts when release/VERSION changes on main, or by hand (Actions → Release → Run
-# workflow), which publishes the version in release/VERSION if it is not released yet. This
-# workflow builds, signs and publishes it here, titled "Name • 1.1": the name is the first
-# line of release/NOTES.md, and the release carries the rest of it. Then it fills the Gradle cache
-# the next pull request's CI starts from.
+# workflow), which drafts the version in release/VERSION if it has no release or draft yet. This
+# workflow builds and signs it and drafts the release here, titled "Name • 1.1": the name is the
+# first line of release/NOTES.md, and the release carries the rest of it. The owner tries the APK and
+# publishes the draft. Then it fills the Gradle cache the next pull request's CI starts from.
 #
 # One repository secret, set by the owner: AMSEL_SIGNING_PASSWORD. The release key never leaves
 # GitHub: the first release run generates it here, encrypts it with the password (AES-256, PBKDF2
@@ -138,10 +138,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Every release is a regular one: the newest is what Releases shows first. The notes are
-          # the notes, nothing added; the APK is the one file.
+          # A draft, which the update check and Obtainium cannot see: the owner tries its APK, then
+          # publishes it as the latest release. The notes are the notes, nothing added; the APK is the one file.
           tail -n +2 release/NOTES.md > notes.md
-          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md --latest
+          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md --draft
 
   # A pull request can read main's caches and no others, and CI runs only on pull requests. So once a
   # release is out, CI's checks run here on its tree only to fill the Gradle cache the next pull

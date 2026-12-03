@@ -14,3 +14,6 @@ interface WidgetTransport {
 
     suspend fun play(item: WidgetItem)
 }
+
+/** The speaker did not offer the command in time: it has not reported yet, or takes no such command now. */
+class CommandNotOfferedException : Exception("The speaker did not offer the command")

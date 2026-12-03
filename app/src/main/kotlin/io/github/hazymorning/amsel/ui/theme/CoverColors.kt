@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.ui.theme
 
+import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -91,21 +93,28 @@ fun rememberCoverColors(art: ArtRef?): CoverColors? {
             return@produceState
         }
         // Coil's decoder context: off the main thread in the app, immediate in tests.
-        val hue = withContext(loader.defaults.decoderCoroutineContext) {
-            val palette = Palette.from(result.image.toBitmap())
-                .maximumColorCount(16)
-                // Palette's default filter also drops hues 10–37° (a guard for skin), leaving brown and
-                // orange covers colourless; skip only near-black and near-white.
-                .clearFilters()
-                .addFilter { _, hsl -> hsl[2] in 0.05f..0.95f }
-                .generate()
-            hueOf(palette)
-        }
+        val hue = withContext(loader.defaults.decoderCoroutineContext) { hueOf(result.image.toBitmap()) }
         cache.put(key, hue)
         value = (hue as? Hue.Colored)?.colors
     }
     return colors
 }
+
+/** As [rememberCoverColors], for a cover already loaded; off the main thread. */
+fun coverColorsOf(cover: Bitmap): CoverColors? {
+    val sample = if (cover.width > SAMPLE_PX || cover.height > SAMPLE_PX) cover.scale(SAMPLE_PX, SAMPLE_PX) else cover
+    return (hueOf(sample) as? Hue.Colored)?.colors
+}
+
+private fun hueOf(cover: Bitmap): Hue = hueOf(
+    Palette.from(cover)
+        .maximumColorCount(16)
+        // Palette's default filter also drops hues 10–37° (a guard for skin), leaving brown and
+        // orange covers colourless; skip only near-black and near-white.
+        .clearFilters()
+        .addFilter { _, hsl -> hsl[2] in 0.05f..0.95f }
+        .generate(),
+)
 
 private fun hueOf(palette: Palette): Hue {
     val swatches = palette.swatches

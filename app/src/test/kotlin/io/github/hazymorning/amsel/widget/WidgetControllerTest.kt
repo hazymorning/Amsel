@@ -44,7 +44,7 @@ class WidgetControllerTest {
     private var next = 1
 
     private val source = object : WidgetSource {
-        override val content = MutableStateFlow(WidgetSample.music.copy(art = null, artLarge = null))
+        override val content = MutableStateFlow<WidgetContent?>(WidgetSample.music.copy(art = null, artLarge = null))
 
         override fun contentOf(id: String) = flowOf(WidgetSample.idle)
 
@@ -154,6 +154,7 @@ class WidgetControllerTest {
         home.getViewFor(id)?.findViewById<View>(view)?.visibility == View.VISIBLE
 
     @Test fun eachKindComesWithItsButtons() = runTest {
+        store.setContents(mapOf(WidgetStore.AMSELS to playingSong))
         val button = place(AmselButtonWidget::class.java, 80f, 96f)
         val buttons = place(AmselButtonsWidget::class.java, 172f, 96f)
         val nowPlaying = place(AmselWidget::class.java, 172f, 204f)
@@ -166,6 +167,7 @@ class WidgetControllerTest {
     }
 
     @Test fun aWidgetTakesTheFormOfItsNewSize() = runTest {
+        store.setContents(mapOf(WidgetStore.AMSELS to playingSong))
         val widgets = widgets()
         val id = place(AmselButtonsWidget::class.java, 172f, 96f)
         widgets.redraw(intArrayOf(id))
@@ -180,6 +182,52 @@ class WidgetControllerTest {
         widgets.follow()
         settle { text(id, R.id.widget_title) == "Lanterns" }
         assertEquals("Lanterns", text(id, R.id.widget_title))
+    }
+
+    @Test fun aLookNotKnownYetKeepsTheOneShownLast() = runTest {
+        store.setContents(mapOf(WidgetStore.AMSELS to playingSong))
+        source.content.value = null
+        val widgets = widgets()
+        val id = place(AmselWidget::class.java, 172f, 204f)
+        widgets.follow()
+        settle { widgets.contents.value != null }
+        assertEquals("Lanterns", text(id, R.id.widget_title))
+        assertEquals(false, widgets.contents.value?.get(WidgetStore.AMSELS)?.playing)
+    }
+
+    @Test fun playTappedBeforeTheLookIsKnownShowsAtOnce() = runTest {
+        store.setContents(mapOf(WidgetStore.AMSELS to playingSong))
+        source.content.value = null
+        val widgets = WidgetController(
+            context,
+            store,
+            ImageLoader(context),
+            CoroutineScope(StandardTestDispatcher(testScheduler) + Job()).also { ended += it },
+            hands = { Quiet },
+            lastStarted = { null },
+            source = { source },
+            elapsedRealtime = { NOW },
+        )
+        val id = place(AmselWidget::class.java, 172f, 204f)
+        widgets.setUp(id, WidgetSetup(slots = listOf(WidgetSlot(WidgetButton.PlayPause))))
+        widgets.tap(id, slot = 0, shownPlaying = false)
+        settle { widgets.contents.value?.get(WidgetStore.AMSELS)?.playing == true }
+        assertEquals(true, widgets.contents.value?.get(WidgetStore.AMSELS)?.playing)
+        assertEquals("Lanterns", text(id, R.id.widget_title))
+    }
+
+    private object Quiet : WidgetTransport {
+        override fun wake() = Unit
+
+        override suspend fun play() = Unit
+
+        override suspend fun pause() = Unit
+
+        override suspend fun next() = Unit
+
+        override suspend fun previous() = Unit
+
+        override suspend fun play(item: WidgetItem) = Unit
     }
 
     @Test fun aWidgetPlacedWhileAmselRunsFollowsAtOnce() = runTest {

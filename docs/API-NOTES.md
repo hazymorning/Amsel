@@ -416,7 +416,7 @@ The reply comes only after the play action finishes. It holds the speaker's play
 (`player_queues/helpers.py:77-117`). On 2.11 a second play action waits for it strictly, up to 120 s
 for the group's lock and again for its own, then fails with error 24 (`players/constants.py:11`,
 `players/controller.py:2672-2690`); 2.10 runs it without the lock after 30 s. On a Snapcast test player it answered in 0.16-0.20 s
-[live]; on Cast and AirPlay speakers it can take much longer (mobile-app `.claude/architecture.md`) [inf].
+[live]; on Cast and AirPlay speakers it can take much longer (the mobile app's architecture notes) [inf].
 So: send it from an app-wide scope, one per queue, show the pending state from the queue's
 `extra_attributes.play_action_in_progress`, and drop double taps. Sequence seen after a `replace`
 [live]: `queue_items_updated`, about 9 `queue_updated`, 4 `player_updated`.
@@ -723,7 +723,7 @@ A personal playlist the user can no longer see arrives once as `media_item_delet
 
 ## 10. Limits and gotchas
 
-1. **Message size.** The server sets no outbound size limit (`websocket_client.py` sends whatever it serialises); the official app's notes say "about 9 MB" (`mobile-app .claude/architecture.md:66`), not confirmed in server source. Inbound frames use aiohttp's default `WebSocketResponse` limit, 4 MiB [inf]. Page every list at 500 and never send `limit: 0`.
+1. **Message size.** The server sets no outbound size limit (`websocket_client.py` sends whatever it serialises); the official app's architecture notes say "about 9 MB", not confirmed in server source. Inbound frames use aiohttp's default `WebSocketResponse` limit, 4 MiB [inf]. Page every list at 500 and never send `limit: 0`.
 2. **Paging.** `library_items`, `player_queues/items` and the 2.11 sub-listings default to 500. 2.10 `playlist_tracks` streams `partial` chunks and ignores `limit`.
 3. **`play_media` blocks** until the play action ends (§6.3); on 2.11 error 24 after 120 s per lock behind another action.
 4. **Deprecated, still accepted on 2.11:** `order_by` (use `sort_field`), `play_media(radio_mode, sort_by)`, `library_only` on search, and the aliases `display_name`, `state`, `group_childs`, `hide_player_in_ui`, `radio_source`, `dont_stop_the_music_enabled`.
@@ -782,5 +782,5 @@ Server (`music-assistant/server`, dev @ acea6207, tag 2.10.8): `music_assistant/
 `player_queue.py`, `queue_item.py`, `favorite_update.py`, `media_items/{media_item.py, metadata.py, summary.py}`.
 Clients: `music-assistant/client` (`music_assistant_client/{client.py, connection.py, auth_helpers.py, constants.py}`);
 `music-assistant/frontend` (`src/{plugins/api/index.ts, helpers/utils.ts, helpers/players.ts}`);
-`music-assistant/mobile-app` (`.claude/architecture.md`, `composeApp/src/commonMain/kotlin/io/music_assistant/client/{auth/, api/Request.kt, data/model/server/}`).
+`music-assistant/mobile-app` (its architecture notes, `composeApp/src/commonMain/kotlin/io/music_assistant/client/{auth/, api/Request.kt, data/model/server/}`).
 Live probes: `/api-docs/commands.json` of both servers, WebSocket scripts against both, mDNS browse from inside the containers.

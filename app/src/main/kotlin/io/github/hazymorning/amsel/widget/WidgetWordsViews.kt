@@ -21,25 +21,32 @@ internal class WidgetWordsViews(
      * glyph's side bearing, so visible edges meet the box. The box reaches LEAD past the frame on its
      * aligned side (WidgetDrawing), so the cap top or the last baseline meets the frame.
      */
-    fun views(words: WidgetWords, size: WordSize, align: WordsAlign, width: Float): RemoteViews? {
-        if (words == WidgetWords.None) return null
+    fun views(shown: WidgetWords, size: WordSize, align: WordsAlign, width: Float): RemoteViews? {
+        if (shown == WidgetWords.None) return null
         val text = type.sized(size)
         val views = RemoteViews(context.packageName, size.layout)
-        val playing = look.signedIn && look.title != null
-        val name = look.speaker.takeIf { look.signedIn }?.ifBlank { null } ?: context.getString(R.string.app_name)
-        val title = when {
-            !look.signedIn -> context.getString(R.string.widget_sign_in)
-            else -> look.title ?: context.getString(R.string.player_not_playing)
+        val resting = look.resting
+        // At rest "Amsel" heads the words, and the speaker's line makes room for the reason.
+        val words = if (resting) shown.resting() else shown
+        // A failed tap's message takes the first line under the title, or the speaker's where there is none.
+        val failure = look.failure.takeIf { !resting && !words.subtitle && words.speaker }
+        val name = failure
+            ?: look.speaker.takeIf { look.signedIn }?.ifBlank { null }
+            ?: context.getString(R.string.app_name)
+        val title = if (resting) context.getString(R.string.app_name) else look.title.orEmpty()
+        val subtitle = when {
+            !words.subtitle -> null
+            resting -> restLine(context, look)
+            else -> look.failure ?: look.subtitle
         }
-        val subtitle = (look.failure ?: look.subtitle).takeIf { playing && words.subtitle }
-        val time = playing && words.time && look.hasTime
+        val time = !resting && words.time && look.hasTime
         val (glyphStart, glyphEnd) = text.speakerSides()
         val nameStart = text.sideBearing(name, WidgetLine.Speaker)
         val glyphGap = text.speakerGlyph * GLYPH_GAP - glyphEnd - nameStart
         // The level stays whole: when the row is short, the speaker glyph hides first, then the name is cut.
-        val level = level()?.takeIf { words.speaker }
+        val level = level()?.takeIf { words.speaker && failure == null }
         val nameRoom = text.speakerGlyph - glyphStart + glyphGap + text.width(name, WidgetLine.Speaker)
-        val glyph = look.signedIn && (level == null || nameRoom + levelRoom(text, level) <= width)
+        val glyph = look.signedIn && failure == null && (level == null || nameRoom + levelRoom(text, level) <= width)
         val afterGlyph = if (glyph) glyphGap else 0f
         with(views) {
             setTextViewText(R.id.widget_speaker, name)
@@ -149,3 +156,6 @@ private val WordSize.layout: Int
         WordSize.Regular -> R.layout.widget_words
         WordSize.Large -> R.layout.widget_words_large
     }
+
+/** "Amsel", and the reason the widget rests where there was room for a second line. */
+private fun WidgetWords.resting() = WidgetWords(speaker = false, titleLines = 1, subtitle = subtitle || speaker)

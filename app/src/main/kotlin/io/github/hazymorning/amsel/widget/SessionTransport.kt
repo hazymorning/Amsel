@@ -75,10 +75,9 @@ internal class SessionTransport(
             val offered = withTimeoutOrNull(OFFER_WAIT_MS) {
                 while (commands.none(controller::isCommandAvailable)) delay(POLL_MS)
             } != null
-            if (offered) {
-                command(controller)
-                delay(SETTLE_MS)
-            }
+            if (!offered) throw CommandNotOfferedException()
+            command(controller)
+            delay(SETTLE_MS)
         } finally {
             controller.release()
         }

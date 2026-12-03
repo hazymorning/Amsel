@@ -8,20 +8,23 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.ui.theme.CoverColors
+import io.github.hazymorning.amsel.ui.theme.Day
+import io.github.hazymorning.amsel.ui.theme.Night
+import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
-/** Cover: the cover blurred; Darkened: the cover sharp under a dark veil; Plain: a flat background; Clear: none. */
+/** Cover: Now Playing's paper, leaning toward the cover's hue; Plain: a flat background; Clear: none. */
 enum class WidgetStyle(val id: String) {
     Cover("cover"),
-    Darkened("darkened"),
     Plain("plain"),
     Clear("clear"),
     ;
 
-    val covered: Boolean get() = this == Cover || this == Darkened
-
     companion object {
+        /** The darkened cover of earlier versions is now Cover too. */
         fun of(id: String?): WidgetStyle = entries.firstOrNull { it.id == id } ?: Cover
     }
 }
@@ -92,41 +95,45 @@ internal enum class WidgetColors(
     ),
 }
 
+/** Now Playing's page for one cover, by day and at night, as ARGB. */
+internal class WidgetPaper(val day: Int, val night: Int)
+
 internal class WidgetBackground(
     val tone: WidgetColors,
     @DrawableRes val background: Int,
-    val cover: WidgetCover?,
-    @DrawableRes val veil: Int = R.drawable.widget_veil_light,
+    /** Tints [background] from Android 12; before, its own colour shows, the plain paper. */
+    val paper: WidgetPaper? = null,
 ) {
     companion object {
-        /** [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only. */
-        fun of(style: WidgetStyle, cover: WidgetCover?, clearInk: Boolean): WidgetBackground = when (style) {
-            WidgetStyle.Cover -> if (cover == null || cover.light) {
-                WidgetBackground(WidgetColors.Light, R.drawable.widget_background_cover, cover)
-            } else {
-                WidgetBackground(
-                    WidgetColors.Dark,
-                    R.drawable.widget_background_cover,
-                    cover,
-                    R.drawable.widget_veil_dark,
+        /**
+         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only. Cover follows Amsel's
+         * own theme from Android 12, as Now Playing does; before, the phone's.
+         */
+        fun of(style: WidgetStyle, hue: CoverColors?, clearInk: Boolean, theme: ThemeMode): WidgetBackground =
+            when (style) {
+                WidgetStyle.Cover -> {
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) theme else ThemeMode.System
+                    val day = (hue?.tint(Day.Background, night = false) ?: Day.Background).toArgb()
+                    val night = (hue?.tint(Night.Background, night = true) ?: Night.Background).toArgb()
+                    when (mode) {
+                        ThemeMode.System -> WidgetBackground(WidgetColors.Light, COVER, WidgetPaper(day, night))
+
+                        // ClearInk has no night colours and Dark is light text by day too: both hold either way.
+                        ThemeMode.Light -> WidgetBackground(WidgetColors.ClearInk, COVER, WidgetPaper(day, day))
+
+                        ThemeMode.Dark -> WidgetBackground(WidgetColors.Dark, COVER, WidgetPaper(night, night))
+                    }
+                }
+
+                WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
+
+                WidgetStyle.Clear -> WidgetBackground(
+                    if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
+                    R.drawable.widget_background_clear,
                 )
             }
 
-            WidgetStyle.Darkened -> WidgetBackground(
-                if (cover == null) WidgetColors.Light else WidgetColors.Dark,
-                R.drawable.widget_background_cover,
-                cover,
-                R.drawable.widget_veil_darkened,
-            )
-
-            WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain, null)
-
-            WidgetStyle.Clear -> WidgetBackground(
-                if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
-                R.drawable.widget_background_clear,
-                null,
-            )
-        }
+        private val COVER = R.drawable.widget_background_cover
     }
 }
 
