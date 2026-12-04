@@ -22,7 +22,7 @@ Design: `docs/DESIGN.md`. Architecture: `docs/ARCHITECTURE.md`. Server behaviour
   the blackbird's line.
 - Every release has a short name of its own with some character, from a bird's life, the heading of
   `release/NOTES.md`, a version counted from 1.0 (1.1, 1.2, …), and is titled "Nesting luck • 1.1";
-  its notes have 100 to 150 words under New, Better and Fixed (`docs/RELEASING.md`).
+  its notes are a few short, plain lines under New, Better and Fixed (`docs/RELEASING.md`).
 
 ## How decisions are made
 

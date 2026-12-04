@@ -4,9 +4,9 @@
    against both Music Assistant servers in Docker too. CI then passes the first time; a failed run
    sends a mail.
 2. Write `release/NOTES.md`: a heading with the release's name, short (two or three words), from a
-   bird's life, its own and with some character ("Nesting luck"), then 100 to 150 words in plain
+   bird's life, its own and with some character ("Nesting luck"), then about 30 words in plain
    language under the headings `## New`, `## Better` and `## Fixed` (only those with something in
-   them), one line each: `- **Name:** what it does for the people using the app.`
+   them), one short line each on what changed for the people using the app.
 3. Set `release/VERSION` to the new version, through the pull request, so it reaches `main`.
    Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`; the first number goes up only
    on purpose. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
