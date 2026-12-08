@@ -86,16 +86,23 @@ class WidgetInsetsTest {
         cells: WidgetCells = WidgetCells.All,
         words: WidgetWordsPosition = WidgetWordsPosition.Before,
         showsWords: Boolean = true,
+        kind: WidgetKind = WidgetKind.NowPlaying,
     ): Drawn {
         val setup = WidgetSetup(WidgetStyle.Plain, slots = slots, cells = cells, words = words, showsWords = showsWords)
-        val view = laidOut(setup, look, planned, actual)
+        val view = laidOut(setup, look, planned, actual, kind)
         val bitmap = createBitmap(view.width, view.height)
         view.draw(Canvas(bitmap))
         return Drawn(bitmap, context.getColor(R.color.widget_background_plain), density)
     }
 
-    private fun laidOut(setup: WidgetSetup, look: WidgetContent, planned: SizeF, actual: SizeF = planned): View {
-        val view = WidgetSample.plain(context, setup, look, planned).apply(context, FrameLayout(context))
+    private fun laidOut(
+        setup: WidgetSetup,
+        look: WidgetContent,
+        planned: SizeF,
+        actual: SizeF = planned,
+        kind: WidgetKind = WidgetKind.NowPlaying,
+    ): View {
+        val view = WidgetSample.plain(context, setup, look, planned, kind).apply(context, FrameLayout(context))
         val width = (actual.width * density).roundToInt()
         val height = (actual.height * density).roundToInt()
         view.measure(
@@ -155,7 +162,7 @@ class WidgetInsetsTest {
     @Test fun aRowKeepsItsFrameAndGaps() {
         for (actual in around(WidgetSample.row)) {
             val name = "row at $actual"
-            val drawn = draw(own, music, WidgetSample.row, actual)
+            val drawn = draw(own, music, WidgetSample.row, actual, kind = WidgetKind.Buttons)
             val (start, top, end, bottom) = drawn.frame()
             assertEquals("$name start", WidgetSizes.PADDING, start, TOLERANCE)
             assertEquals("$name end", WidgetSizes.PADDING, end, TOLERANCE)
@@ -167,7 +174,8 @@ class WidgetInsetsTest {
 
     @Test fun bareButtonsStandEvenly() {
         for (actual in around(WidgetSample.row)) {
-            val drawn = draw(DefaultSlots.take(3), music, WidgetSample.row, actual, cells = WidgetCells.None)
+            val drawn =
+                draw(DefaultSlots.take(3), music, WidgetSample.row, actual, WidgetCells.None, kind = WidgetKind.Buttons)
             val middles = glyphs(drawn.cells(actual.height / 2)).map { (it.first + it.second) / 2 }
             println("bare row at $actual: $middles")
             assertEquals("bare row at $actual", 3, middles.size)
@@ -210,11 +218,12 @@ class WidgetInsetsTest {
     @Test fun aLowRowsTargetsKeepTheirHeight() {
         for (size in listOf(WidgetSample.strip, SizeF(156f, 72f))) {
             val setup = WidgetSetup(WidgetStyle.Plain, slots = DefaultSlots.take(3), cells = WidgetCells.All)
-            val targets = laidOut(setup, music, size).cells().map { it.height / density }
+            val targets = laidOut(setup, music, size, kind = WidgetKind.Buttons).cells().map { it.height / density }
             println("low row at $size: targets $targets")
             assertTrue("$size: $targets", targets.isNotEmpty())
             assertTrue("$size: $targets", targets.all { it >= WidgetSizes.CELL_MIN - TOLERANCE })
-            assertFrame(WidgetSizes.PADDING, draw(DefaultSlots.take(3), music, size), "low row at $size")
+            val drawn = draw(DefaultSlots.take(3), music, size, kind = WidgetKind.Buttons)
+            assertFrame(WidgetSizes.PADDING, drawn, "low row at $size")
         }
     }
 

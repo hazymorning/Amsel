@@ -16,10 +16,11 @@ class LibraryScrollPositionsTest {
         assertEquals(0 to 40, places.at(LibraryKind.Artists))
     }
 
-    @Test fun fromFurtherDownTheNextKindKeepsItsPlacePastItsHeader() {
+    /** A kind shown again starts at its first item, not where it was left. */
+    @Test fun fromFurtherDownTheNextKindOpensAtItsFirstItem() {
         val places = LibraryScrollPositions(mapOf("Albums" to listOf(12, 0), "Artists" to listOf(30, 12)))
         places.handOver(LibraryKind.Albums, LibraryKind.Artists)
-        assertEquals(30 to 12, places.at(LibraryKind.Artists))
+        assertEquals(1 to 0, places.at(LibraryKind.Artists))
     }
 
     @Test fun fromFurtherDownTheNextKindOpensJustPastItsHeaderWhereItShowedIt() {

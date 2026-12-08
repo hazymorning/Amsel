@@ -81,15 +81,22 @@ object WidgetSample {
         look: WidgetContent,
         size: SizeF,
         clearInk: Boolean = false,
+        kind: WidgetKind = WidgetKind.NowPlaying,
     ): RemoteViews = runBlocking {
         WidgetRenderer(context, SingletonImageLoader.get(context))
-            .draw(1, setup, look, listOf(size), taps = false, clearInk = clearInk)
+            .draw(1, kind, setup, look, listOf(size), taps = false, clearInk = clearInk)
     }
 
     /** Without cover images (blank shapes instead), for tests of the views alone. */
-    fun plain(context: Context, setup: WidgetSetup, look: WidgetContent, size: SizeF = card): RemoteViews {
+    fun plain(
+        context: Context,
+        setup: WidgetSetup,
+        look: WidgetContent,
+        size: SizeF = card,
+        kind: WidgetKind = WidgetKind.NowPlaying,
+    ): RemoteViews {
         val views = WidgetViews(context)
-        val fit = views.fit(size.width, size.height, setup, look)
+        val fit = views.fit(size.width, size.height, kind, setup, look)
         val side = views.px(fit.art)
         val density = context.resources.displayMetrics.density
         val blanks = listOf(side).filter { it > 0 }.associateWith { WidgetArt.blank(it, density) }

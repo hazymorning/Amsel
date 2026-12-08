@@ -9,6 +9,9 @@
     <string name="widget_setup_title">Widget</string>
     <string name="widget_setup_done">Fertig</string>
     <string name="widget_look_cover">Farbe des Covers</string>
+    <string name="widget_look_art">Cover</string>
+    <string name="widget_look_smoked">Rauchglas</string>
+    <string name="widget_look_frosted">Milchglas</string>
     <string name="widget_look_plain">Einfarbig</string>
     <string name="widget_look_clear">Transparent</string>
     <string name="widget_speaker">Lautsprecher</string>
@@ -53,6 +56,9 @@
     <string name="widget_summary_paused">%1$s. Pausiert. Lautsprecher: %2$s</string>
     <string name="widget_style">Hintergrund</string>
     <string name="widget_look_cover_note">In der Farbe des laufenden Titels, wie in Amsel</string>
+    <string name="widget_look_art_note">Das Cover als Hintergrund, das in seine Farbe übergeht</string>
+    <string name="widget_look_smoked_note">Dunkel und durchscheinend, auf deinem Hintergrundbild</string>
+    <string name="widget_look_frosted_note">Hell und durchscheinend, auf deinem Hintergrundbild</string>
     <string name="widget_look_plain_note">In den Farben deines Handys</string>
     <string name="widget_look_clear_note">Nur Schrift und Tasten, auf deinem Hintergrundbild</string>
     <string name="widget_cells_play_note">Die Wiedergabetaste hebt sich ab</string>

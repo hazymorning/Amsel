@@ -47,9 +47,15 @@ internal fun RemoteViews.glyphColor(context: Context, id: Int, @ColorRes color: 
     }
 }
 
-/** Null clears the tint, which a launcher would otherwise keep on a reused view; from Android 12. */
+/**
+ * Null clears the tint, which a launcher would otherwise keep on a reused view. Before Android 12 nothing tints:
+ * a paper the same by day and at night replaces the background, whose corners are square there.
+ */
 internal fun RemoteViews.paper(id: Int, paper: WidgetPaper?) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (paper != null && paper.day == paper.night) setInt(id, "setBackgroundColor", paper.day)
+        return
+    }
     val day = paper?.let { ColorStateList.valueOf(it.day) }
     val night = paper?.let { ColorStateList.valueOf(it.night) }
     setColorStateList(id, "setBackgroundTintList", day, night)

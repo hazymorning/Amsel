@@ -8,22 +8,59 @@ import org.junit.Test
 class WidgetFitTest {
     @Test fun eachSizeHasItsForm() {
         assertEquals(WidgetForm.Tile, widgetFit(80f, 96f, 3).form)
-        assertEquals(WidgetForm.Pad, widgetFit(172f, 96f, 3).form)
-        assertEquals(WidgetForm.Line, widgetFit(172f, 96f, 0).form)
+        assertEquals(WidgetForm.Pad, widgetFit(172f, 96f, 3, keepsButtons = true).form)
+        assertEquals(WidgetForm.Bar, widgetFit(172f, 96f, 3).form)
+        assertEquals(WidgetForm.Line, widgetFit(172f, 96f, 0, cover = false).form)
         assertEquals(WidgetForm.Card, widgetFit(172f, 204f, 3).form)
         assertEquals(WidgetForm.Bar, widgetFit(356f, 96f, 3).form)
         assertEquals(WidgetForm.Player, widgetFit(356f, 204f, 3).form)
     }
 
     @Test fun twoCellsHoldThreeButtons() {
-        assertEquals(3, widgetFit(172f, 96f, 4).buttons)
+        assertEquals(3, widgetFit(172f, 96f, 4, keepsButtons = true).buttons)
         assertEquals(3, widgetFit(172f, 204f, 4).buttons)
-        assertEquals(2, widgetFit(150f, 96f, 4).buttons)
+        assertEquals(2, widgetFit(150f, 96f, 4, keepsButtons = true).buttons)
+    }
+
+    /** Two cells by one: Now Playing shows what plays, as the buttons widgets are there for the buttons. */
+    @Test fun aNarrowRowKeepsWhatPlaysAndDropsTheButtons() {
+        val fit = widgetFit(162f, 65f, 3)
+        assertEquals(WidgetForm.Bar, fit.form)
+        assertEquals(0, fit.buttons)
+        assertEquals(65f - 2 * PADDING, fit.art, 0.01f)
+        assertEquals(1, fit.words.titleLines)
+        assertEquals(0f, widgetFit(120f, 65f, 3).art, 0.01f)
+        assertEquals(WidgetForm.Pad, widgetFit(162f, 65f, 3, keepsButtons = true).form)
+        assertEquals(0, widgetFit(260f, 65f, 3).buttons)
+        assertEquals(3, widgetFit(356f, 65f, 3).buttons)
+        // At rest the buttons start something, and nothing plays to show.
+        assertEquals(WidgetForm.Pad, widgetFit(162f, 65f, 3, cover = false, resting = true).form)
+    }
+
+    /** The Art look's cover lies behind everything, so the words and buttons take the whole widget. */
+    @Test fun withoutRoomForACoverTheWordsTakeTheWidth() {
+        assertEquals(WidgetForm.Line, widgetFit(162f, 65f, 3, cover = false).form)
+        val bar = widgetFit(356f, 96f, 3, cover = false)
+        assertEquals(WidgetForm.Bar to 0f, bar.form to bar.art)
+        assertEquals(3, bar.buttons)
+        assertEquals(WidgetForm.Card, widgetFit(356f, 204f, 5, cover = false).form)
+        assertEquals(WidgetForm.Card, widgetFit(260f, 162f, 4, cover = false).form)
+    }
+
+    /** Three cells by two: the cover beside the words, above the buttons. */
+    @Test fun aThreeByTwoWidgetShowsItsCoverBesideTheWords() {
+        val fit = widgetFit(260f, 162f, 4)
+        assertEquals(WidgetForm.Player, fit.form)
+        assertEquals(4, fit.buttons)
+        assertEquals(162f - 2 * PADDING - WidgetSizes.CELL_HEIGHT - WidgetSizes.WORDS_TO_CELLS, fit.art, 0.01f)
+        assertEquals(WidgetWords(speaker = true, titleLines = 1, subtitle = true), fit.words)
+        // Two by two leaves the words too little room beside a cover.
+        assertEquals(WidgetForm.Card, widgetFit(162f, 162f, 3).form)
     }
 
     @Test fun noTargetIsNarrowerThanATouchTarget() {
         for (width in 110..420 step 2) {
-            val fit = widgetFit(width.toFloat(), 96f, 4)
+            val fit = widgetFit(width.toFloat(), 96f, 4, keepsButtons = true)
             if (fit.buttons == 0) continue
             val target = (width - 2 * PADDING + WidgetSizes.GAP) / fit.buttons
             assertTrue("$width: $target", target >= WidgetSizes.CELL_MIN - 0.01f)
@@ -99,7 +136,7 @@ class WidgetFitTest {
     @Test fun bareButtonsFitMore() {
         assertEquals(2, widgetFit(156f, 156f, buttons = 3).buttons)
         assertEquals(3, widgetFit(156f, 156f, buttons = 3, bare = true).buttons)
-        assertEquals(3, widgetFit(156f, 96f, buttons = 4, bare = true).buttons)
+        assertEquals(3, widgetFit(156f, 96f, buttons = 4, bare = true, keepsButtons = true).buttons)
     }
 
     @Test fun withoutWhatPlaysTheButtonsMakeAPad() {

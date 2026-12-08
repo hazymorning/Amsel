@@ -26,7 +26,9 @@ import org.junit.Test
 class WidgetShots : ScreenshotTest() {
     @Test fun forms() = snap("widget", ShotVariant.entries) { HomeScreen { Forms() } }
 
-    @Test fun looks() = snap("widget_looks") { HomeScreen { Looks() } }
+    @Test fun looks() = snap("widget_looks", qualifiers = "h1000dp") { HomeScreen { Looks() } }
+
+    @Test fun art() = snap("widget_art", ShotVariant.entries, qualifiers = "h1000dp") { HomeScreen { Art() } }
 
     @Test fun states() = snap("widget_states", ShotVariant.entries) { HomeScreen { States() } }
 
@@ -46,7 +48,7 @@ class WidgetShots : ScreenshotTest() {
         val blueHour = listOf(WidgetSlot(WidgetButton.PlayItem, WidgetSample.blueHour))
         Widget(WidgetSetup(slots = play), WidgetSample.music, WidgetSample.tile, column = 0, row = 0)
         Widget(WidgetSetup(slots = blueHour), WidgetSample.music, WidgetSample.tile, column = 1, row = 0)
-        Widget(WidgetSetup(), WidgetSample.music, WidgetSample.row, column = 2, row = 0)
+        Widget(WidgetSetup(), WidgetSample.music, WidgetSample.row, column = 2, row = 0, WidgetKind.Buttons)
         Widget(WidgetSetup(), WidgetSample.music, WidgetSample.card, column = 0, row = 1)
         Widget(WidgetSetup(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 1)
         Widget(WidgetSetup(), WidgetSample.music, WidgetSample.bar, column = 0, row = 3)
@@ -57,6 +59,9 @@ class WidgetShots : ScreenshotTest() {
             column = 0,
             row = 4,
         )
+        // Now Playing two and three cells wide in one row: what plays, without buttons.
+        Widget(WidgetSetup(), WidgetSample.music, WidgetSample.row, column = 0, row = 6)
+        Widget(WidgetSetup(), WidgetSample.music, SizeF(264f, 66f), column = 0, row = 7)
     }
 
     @Composable
@@ -75,31 +80,45 @@ class WidgetShots : ScreenshotTest() {
 
     @Composable
     private fun Looks() {
+        val smoked = WidgetSetup(style = WidgetStyle.Smoked)
+        val frosted = WidgetSetup(style = WidgetStyle.Frosted)
         val plain = WidgetSetup(style = WidgetStyle.Plain)
         val clear = WidgetSetup(style = WidgetStyle.Clear)
         val play = listOf(WidgetSlot(WidgetButton.PlayPause))
-        Widget(plain, WidgetSample.music, WidgetSample.row, column = 0, row = 0)
-        Widget(clear, WidgetSample.music, WidgetSample.row, column = 2, row = 0)
-        Widget(plain, WidgetSample.music, WidgetSample.card, column = 0, row = 1)
-        Widget(clear, WidgetSample.music, WidgetSample.card, column = 2, row = 1)
-        Widget(plain, WidgetSample.music, WidgetSample.bar, column = 0, row = 3)
-        Widget(clear, WidgetSample.music, WidgetSample.bar, column = 0, row = 4)
-        Widget(plain.copy(slots = play), WidgetSample.music, WidgetSample.tile, column = 0, row = 5)
-        Widget(clear.copy(slots = play), WidgetSample.music, WidgetSample.tile, column = 1, row = 5)
+        Widget(smoked, WidgetSample.music, WidgetSample.card, column = 0, row = 0)
+        Widget(frosted, WidgetSample.music, WidgetSample.card, column = 2, row = 0)
+        Widget(smoked, WidgetSample.music, WidgetSample.bar, column = 0, row = 2)
+        Widget(frosted, WidgetSample.music, WidgetSample.bar, column = 0, row = 3)
+        Widget(plain, WidgetSample.music, WidgetSample.row, column = 0, row = 4, WidgetKind.Buttons)
+        Widget(clear, WidgetSample.music, WidgetSample.row, column = 2, row = 4, WidgetKind.Buttons)
+        Widget(plain, WidgetSample.music, WidgetSample.bar, column = 0, row = 5)
+        Widget(clear, WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
+        for ((column, style) in listOf(smoked, frosted, plain, clear).withIndex()) {
+            Widget(style.copy(slots = play), WidgetSample.music, WidgetSample.tile, column, row = 7)
+        }
+    }
+
+    /** The cover behind every form, fading into its own colour where the words are. */
+    @Composable
+    private fun Art() {
+        val art = WidgetSetup(style = WidgetStyle.Art)
+        val play = listOf(WidgetSlot(WidgetButton.PlayPause))
+        fun music(cover: String) = WidgetSample.music.copy(art = "sample:$cover", artLarge = "sample:$cover")
+        Widget(art, WidgetSample.music, WidgetSample.bar, column = 0, row = 0)
+        Widget(art, music("album/3"), WidgetSample.player, column = 0, row = 1)
+        Widget(art, music("album/7"), SizeF(264f, 204f), column = 0, row = 3)
+        Widget(art.copy(slots = play), music("album/11"), WidgetSample.tile, column = 3, row = 3)
         Widget(
-            plain.copy(slots = WidgetSample.ownButtons.take(1)),
-            WidgetSample.music,
-            WidgetSample.tile,
-            column = 2,
+            art.copy(slots = DefaultSlots.takeLast(3)),
+            music("playlist/4"),
+            WidgetSample.tallCard,
+            column = 0,
             row = 5,
         )
-        Widget(
-            clear.copy(slots = WidgetSample.ownButtons.take(1)),
-            WidgetSample.music,
-            WidgetSample.tile,
-            column = 3,
-            row = 5,
-        )
+        Widget(art.copy(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 5)
+        Widget(art, music("album/8"), WidgetSample.row, column = 0, row = 7)
+        Widget(art, WidgetSample.idle, WidgetSample.row, column = 2, row = 7)
+        Widget(art, music("album/2"), WidgetSample.strip, column = 0, row = 8)
     }
 
     @Composable
@@ -157,11 +176,19 @@ class WidgetShots : ScreenshotTest() {
     }
 
     @Composable
-    private fun Widget(setup: WidgetSetup, look: WidgetContent, size: SizeF, column: Int, row: Int) {
+    private fun Widget(
+        setup: WidgetSetup,
+        look: WidgetContent,
+        size: SizeF,
+        column: Int,
+        row: Int,
+        kind: WidgetKind = WidgetKind.NowPlaying,
+    ) {
         val context = LocalContext.current
         val night = MaterialTheme.colorScheme.isNight
-        val views =
-            remember(setup, look, size, night) { WidgetSample.drawn(context, setup, look, size, clearInk = !night) }
+        val views = remember(setup, look, size, night) {
+            WidgetSample.drawn(context, setup, look, size, clearInk = !night, kind = kind)
+        }
         Box(
             Modifier
                 .offset(x = Margin + Pitch * column, y = Top + RowPitch * row)

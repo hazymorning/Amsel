@@ -158,12 +158,16 @@ class WidgetControllerTest {
         val button = place(AmselButtonWidget::class.java, 80f, 96f)
         val buttons = place(AmselButtonsWidget::class.java, 172f, 96f)
         val nowPlaying = place(AmselWidget::class.java, 172f, 204f)
-        widgets().redraw(intArrayOf(button, buttons, nowPlaying))
+        val small = place(AmselWidget::class.java, 172f, 96f)
+        widgets().redraw(intArrayOf(button, buttons, nowPlaying, small))
         assertEquals("Play", home.getViewFor(button).contentDescription)
         assertEquals(3, home.getViewFor(buttons).cells().size)
         assertEquals(false, shown(buttons, R.id.widget_words))
         assertEquals(true, shown(nowPlaying, R.id.widget_words))
         assertEquals(3, home.getViewFor(nowPlaying).cells().size)
+        // At the buttons widget's size, Now Playing keeps what plays.
+        assertEquals(true, shown(small, R.id.widget_words))
+        assertEquals(0, home.getViewFor(small).cells().size)
     }
 
     @Test fun aWidgetTakesTheFormOfItsNewSize() = runTest {

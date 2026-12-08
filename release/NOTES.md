@@ -1,13 +1,13 @@
-# Song post
+# Sunbathing
 
 ## New
 
-- While nothing plays, the widget shows the blackbird.
+- Widget looks: cover art, smoked glass, frosted glass.
 
 ## Better
 
-- The widget uses Now Playing's colours and follows light or dark mode.
+- The 3×2 widget shows the cover; small ones show the song, not buttons.
 
 ## Fixed
 
-- No flicker after a restart; widget taps respond instantly.
+- Switching views opens them at the top.

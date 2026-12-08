@@ -52,5 +52,28 @@ class WidgetBackgroundTest {
         assertNull(WidgetBackground.of(WidgetStyle.Clear, orange, clearInk = true, ThemeMode.System).paper)
     }
 
+    @Test fun artTakesTheCoversDeepColourByDayAndAtNight() {
+        val ground = WidgetBackground.of(
+            WidgetStyle.Art,
+            null,
+            clearInk = false,
+            ThemeMode.System,
+            colour = 0xFF203040.toInt(),
+        )
+        val paper = checkNotNull(ground.paper)
+        assertEquals(0xFF203040.toInt(), paper.day)
+        assertEquals(paper.day, paper.night)
+        assertEquals(WidgetColors.Dark, ground.tone)
+    }
+
+    @Test fun glassIsDarkUnderLightTextAndLightUnderInk() {
+        val smoked = WidgetBackground.of(WidgetStyle.Smoked, orange, clearInk = true, ThemeMode.System)
+        val frosted = WidgetBackground.of(WidgetStyle.Frosted, orange, clearInk = false, ThemeMode.System)
+        assertEquals(WidgetColors.Dark, smoked.tone)
+        assertEquals(WidgetColors.ClearInk, frosted.tone)
+        assertNull(smoked.paper)
+        assertNull(frosted.paper)
+    }
+
     @Test fun aDarkenedWidgetTakesCover() = assertEquals(WidgetStyle.Cover, WidgetStyle.of("darkened"))
 }

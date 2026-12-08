@@ -112,11 +112,16 @@ object WidgetSizes {
 
     /** From this width a cover fits beside the text (Bar, Player). */
     const val WIDE = 300f
+
+    /** A narrower player's least cover; below it the words stand alone above the buttons (Card). */
+    const val ART_MIN = 48f
 }
 
 /**
  * [words]: whether the text shows at all; [bare]: buttons without cells, which reach into the frame;
- * [cover]: whether a cover shows, which a resting widget's start buttons go without.
+ * [cover]: whether a cover takes room beside or above the words, which a resting widget and the Art look,
+ * whose cover lies behind everything, go without; [keepsButtons]: a narrow row shows the buttons rather
+ * than what plays ([WidgetKind.keepsButtons]), as a [resting] one does.
  */
 fun widgetFit(
     width: Float,
@@ -127,22 +132,29 @@ fun widgetFit(
     words: Boolean = true,
     bare: Boolean = false,
     cover: Boolean = true,
+    keepsButtons: Boolean = false,
+    resting: Boolean = false,
 ): WidgetFit {
     val s = WidgetSizes
     val oneRow = height < s.TWO_CELLS
+    val narrow = oneRow && width < s.WIDE
     val inner = width - 2 * s.PADDING
     val innerHeight = height - 2 * s.PADDING
     val across = cells(span(width, bare), buttons)
     val rows = rows(innerHeight, FLOOR.needs(type), across, buttons)
     val shown = minOf(buttons, across * rows)
     val columns = if (rows == 0) 0 else ceil(shown.toFloat() / rows).toInt()
+    // WORDS_MIN grows with the font scale, so at large text a button or the cover gives way before the text.
+    val least = s.WORDS_MIN * type.title / WidgetLineHeights().title
+    val beside = minOf(innerHeight - under(rows), inner * s.ART_SHARE)
     val form = when {
         width < s.TWO_CELLS && oneRow -> WidgetForm.Tile
 
-        // One row narrower than a bar leaves no space for text beside buttons.
-        buttons > 0 && (!words || (oneRow && width < s.WIDE)) -> WidgetForm.Pad
+        // A narrow row has no space for text beside buttons: the buttons widgets keep the buttons, Now Playing
+        // what plays; at rest the buttons start something.
+        buttons > 0 && (!words || (narrow && (keepsButtons || resting))) -> WidgetForm.Pad
 
-        oneRow -> if (width >= s.WIDE) WidgetForm.Bar else WidgetForm.Line
+        oneRow -> if (width >= s.WIDE || cover) WidgetForm.Bar else WidgetForm.Line
 
         !cover -> WidgetForm.Card
 
@@ -150,6 +162,8 @@ fun widgetFit(
 
         width >= s.TWO_CELLS && innerHeight >= inner + s.ART_TO_WORDS +
             SPEAKER_AND_TITLE.needs(type) + under(rows) -> WidgetForm.Poster
+
+        beside >= s.ART_MIN && inner - beside - s.ART_TO_WORDS >= least -> WidgetForm.Player
 
         else -> WidgetForm.Card
     }
@@ -166,11 +180,10 @@ fun widgetFit(
         }
 
         WidgetForm.Bar -> {
-            val art = if (cover) innerHeight else 0f
-            // WORDS_MIN grows with the font scale, so at large text a button gives way before the text.
-            val least = s.WORDS_MIN * type.title / WidgetLineHeights().title
-            val room = inner - art - (if (cover) s.ART_TO_WORDS else 0f) - least - s.WORDS_TO_CELLS
-            val shown = floor((room + s.GAP + EPSILON) / s.BAR_CELL).toInt().coerceIn(0, buttons)
+            val art = if (cover && inner - innerHeight - s.ART_TO_WORDS >= least) innerHeight else 0f
+            val room = inner - art - (if (art > 0f) s.ART_TO_WORDS else 0f) - least - s.WORDS_TO_CELLS
+            val fitting = floor((room + s.GAP + EPSILON) / s.BAR_CELL).toInt().coerceIn(0, buttons)
+            val shown = if (narrow) 0 else fitting
             said(WidgetFit(form, width, height, shown, art), innerHeight, type, shown == 0, strip = true)
         }
 

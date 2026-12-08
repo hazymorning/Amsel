@@ -1,6 +1,8 @@
 package io.github.hazymorning.amsel.widget
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -28,7 +30,8 @@ class WidgetViewsTest {
         slots: List<WidgetSlot> = DefaultSlots,
         size: SizeF = WidgetSample.card,
         setup: WidgetSetup = WidgetSetup(slots = slots),
-    ): View = WidgetSample.plain(context, setup, look, size).apply(context, FrameLayout(context))
+        kind: WidgetKind = WidgetKind.NowPlaying,
+    ): View = WidgetSample.plain(context, setup, look, size, kind).apply(context, FrameLayout(context))
 
     /** Button [n], counted from 1. */
     private fun View.button(n: Int): CharSequence? = cells()[n - 1].contentDescription
@@ -64,11 +67,42 @@ class WidgetViewsTest {
 
     @Test fun playAndTheEndStayWhereFewFit() {
         val shown = { size: SizeF -> drawn(WidgetSample.music, size = size).cells().map { it.contentDescription } }
-        assertEquals(listOf("Speakers", "Pause", "Next"), shown(WidgetSample.row))
+        assertEquals(listOf("Speakers", "Pause", "Next"), shown(WidgetSample.card))
         // A phone whose two cells are 162 dp wide.
-        assertEquals(listOf("Pause", "Next"), shown(SizeF(162f, 96f)))
+        assertEquals(listOf("Pause", "Next"), shown(SizeF(162f, 204f)))
         assertEquals(listOf("Shuffle, off", "Favourite, on", "Speakers", "Pause", "Next"), shown(WidgetSample.player))
         assertEquals("Pause", drawn(WidgetSample.music, size = WidgetSample.tile).contentDescription)
+    }
+
+    @Test fun aNarrowRowShowsWhatPlaysWithoutButtons() {
+        val narrow = SizeF(162f, 65f)
+        val widget = drawn(WidgetSample.music, size = narrow)
+        assertEquals(emptyList<View>(), widget.cells())
+        assertEquals(WidgetSample.music.title, widget.text(R.id.widget_title))
+        assertEquals(true, widget.shows(R.id.widget_art_box))
+        val buttons = drawn(WidgetSample.music, size = narrow, kind = WidgetKind.Buttons)
+        assertEquals(listOf("Pause", "Next"), buttons.cells().map { it.contentDescription })
+    }
+
+    /** The cover lies behind the whole widget, so the words and buttons take all of it, no second cover. */
+    @Test fun anArtWidgetLiesOnItsCover() {
+        val setup = WidgetSetup(style = WidgetStyle.Art)
+        val views = WidgetViews(context)
+        val size = WidgetSample.player
+        val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, WidgetSample.music)
+        assertEquals(WidgetForm.Card, fit.form)
+        val pictures = WidgetBitmaps(
+            backdrop = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888),
+            scrim = WidgetScrim(Color.BLUE, 0.4f),
+        )
+        val widget = views.build(1, setup, WidgetSample.music, listOf(fit), pictures, clearInk = false, taps = false)
+            .apply(context, FrameLayout(context))
+        assertEquals(true, widget.shows(R.id.widget_backdrop))
+        assertEquals(false, widget.shows(R.id.widget_art_box))
+        assertEquals(5, widget.cells().size)
+        val resting = views.build(1, setup, WidgetSample.idle, listOf(fit), pictures, clearInk = false, taps = false)
+            .apply(context, FrameLayout(context))
+        assertEquals(false, resting.shows(R.id.widget_backdrop))
     }
 
     @Test fun aTallWidgetsButtonsTakeTwoRows() {
@@ -161,7 +195,10 @@ class WidgetViewsTest {
     @Test fun eachSizeTakesItsForm() {
         assertNotNull(drawn(WidgetSample.music, size = WidgetSample.tile).findViewById(R.id.widget_tile_cell))
         assertNotNull(drawn(WidgetSample.music, size = WidgetSample.bar).findViewById(R.id.widget_art))
-        assertEquals(false, drawn(WidgetSample.music, size = WidgetSample.row).shows(R.id.widget_words))
+        assertEquals(
+            false,
+            drawn(WidgetSample.music, size = WidgetSample.row, kind = WidgetKind.Buttons).shows(R.id.widget_words),
+        )
     }
 
     @Test fun aTileIsItsButton() {
