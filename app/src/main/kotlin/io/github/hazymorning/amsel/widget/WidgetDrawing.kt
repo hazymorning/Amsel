@@ -175,7 +175,8 @@ internal class WidgetDrawing(
     private fun RemoteViews.backdrop(wordsAtEnd: Boolean = false, hidden: Boolean = false) {
         val cover = pictures.backdrop?.takeIf { playing && !hidden }
         val scrim = pictures.scrim
-        shows(R.id.widget_backdrop, cover != null && scrim != null)
+        val shown = cover != null && scrim != null
+        for (view in listOf(R.id.widget_backdrop_cover, R.id.widget_backdrop_scrim)) shows(view, shown)
         if (cover == null || scrim == null) return
         setImageViewBitmap(R.id.widget_backdrop_cover, cover)
         setImageViewBitmap(R.id.widget_backdrop_scrim, scrim.fade(left = rtl == wordsAtEnd))

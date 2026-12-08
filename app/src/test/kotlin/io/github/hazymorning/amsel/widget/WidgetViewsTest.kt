@@ -97,12 +97,12 @@ class WidgetViewsTest {
         )
         val widget = views.build(1, setup, WidgetSample.music, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
-        assertEquals(true, widget.shows(R.id.widget_backdrop))
+        assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
         assertEquals(false, widget.shows(R.id.widget_art_box))
         assertEquals(5, widget.cells().size)
         val resting = views.build(1, setup, WidgetSample.idle, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
-        assertEquals(false, resting.shows(R.id.widget_backdrop))
+        assertEquals(false, resting.shows(R.id.widget_backdrop_cover))
     }
 
     @Test fun aTallWidgetsButtonsTakeTwoRows() {
