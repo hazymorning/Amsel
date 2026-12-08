@@ -35,13 +35,20 @@ class WidgetScrimTest {
         assertTrue(ColorUtils.calculateContrast(0xFFE6E5DE.toInt(), far) >= 3.0)
     }
 
-    @Test fun theColourIsWholeAtTheWordsAndThinsAcross() {
+    @Test fun theColourIsThickestAtTheWordsAndThinsAcross() {
         val scrim = WidgetScrim(Color.BLUE, 0.4f)
         val left = scrim.fade(left = true)
-        assertEquals(255, Color.alpha(left.getPixel(0, 0)))
+        assertEquals(224, Color.alpha(left.getPixel(0, 0)))
         assertEquals(102, Color.alpha(left.getPixel(left.width - 1, 0)))
         val right = scrim.fade(left = false)
-        assertEquals(255, Color.alpha(right.getPixel(right.width - 1, 0)))
-        assertEquals(Color.BLUE, right.getPixel(right.width - 1, 0))
+        assertEquals(224, Color.alpha(right.getPixel(right.width - 1, 0)))
+        assertEquals(Color.BLUE, right.getPixel(right.width - 1, 0) or Color.BLACK)
+    }
+
+    /** Even where the cover behind the words is white, they keep 4.5:1. */
+    @Test fun theWordsStayReadableOverAWhiteCover() {
+        val colour = WidgetScrim.colourOf(filled(Color.WHITE))
+        val behind = ColorUtils.blendARGB(Color.WHITE, colour, WORDS_SIDE) or Color.BLACK
+        assertTrue(ColorUtils.calculateContrast(0xFFE6E5DE.toInt(), behind) >= 4.5)
     }
 }

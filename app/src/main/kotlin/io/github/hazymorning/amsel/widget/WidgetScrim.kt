@@ -7,14 +7,14 @@ import androidx.palette.graphics.Palette
 import kotlin.math.roundToInt
 
 /**
- * The cover's own colour over an Art widget's cover, laid as Android's media controls lay theirs: whole behind
- * the words, thinning across the widget to [floor] at the far side, where the cover shows.
+ * The cover's own colour over an Art widget's cover, laid as Android's media controls lay theirs: thickest behind
+ * the words, where the cover still shows through, thinning across the widget to [floor] at the far side.
  */
 class WidgetScrim internal constructor(val colour: Int, val floor: Float) {
     private val fromLeft by lazy { strip(left = true) }
     private val fromRight by lazy { strip(left = false) }
 
-    /** A strip the widget stretches over itself, whole at the [left] side or at the right. */
+    /** A strip the widget stretches over itself, thickest at the [left] side or at the right. */
     fun fade(left: Boolean): Bitmap = if (left) fromLeft else fromRight
 
     private fun strip(left: Boolean): Bitmap {
@@ -22,7 +22,8 @@ class WidgetScrim internal constructor(val colour: Int, val floor: Float) {
             val across = x / (STRIP - 1f)
             val far = if (left) across else 1f - across
             val eased = far * far * (3 - 2 * far)
-            ColorUtils.setAlphaComponent(colour, ((1f - (1f - floor) * eased) * OPAQUE).roundToInt())
+            val alpha = WORDS_SIDE - (WORDS_SIDE - floor) * eased
+            ColorUtils.setAlphaComponent(colour, (alpha * OPAQUE).roundToInt())
         }
         return Bitmap.createBitmap(pixels, STRIP, 1, Bitmap.Config.ARGB_8888)
     }
@@ -96,3 +97,6 @@ private const val LIGHT = 9
 /** Enough colour that the cover reads as one with it; at most so much that the cover still shows. */
 private const val LEAST_FLOOR = 0.3f
 private const val MOST_FLOOR = 0.85f
+
+/** Behind the words: the cover shows through, and the words keep 4.5:1 over white with a colour at [CONTRAST]. */
+internal const val WORDS_SIDE = 0.88f
