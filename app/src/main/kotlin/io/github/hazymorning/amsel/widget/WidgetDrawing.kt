@@ -33,13 +33,19 @@ internal class WidgetDrawing(
     theme: ThemeMode,
 ) {
     private val playing = !look.resting
-    private val ground =
-        WidgetBackground.of(setup.style, pictures.hue.takeIf { playing }, clearInk, theme, pictures.scrim?.colour)
+    private val ground = WidgetBackground.of(
+        setup.style,
+        pictures.hue.takeIf { playing },
+        clearInk,
+        theme,
+        pictures.scheme.takeIf { playing },
+    )
     private val tone = ground.tone
     private val density = context.resources.displayMetrics.density
     private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-    private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, taps, ::px)
-    private val words = WidgetWordsViews(context, text, look, tone, ::px)
+    private val cells =
+        WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ground.cover, taps, ::px)
+    private val words = WidgetWordsViews(context, text, look, tone, ground.cover, ::px)
     private val rest = WidgetRestViews(context, text, look, tone, words, ::px)
 
     /** Bare buttons draw no cell, so their row may reach into the frame. */
@@ -171,15 +177,14 @@ internal class WidgetDrawing(
         shows(place, false)
     }
 
-    /** The Art look's cover behind everything, under its colour, which gathers where the words are. */
+    /** The cover behind everything: under its deep colour, which gathers where the words are, or in its tones. */
     private fun RemoteViews.backdrop(wordsAtEnd: Boolean = false, hidden: Boolean = false) {
         val cover = pictures.backdrop?.takeIf { playing && !hidden }
-        val scrim = pictures.scrim
-        val shown = cover != null && scrim != null
-        for (view in listOf(R.id.widget_backdrop_cover, R.id.widget_backdrop_scrim)) shows(view, shown)
-        if (cover == null || scrim == null) return
-        setImageViewBitmap(R.id.widget_backdrop_cover, cover)
-        setImageViewBitmap(R.id.widget_backdrop_scrim, scrim.fade(left = rtl == wordsAtEnd))
+        val scrim = pictures.scrim?.takeIf { cover != null }
+        shows(R.id.widget_backdrop_cover, cover != null)
+        shows(R.id.widget_backdrop_scrim, scrim != null)
+        cover?.let { setImageViewBitmap(R.id.widget_backdrop_cover, it) }
+        scrim?.let { setImageViewBitmap(R.id.widget_backdrop_scrim, it.fade(left = rtl == wordsAtEnd)) }
     }
 
     /** [cap]: a player's cover is limited to ART_SHARE of the width, so a tall player keeps space for the text. */

@@ -24,24 +24,31 @@ internal fun open(context: Context, opening: DeepLink?): PendingIntent {
 
 internal fun RemoteViews.shows(id: Int, shown: Boolean) = setViewVisibility(id, if (shown) View.VISIBLE else View.GONE)
 
-/** By resource from Android 12, so the launcher resolves day and night itself; before, the current colour. */
-internal fun RemoteViews.textColor(context: Context, id: Int, @ColorRes color: Int) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        setColorStateList(id, "setTextColor", color)
-    } else {
-        setTextColor(id, context.getColor(color))
+/**
+ * [cover], a colour taken from the cover, the same by day and at night, or else [color] by resource from
+ * Android 12, so the launcher resolves day and night itself; before, its current colour.
+ */
+internal fun RemoteViews.textColor(context: Context, id: Int, @ColorRes color: Int, cover: Int? = null) {
+    when {
+        cover != null -> setTextColor(id, cover)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> setColorStateList(id, "setTextColor", color)
+        else -> setTextColor(id, context.getColor(color))
     }
 }
 
 /**
- * Before Android 12 the colour filter (SRC_ATOP) would let the white glyph show through a translucent
- * colour, so the colour goes on opaque and its alpha as the image's alpha.
+ * As [textColor]. Before Android 12 the colour filter (SRC_ATOP) would let the white glyph show through a
+ * translucent colour, so the colour goes on opaque and its alpha as the image's alpha.
  */
-internal fun RemoteViews.glyphColor(context: Context, id: Int, @ColorRes color: Int) {
+internal fun RemoteViews.glyphColor(context: Context, id: Int, @ColorRes color: Int, cover: Int? = null) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        setColorStateList(id, "setImageTintList", color)
+        if (cover != null) {
+            setColorStateList(id, "setImageTintList", ColorStateList.valueOf(cover))
+        } else {
+            setColorStateList(id, "setImageTintList", color)
+        }
     } else {
-        val argb = context.getColor(color)
+        val argb = cover ?: context.getColor(color)
         setInt(id, "setColorFilter", argb or OPAQUE)
         setInt(id, "setImageAlpha", argb ushr ALPHA_SHIFT)
     }
@@ -61,9 +68,16 @@ internal fun RemoteViews.paper(id: Int, paper: WidgetPaper?) {
     setColorStateList(id, "setBackgroundTintList", day, night)
 }
 
-/** Earlier versions tinted the play cell; a launcher may keep that tint on a reused view. From Android 12. */
-internal fun RemoteViews.clearTint(id: Int) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setColorStateList(id, "setBackgroundTintList", null)
+/**
+ * The play cell in [cover]'s accent, a tone deeper while pressed; null clears the tint, which a launcher would
+ * keep on a reused view. From Android 12.
+ */
+internal fun RemoteViews.discColor(id: Int, cover: CoverScheme?) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val states = cover?.let {
+        ColorStateList(arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()), intArrayOf(it.pressed, it.play))
+    }
+    setColorStateList(id, "setBackgroundTintList", states)
 }
 
 private const val OPAQUE = 0xFF000000.toInt()

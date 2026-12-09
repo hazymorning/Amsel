@@ -26,9 +26,15 @@ import org.junit.Test
 class WidgetShots : ScreenshotTest() {
     @Test fun forms() = snap("widget", ShotVariant.entries) { HomeScreen { Forms() } }
 
-    @Test fun looks() = snap("widget_looks", qualifiers = "h1000dp") { HomeScreen { Looks() } }
+    @Test fun looks() = snap("widget_looks", Days, qualifiers = "h1100dp") { HomeScreen { Looks() } }
 
-    @Test fun art() = snap("widget_art", ShotVariant.entries, qualifiers = "h1000dp") { HomeScreen { Art() } }
+    @Test fun art() = snap("widget_art", ShotVariant.entries, qualifiers = "h1100dp") {
+        HomeScreen { OnTheCover(WidgetStyle.Art) }
+    }
+
+    @Test fun tinted() = snap("widget_tinted", Days, qualifiers = "h1100dp") {
+        HomeScreen { OnTheCover(WidgetStyle.Tinted) }
+    }
 
     @Test fun states() = snap("widget_states", ShotVariant.entries) { HomeScreen { States() } }
 
@@ -78,48 +84,50 @@ class WidgetShots : ScreenshotTest() {
         Widget(pad.copy(slots = DefaultSlots), WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
     }
 
+    /** The looks over the wallpaper: Smoked in the covers' colours, Phone colours and Clear in their own. */
     @Composable
     private fun Looks() {
         val smoked = WidgetSetup(style = WidgetStyle.Smoked)
-        val frosted = WidgetSetup(style = WidgetStyle.Frosted)
         val plain = WidgetSetup(style = WidgetStyle.Plain)
         val clear = WidgetSetup(style = WidgetStyle.Clear)
         val play = listOf(WidgetSlot(WidgetButton.PlayPause))
         Widget(smoked, WidgetSample.music, WidgetSample.card, column = 0, row = 0)
-        Widget(frosted, WidgetSample.music, WidgetSample.card, column = 2, row = 0)
-        Widget(smoked, WidgetSample.music, WidgetSample.bar, column = 0, row = 2)
-        Widget(frosted, WidgetSample.music, WidgetSample.bar, column = 0, row = 3)
-        Widget(plain, WidgetSample.music, WidgetSample.row, column = 0, row = 4, WidgetKind.Buttons)
-        Widget(clear, WidgetSample.music, WidgetSample.row, column = 2, row = 4, WidgetKind.Buttons)
-        Widget(plain, WidgetSample.music, WidgetSample.bar, column = 0, row = 5)
-        Widget(clear, WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
-        for ((column, style) in listOf(smoked, frosted, plain, clear).withIndex()) {
-            Widget(style.copy(slots = play), WidgetSample.music, WidgetSample.tile, column, row = 7)
+        Widget(smoked.copy(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 0)
+        Widget(smoked, music("album/3"), WidgetSample.player, column = 0, row = 2)
+        Widget(smoked, WidgetSample.idle, WidgetSample.bar, column = 0, row = 4)
+        Widget(plain, WidgetSample.music, WidgetSample.row, column = 0, row = 5, WidgetKind.Buttons)
+        Widget(clear, WidgetSample.music, WidgetSample.row, column = 2, row = 5, WidgetKind.Buttons)
+        Widget(plain, WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
+        Widget(clear, WidgetSample.music, WidgetSample.bar, column = 0, row = 7)
+        for ((column, style) in listOf(smoked, smoked, plain, clear).withIndex()) {
+            val cover = if (column == 1) music("album/11") else WidgetSample.music
+            Widget(style.copy(slots = play), cover, WidgetSample.tile, column, row = 8)
         }
     }
 
-    /** The cover behind every form, fading into its own colour where the words are. */
+    /** The cover behind every form: under its deep colour, thickest where the words are, or in its own tones. */
     @Composable
-    private fun Art() {
-        val art = WidgetSetup(style = WidgetStyle.Art)
+    private fun OnTheCover(style: WidgetStyle) {
+        val setup = WidgetSetup(style = style)
         val play = listOf(WidgetSlot(WidgetButton.PlayPause))
-        fun music(cover: String) = WidgetSample.music.copy(art = "sample:$cover", artLarge = "sample:$cover")
-        Widget(art, WidgetSample.music, WidgetSample.bar, column = 0, row = 0)
-        Widget(art, music("album/3"), WidgetSample.player, column = 0, row = 1)
-        Widget(art, music("album/7"), SizeF(264f, 204f), column = 0, row = 3)
-        Widget(art.copy(slots = play), music("album/11"), WidgetSample.tile, column = 3, row = 3)
+        Widget(setup, WidgetSample.music, WidgetSample.bar, column = 0, row = 0)
+        Widget(setup, music("album/3"), WidgetSample.player, column = 0, row = 1)
+        Widget(setup, music("album/7"), SizeF(264f, 204f), column = 0, row = 3)
+        Widget(setup.copy(slots = play), music("album/11"), WidgetSample.tile, column = 3, row = 3)
         Widget(
-            art.copy(slots = DefaultSlots.takeLast(3)),
+            setup.copy(slots = DefaultSlots.takeLast(3)),
             music("playlist/4"),
             WidgetSample.tallCard,
             column = 0,
             row = 5,
         )
-        Widget(art.copy(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 5)
-        Widget(art, music("album/8"), WidgetSample.row, column = 0, row = 7)
-        Widget(art, WidgetSample.idle, WidgetSample.row, column = 2, row = 7)
-        Widget(art, music("album/2"), WidgetSample.strip, column = 0, row = 8)
+        Widget(setup.copy(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 5)
+        Widget(setup, WidgetSample.idle, WidgetSample.row, column = 2, row = 7)
+        Widget(setup, music("album/8"), WidgetSample.row, column = 0, row = 8)
+        Widget(setup, music("album/2"), WidgetSample.strip, column = 0, row = 9)
     }
+
+    private fun music(cover: String) = WidgetSample.music.copy(art = "sample:$cover", artLarge = "sample:$cover")
 
     @Composable
     private fun Roomy() {

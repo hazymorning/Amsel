@@ -52,28 +52,30 @@ class WidgetBackgroundTest {
         assertNull(WidgetBackground.of(WidgetStyle.Clear, orange, clearInk = true, ThemeMode.System).paper)
     }
 
-    @Test fun artTakesTheCoversDeepColourByDayAndAtNight() {
-        val ground = WidgetBackground.of(
-            WidgetStyle.Art,
-            null,
-            clearInk = false,
-            ThemeMode.System,
-            colour = 0xFF203040.toInt(),
-        )
-        val paper = checkNotNull(ground.paper)
-        assertEquals(0xFF203040.toInt(), paper.day)
-        assertEquals(paper.day, paper.night)
-        assertEquals(WidgetColors.Dark, ground.tone)
+    private val blue = CoverScheme(hue = -1.6, chroma = 0.12)
+
+    private fun ground(style: WidgetStyle) =
+        WidgetBackground.of(style, orange, clearInk = false, ThemeMode.System, blue)
+
+    @Test fun coverArtAndTintedLieOnTheCoversDeepColourByDayAndAtNight() {
+        for (style in listOf(WidgetStyle.Art, WidgetStyle.Tinted)) {
+            val paper = checkNotNull(ground(style).paper)
+            assertEquals(blue.deep, paper.day)
+            assertEquals(paper.day, paper.night)
+            assertEquals(WidgetColors.Dark, ground(style).tone)
+        }
     }
 
-    @Test fun glassIsDarkUnderLightTextAndLightUnderInk() {
-        val smoked = WidgetBackground.of(WidgetStyle.Smoked, orange, clearInk = true, ThemeMode.System)
-        val frosted = WidgetBackground.of(WidgetStyle.Frosted, orange, clearInk = false, ThemeMode.System)
+    @Test fun theLooksOnTheCoverTakeItsColoursAndTheOthersKeepTheirOwn() {
+        for (style in WidgetStyle.entries) {
+            assertEquals(style.name, if (style.coverColours) blue else null, ground(style).cover)
+        }
+        val smoked = ground(WidgetStyle.Smoked)
         assertEquals(WidgetColors.Dark, smoked.tone)
-        assertEquals(WidgetColors.ClearInk, frosted.tone)
         assertNull(smoked.paper)
-        assertNull(frosted.paper)
     }
+
+    @Test fun aFrostedWidgetFromADraftTakesCover() = assertEquals(WidgetStyle.Cover, WidgetStyle.of("frosted"))
 
     @Test fun aDarkenedWidgetTakesCover() = assertEquals(WidgetStyle.Cover, WidgetStyle.of("darkened"))
 }

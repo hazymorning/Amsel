@@ -119,9 +119,9 @@ object WidgetSizes {
 
 /**
  * [words]: whether the text shows at all; [bare]: buttons without cells, which reach into the frame;
- * [cover]: whether a cover takes room beside or above the words, which a resting widget and the Art look,
- * whose cover lies behind everything, go without; [keepsButtons]: a narrow row shows the buttons rather
- * than what plays ([WidgetKind.keepsButtons]), as a [resting] one does.
+ * [cover]: whether a cover takes room beside or above the words, which a resting widget and the looks whose
+ * cover lies behind everything ([WidgetStyle.coverBehind]) go without; [keepsButtons]: a narrow row shows
+ * the buttons rather than what plays ([WidgetKind.keepsButtons]), as a [resting] one does.
  */
 fun widgetFit(
     width: Float,

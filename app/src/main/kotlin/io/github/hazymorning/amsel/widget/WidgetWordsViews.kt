@@ -14,6 +14,7 @@ internal class WidgetWordsViews(
     private val type: WidgetTextMetrics,
     private val look: WidgetContent,
     private val tone: WidgetColors,
+    private val cover: CoverScheme?,
     private val px: (Float) -> Int,
 ) {
     /**
@@ -61,17 +62,18 @@ internal class WidgetWordsViews(
             shows(R.id.widget_time, time && look.clockMs != null)
             shows(R.id.widget_time_still, time && look.clockMs == null)
             if (time) time(this)
-            textColor(context, R.id.widget_time, tone.quiet)
-            textColor(context, R.id.widget_time_still, tone.quiet)
-            textColor(context, R.id.widget_speaker, tone.words)
-            textColor(context, R.id.widget_level, tone.words)
-            textColor(context, R.id.widget_title, tone.words)
-            textColor(context, R.id.widget_subtitle, tone.quiet)
+            textColor(context, R.id.widget_time, tone.quiet, cover?.quiet)
+            textColor(context, R.id.widget_time_still, tone.quiet, cover?.quiet)
+            textColor(context, R.id.widget_speaker, tone.words, cover?.words)
+            textColor(context, R.id.widget_level, tone.words, cover?.words)
+            textColor(context, R.id.widget_title, tone.words, cover?.words)
+            textColor(context, R.id.widget_subtitle, tone.quiet, cover?.quiet)
             shows(R.id.widget_speaker_glyph, glyph)
             setImageViewResource(R.id.widget_speaker_glyph, text.speakerCut)
-            glyphColor(context, R.id.widget_speaker_glyph, tone.glyph)
+            // In the accent, as Android's media controls show where it plays.
+            glyphColor(context, R.id.widget_speaker_glyph, tone.glyph, cover?.play)
             setImageViewResource(R.id.widget_level_glyph, text.levelCut)
-            glyphColor(context, R.id.widget_level_glyph, tone.glyph)
+            glyphColor(context, R.id.widget_level_glyph, tone.glyph, cover?.words)
 
             val inkTop = text.wordsTop(words)
             val lines = text.lines(title, WidgetLine.Title, width, words.titleLines)

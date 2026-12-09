@@ -15,40 +15,36 @@ import org.robolectric.annotation.GraphicsMode
 class WidgetScrimTest {
     private fun filled(color: Int) = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 
-    @Test fun theColourKeepsTheCoversHueAndLightTextReadable() {
-        for (cover in listOf(Color.YELLOW, Color.WHITE, Color.rgb(40, 90, 200))) {
-            val colour = WidgetScrim.colourOf(filled(cover))
-            assertTrue(ColorUtils.calculateContrast(0xFFE6E5DE.toInt(), colour) >= 7.0)
-        }
-        val hsl = FloatArray(3)
-        ColorUtils.colorToHSL(WidgetScrim.colourOf(filled(Color.rgb(40, 90, 200))), hsl)
-        assertEquals(222f, hsl[0], 2f)
+    private fun over(cover: Int, scrim: WidgetScrim, alpha: Float) =
+        ColorUtils.blendARGB(cover, scrim.colour, alpha) or Color.BLACK
+
+    @Test fun aDarkCoverShowsThroughAndALightOneTakesMoreColour() {
+        val dark = filled(Color.rgb(20, 30, 40)).let { WidgetScrim.of(it, CoverScheme.of(it)) }
+        assertEquals(0.3f, dark.floor, 0.001f)
+        assertEquals(0.75f, dark.side, 0.001f)
+        val light = filled(Color.rgb(235, 230, 220)).let { WidgetScrim.of(it, CoverScheme.of(it)) }
+        assertTrue(light.floor > dark.floor)
+        assertTrue(light.side > dark.side)
     }
 
-    /** A dark cover shows through clearly; over a light one the colour stays thick enough for light glyphs. */
-    @Test fun theFarSideKeepsTheGlyphsReadable() {
-        assertEquals(0.3f, WidgetScrim.of(filled(Color.rgb(20, 30, 40))).floor, 0.001f)
-        val light = filled(Color.rgb(235, 230, 220))
-        val scrim = WidgetScrim.of(light)
-        assertTrue(scrim.floor > 0.3f)
-        val far = ColorUtils.blendARGB(light.getPixel(0, 0), scrim.colour, scrim.floor) or Color.BLACK
-        assertTrue(ColorUtils.calculateContrast(0xFFE6E5DE.toInt(), far) >= 3.0)
+    /** Even where the cover is white, the quiet words keep 4.5:1 where the words are and the glyphs 3:1 across. */
+    @Test fun theQuietColourReadsOverEveryCover() {
+        val covers = listOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.rgb(235, 230, 220), Color.rgb(200, 30, 40))
+        for (cover in covers) {
+            val scheme = CoverScheme.of(filled(cover))
+            val scrim = WidgetScrim.of(filled(cover), scheme)
+            assertTrue(ColorUtils.calculateContrast(scheme.quiet, over(cover, scrim, scrim.side)) >= 4.5)
+            assertTrue(ColorUtils.calculateContrast(scheme.quiet, over(cover, scrim, scrim.floor)) >= 3.0)
+        }
     }
 
     @Test fun theColourIsThickestAtTheWordsAndThinsAcross() {
-        val scrim = WidgetScrim(Color.BLUE, 0.4f)
+        val scrim = WidgetScrim(Color.BLUE, 0.4f, 0.88f)
         val left = scrim.fade(left = true)
         assertEquals(224, Color.alpha(left.getPixel(0, 0)))
         assertEquals(102, Color.alpha(left.getPixel(left.width - 1, 0)))
         val right = scrim.fade(left = false)
         assertEquals(224, Color.alpha(right.getPixel(right.width - 1, 0)))
         assertEquals(Color.BLUE, right.getPixel(right.width - 1, 0) or Color.BLACK)
-    }
-
-    /** Even where the cover behind the words is white, they keep 4.5:1. */
-    @Test fun theWordsStayReadableOverAWhiteCover() {
-        val colour = WidgetScrim.colourOf(filled(Color.WHITE))
-        val behind = ColorUtils.blendARGB(Color.WHITE, colour, WORDS_SIDE) or Color.BLACK
-        assertTrue(ColorUtils.calculateContrast(0xFFE6E5DE.toInt(), behind) >= 4.5)
     }
 }

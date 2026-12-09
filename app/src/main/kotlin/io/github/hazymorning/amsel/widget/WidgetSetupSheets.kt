@@ -104,9 +104,9 @@ internal fun StyleChoices(current: WidgetStyle, onChoose: (WidgetStyle) -> Unit)
             when (it) {
                 WidgetStyle.Cover -> R.string.widget_look_cover_note
                 WidgetStyle.Art -> R.string.widget_look_art_note
-                WidgetStyle.Smoked -> R.string.widget_look_smoked_note
-                WidgetStyle.Frosted -> R.string.widget_look_frosted_note
+                WidgetStyle.Tinted -> R.string.widget_look_tinted_note
                 WidgetStyle.Plain -> R.string.widget_look_plain_note
+                WidgetStyle.Smoked -> R.string.widget_look_smoked_note
                 WidgetStyle.Clear -> R.string.widget_look_clear_note
             },
         )
@@ -198,8 +198,8 @@ internal val WidgetStyle.label: Int
     get() = when (this) {
         WidgetStyle.Cover -> R.string.widget_look_cover
         WidgetStyle.Art -> R.string.widget_look_art
-        WidgetStyle.Smoked -> R.string.widget_look_smoked
-        WidgetStyle.Frosted -> R.string.widget_look_frosted
+        WidgetStyle.Tinted -> R.string.widget_look_tinted
         WidgetStyle.Plain -> R.string.widget_look_plain
+        WidgetStyle.Smoked -> R.string.widget_look_smoked
         WidgetStyle.Clear -> R.string.widget_look_clear
     }
