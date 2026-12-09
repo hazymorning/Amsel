@@ -1,6 +1,5 @@
 package io.github.hazymorning.amsel.widget
 
-import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import org.junit.Assert.assertTrue
@@ -37,20 +36,37 @@ class WidgetInkTest {
         }
     }
 
-    @Test fun fadesButtonsReadOverAnyCover() {
-        for (ink in inks(WidgetStyle.Fade)) {
+    /**
+     * Over Fade's toned cover the darkest pixel by day is black lifted, the lightest at night white dimmed: under
+     * the colour's trace at the far corner every glyph keeps 3:1, a shaded cell's too; where the words start, 4.5:1.
+     * Without the cover's colours Fade shows no cover.
+     */
+    @Test fun fadesWordsAndGlyphsReadOverAnyCover() {
+        for (ink in schemes.map { WidgetInk.of(WidgetStyle.Fade, it, both) }) {
             for (night in listOf(false, true)) {
-                for (cover in listOf(Color.WHITE, Color.BLACK)) {
-                    val cell = ColorUtils.compositeColors(ink.cell.at(night), cover)
-                    reads("Fade glyph", ink.words.at(night), cell, GLYPH)
+                val ground = ink.ground.at(night)
+                val cover = if (night) WidgetFade.dim else WidgetFade.lift(ground)
+                val over = { along: Float -> ColorUtils.compositeColors(withAlpha(ground, along), cover) }
+                val far = over(1f)
+                val shaded = ColorUtils.compositeColors(ink.cell.at(night), far)
+                for ((what, colour) in listOf("words" to ink.words.at(night), "quiet" to ink.quiet.at(night))) {
+                    reads("Fade $what glyph", colour, far, GLYPH)
+                    reads("Fade $what glyph in a cell", colour, shaded, GLYPH)
+                    reads("Fade $what", colour, over(WORDS_START), WORDS)
                 }
             }
         }
     }
 
+    private fun withAlpha(colour: Int, along: Float) =
+        ColorUtils.setAlphaComponent(colour, (WidgetFade.alpha(along) * 255).toInt())
+
     private companion object {
         val Covers = listOf("album_1", "album_3", "album_7", "album_11", "playlist_4", "podcast_2", "artist_3")
         const val WORDS = 4.5
+
+        /** Fade's words start within this share of its diagonal. */
+        const val WORDS_START = 0.4f
         const val GLYPH = 3.0
     }
 }

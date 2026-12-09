@@ -42,12 +42,13 @@ internal class WidgetDrawing(
     private val ground = WidgetBackground.of(setup.style, pictures.scheme.takeIf { playing }, clearInk, theme, pick)
     private val tone = ground.tone
     private val ink = ground.ink
-    private val fades = setup.style == WidgetStyle.Fade
     private val density = context.resources.displayMetrics.density
     private val rtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ink, taps, ::px)
     private val words = WidgetWordsViews(context, text, look, tone, ink, ::px)
     private val rest = WidgetRestViews(context, text, look, tone, ink, words, ::px)
+    private val backdrop =
+        WidgetBackdropViews(context, pictures, tone, ink, pick, playing, fades = setup.style == WidgetStyle.Fade)
 
     /** Bare buttons draw no cell, so their row may reach into the frame. */
     private val side = if (setup.cells == WidgetCells.None) REACH else PADDING - GAP / 2
@@ -88,25 +89,16 @@ internal class WidgetDrawing(
         val gap = if (shown.isEmpty()) 0 else px(WORDS_TO_CELLS)
         setViewPadding(R.id.widget_part, 0, if (after) gap else 0, 0, if (after) 0 else gap)
         setInt(R.id.widget_part, "setGravity", align.gravity)
-        val full = fit.width - 2 * PADDING
-        // Across a line or a wide card Fade's words keep to its colour, so the far side shows the cover.
-        val across = fades && (fit.form == WidgetForm.Line || fit.width >= fit.height * WidgetFade.ACROSS_FROM)
-        val width = if (across) minOf(full, fit.width * WidgetFade.WORDS_SHARE - PADDING) else full
-        val spare = px(full - width)
-        setViewPadding(R.id.widget_words_box, if (rtl) spare else 0, 0, if (rtl) 0 else spare, 0)
-        backdrop(if (across) WidgetFade(false, rtl, WidgetFade.WORDS_SHARE, WidgetFade.EASE) else down(fit, after))
+        backdrop(fade(wordsBelow = after))
         shows(R.id.widget_art_box, poster)
         if (poster) art(fit, cap = false)
-        words(fit, align, width)
+        words(fit, align, fit.width - 2 * PADDING)
         cellRows(shown, after, fit)
     }
 
-    /** Down a card from its words, solid until just past them; where nothing is said, up from the foot. */
-    private fun down(fit: WidgetFit, after: Boolean): WidgetFade {
-        if (fit.words == WidgetWords.None) return WidgetFade.Rising
-        val solid = (PADDING + fit.words.needs(text.type, fit.size) + WORDS_TO_CELLS / 2) / fit.height
-        return WidgetFade(vertical = true, fromEnd = after, solid = solid, fade = minOf(WidgetFade.EASE, 1 - solid))
-    }
+    /** Fade's colour comes from the corner where the words start; where nothing is said, from the top start. */
+    private fun fade(wordsAtEnd: Boolean = false, wordsBelow: Boolean = false) =
+        WidgetFade(fromRight = rtl != wordsAtEnd, fromBottom = wordsBelow)
 
     private fun player(fit: WidgetFit) = grounded(R.layout.widget_player).apply {
         val shown = cells.shown(fit)
@@ -135,8 +127,7 @@ internal class WidgetDrawing(
         setViewPadding(R.id.widget_words_box, px(toWords), 0, if (shown.isEmpty() || after) 0 else gap, 0)
         val cellsWidth = if (shown.isEmpty()) 0f else shown.size * BAR_CELL - GAP + WORDS_TO_CELLS
         val wordsWidth = fit.width - 2 * PADDING - fit.art - toWords - cellsWidth
-        val solid = (PADDING + wordsWidth + WORDS_TO_CELLS / 2) / fit.width
-        backdrop(WidgetFade(vertical = false, fromEnd = rtl != after, solid, minOf(WidgetFade.EASE, 1 - solid)))
+        backdrop(fade(wordsAtEnd = after))
         words(fit, WordsAlign.Middle, wordsWidth)
         val (row, other) = rowsBy(after)
         clear(other)
@@ -151,7 +142,7 @@ internal class WidgetDrawing(
         // Each row pads its targets by GAP / 2 above and below (widget_pad_row.xml).
         val upright = px((fit.height - rows * (target + GAP)) / 2)
         setViewPadding(R.id.widget_pad, px(side), upright, px(side), upright)
-        backdrop(WidgetFade.Rising)
+        backdrop(fade())
         cells.pad(this, R.id.widget_pad, shown, fit.columns, inset = px((target - fit.cell) / 2), cellSizePx(fit))
     }
 
@@ -194,19 +185,7 @@ internal class WidgetDrawing(
         shows(place, false)
     }
 
-    /** Fade's cover under its colour, laid by [fade] from the words; Glow's field, by day and at night. */
-    private fun RemoteViews.backdrop(fade: WidgetFade?, hidden: Boolean = false) {
-        val cover = pictures.backdrop?.takeIf { playing && !hidden && fades }
-        val glow = pictures.glow?.takeIf { playing && !hidden }
-        shows(R.id.widget_backdrop_cover, cover != null || glow != null)
-        shows(R.id.widget_backdrop_scrim, cover != null && fade != null)
-        glow?.let { pick.both(it.day, it.night).let { (day, night) -> image(R.id.widget_backdrop_cover, day, night) } }
-        if (cover == null) return
-        setImageViewBitmap(R.id.widget_backdrop_cover, cover)
-        fade ?: return
-        setImageViewBitmap(R.id.widget_backdrop_scrim, fade.strip())
-        glyphColor(context, R.id.widget_backdrop_scrim, tone.cellColor, ink?.ground)
-    }
+    private fun RemoteViews.backdrop(fade: WidgetFade?, hidden: Boolean = false) = backdrop.fill(this, fade, hidden)
 
     /** [cap]: a player's cover is limited to ART_SHARE of the width, so a tall player keeps space for the text. */
     private fun RemoteViews.art(fit: WidgetFit, cap: Boolean) {
@@ -265,7 +244,7 @@ internal class WidgetDrawing(
         val dotted = pictures.dots[side]?.takeIf { slot == null && playing }
         val night = pictures.blanks[side]?.takeIf { face != null }
         ground(clear = face != null)
-        backdrop(WidgetFade.Rising, hidden = face != null || dotted != null)
+        backdrop(fade(), hidden = face != null || dotted != null)
         shows(R.id.widget_face, face != null || dotted != null)
         shows(R.id.widget_face_night, night != null)
         shows(R.id.widget_tile_cell, face == null && dotted == null)

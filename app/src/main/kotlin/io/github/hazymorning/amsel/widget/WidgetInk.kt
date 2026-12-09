@@ -32,9 +32,11 @@ internal class WidgetInk(
     val cellPressed: DayNightColor,
     val barePressed: DayNightColor,
 ) {
-    /** Over Fade's cover every cell stands on its ground, nearly opaque, so its glyph reads. */
-    private fun backed() =
-        WidgetInk(ground, words, quiet, play, playPressed, onPlay, ground.alpha(BACKED), cellPressed.over(ground), cell)
+    /** Over Fade's cover a shaded cell is a pane of the ground, so its glyph reads however dark the cover. */
+    private fun onCover(): WidgetInk {
+        val pane = ground.alpha(PANE)
+        return WidgetInk(ground, words, quiet, play, playPressed, onPlay, pane, cellPressed.over(pane), barePressed)
+    }
 
     companion object {
         /** Without a cover, Amsel's own paper and ink. */
@@ -44,7 +46,7 @@ internal class WidgetInk(
                 style == WidgetStyle.Dots -> dots(scheme, pick)
                 else -> cover(scheme, pick)
             }
-            return if (style == WidgetStyle.Fade) ink.backed() else ink
+            return if (style == WidgetStyle.Fade) ink.onCover() else ink
         }
 
         /** Material's content scheme: a container in the cover's colour, as Android's media controls lie on. */
@@ -102,9 +104,7 @@ internal class WidgetInk(
         private const val DAY_PRESSED = 0.2f
         private const val NIGHT_PRESSED = 0.28f
         private const val INK_PRESSED = 0.84f
-
-        /** Fade's cells over the cover: enough of the ground that a glyph keeps 3:1 over white or black. */
-        private const val BACKED = 0.9f
+        private const val PANE = 0.5f
 
         /** Dots' accent: tones where Amsel's ink on it keeps 4.5:1 and it keeps 3:1 to the paper or the night. */
         private const val DOTS_DAY_ACCENT = 56.0

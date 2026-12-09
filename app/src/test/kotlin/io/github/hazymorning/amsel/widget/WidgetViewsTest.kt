@@ -2,6 +2,8 @@ package io.github.hazymorning.amsel.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -93,37 +95,42 @@ class WidgetViewsTest {
         pictures: WidgetBitmaps,
         size: SizeF,
         look: WidgetContent = WidgetSample.music,
+        setup: WidgetSetup = WidgetSetup(style = style),
     ): View {
-        val setup = WidgetSetup(style = style)
         val views = WidgetViews(context)
         val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, look)
         return views.build(1, setup, look, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
     }
 
-    /** The whole cover behind, its colour laid over it from the words; no second cover, every button backed. */
+    /** The whole cover behind, lifted by day and dimmed at night, its colour over it; no second cover, no cell. */
     @Test fun aFadeWidgetLiesOnItsCoverUnderItsColour() {
         val pictures = WidgetBitmaps(scheme = blue, backdrop = picture())
         val widget = built(WidgetStyle.Fade, pictures, WidgetSample.player)
         assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
+        assertEquals(true, widget.shows(R.id.widget_backdrop_cover_night))
         assertEquals(true, widget.shows(R.id.widget_backdrop_scrim))
-        val fade = widget.findViewById<ImageView>(R.id.widget_backdrop_scrim)
-        assertEquals(blue.accent(90.0), fade.imageTintList?.defaultColor)
+        val tint = { id: Int -> widget.findViewById<ImageView>(id).imageTintList?.defaultColor }
+        assertEquals(blue.accent(90.0), tint(R.id.widget_backdrop_scrim))
+        assertEquals(WidgetFade.lift(blue.accent(90.0)), tint(R.id.widget_backdrop_cover))
+        assertEquals(Color.TRANSPARENT, tint(R.id.widget_backdrop_cover_night))
         assertEquals(false, widget.shows(R.id.widget_art_box))
         assertEquals(5, widget.cells().size)
         val next = widget.cells().first { it.contentDescription == "Next" }.findViewById<View>(R.id.widget_cell_shape)
-        assertEquals(blue.accent(90.0) and 0xFFFFFF, next.backgroundTintList?.defaultColor?.and(0xFFFFFF))
+        assertEquals(0, next.backgroundTintList?.defaultColor?.let(Color::alpha))
         assertEquals(
             false,
             built(WidgetStyle.Fade, pictures, WidgetSample.player, WidgetSample.idle).shows(R.id.widget_backdrop_cover),
         )
     }
 
-    /** A wide card keeps its words to the colour's side, so the far side shows the cover. */
-    @Test fun aWideFadeWidgetKeepsItsWordsBesideTheCover() {
-        val widget = built(WidgetStyle.Fade, WidgetBitmaps(scheme = blue, backdrop = picture()), WidgetSample.player)
-        val box = widget.findViewById<View>(R.id.widget_words_box)
-        assertEquals(true, box.paddingRight > 0)
+    /** Words at the foot take the colour from the bottom corner. */
+    @Test fun aFadeWidgetsColourComesFromItsWords() {
+        val pictures = WidgetBitmaps(scheme = blue, backdrop = picture())
+        val setup = WidgetSetup(style = WidgetStyle.Fade, words = WidgetWordsPosition.After)
+        val widget = built(WidgetStyle.Fade, pictures, WidgetSample.player, setup = setup)
+        val mask = (widget.findViewById<ImageView>(R.id.widget_backdrop_scrim).drawable as BitmapDrawable).bitmap
+        assertEquals(true, Color.alpha(mask.getPixel(0, mask.height - 1)) > Color.alpha(mask.getPixel(0, 0)))
     }
 
     @Test fun aGlowWidgetShowsItsCoverOnItsGlow() {
@@ -141,7 +148,9 @@ class WidgetViewsTest {
             WidgetBitmaps(scheme = blue, glow = WidgetGlow(picture(), picture()), art = mapOf(side to picture(side)))
         val widget = built(WidgetStyle.Glow, pictures, size)
         assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
+        assertEquals(false, widget.shows(R.id.widget_backdrop_cover_night))
         assertEquals(false, widget.shows(R.id.widget_backdrop_scrim))
+        assertEquals(null, widget.findViewById<ImageView>(R.id.widget_backdrop_cover).imageTintList)
         assertEquals(true, widget.shows(R.id.widget_art))
     }
 

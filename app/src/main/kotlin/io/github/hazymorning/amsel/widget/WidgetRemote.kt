@@ -83,6 +83,16 @@ internal fun RemoteViews.image(id: Int, day: Bitmap, night: Bitmap) {
     }
 }
 
+/** From Android 12, an image's tint by day and at night, blended as its layout says; null clears it. */
+internal fun RemoteViews.imageTint(id: Int, tint: DayNightColor?) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (tint == null) {
+        setColorStateList(id, "setImageTintList", null)
+    } else {
+        setColorStateList(id, "setImageTintList", states(tint.day), states(tint.night))
+    }
+}
+
 /**
  * A cell as [resource] draws it, or from Android 12 in a look's own colours: one white shape tinted at [rest] and
  * while [pressed], since a tint would scale a translucent resource's alpha. Without them the tint is cleared.

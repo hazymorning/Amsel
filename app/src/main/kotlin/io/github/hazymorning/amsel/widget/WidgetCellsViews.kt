@@ -5,7 +5,6 @@ import android.content.Context
 import android.view.Gravity
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
-import androidx.core.graphics.ColorUtils
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.navigation.DeepLink
 
@@ -31,13 +30,6 @@ internal class WidgetCellsViews(
     private val taps: Boolean,
     private val px: (Float) -> Int,
 ) {
-    /** Before Android 12 a cell cannot take Fade's colour: Amsel's paper or night, whichever its words read on. */
-    private val backed = when {
-        setup.style != WidgetStyle.Fade -> null
-        ink != null && ColorUtils.calculateLuminance(ink.words.day) > HALF -> R.drawable.widget_cell_backed_night
-        else -> R.drawable.widget_cell_backed_paper
-    }
-
     fun shown(fit: WidgetFit): List<IndexedSlot> = setup.shown(look, fit.buttons)
 
     fun row(
@@ -112,11 +104,9 @@ internal class WidgetCellsViews(
         with(views) {
             val play = button == WidgetButton.PlayPause
             val filled = play && setup.cells != WidgetCells.None
-            // Over Fade's cover every cell stands on its ground, so its glyph reads.
-            val shaded = shadeAll || backed != null
             when {
                 filled -> cellBackground(cell, tone.playCell, ink?.play, ink?.playPressed)
-                shaded -> cellBackground(cell, backed ?: tone.cell, ink?.cell, ink?.cellPressed)
+                shadeAll -> cellBackground(cell, tone.cell, ink?.cell, ink?.cellPressed)
                 else -> cellBackground(cell, tone.bare, ink?.barePressed?.alpha(0f), ink?.barePressed)
             }
             val drawn = button?.glyphFor(look) ?: R.drawable.ic_speaker
@@ -137,8 +127,6 @@ internal class WidgetCellsViews(
         else -> WidgetTapReceiver.pending(context, id, index, shownPlaying = look.playing)
     }
 }
-
-private const val HALF = 0.5
 
 /**
  * Pads [view] so [drawn]'s visible bounds, not its box, are centred; [room] is the view's base padding on

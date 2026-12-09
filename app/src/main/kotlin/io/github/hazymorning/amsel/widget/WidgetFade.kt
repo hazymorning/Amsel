@@ -1,66 +1,88 @@
 package io.github.hazymorning.amsel.widget
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.util.LruCache
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.createBitmap
 import kotlin.math.roundToInt
 
 /**
- * Fade's colour over the cover, as a white strip the widget stretches over itself and tints with its ground:
- * solid from the words' edge until past them, then easing out, so the far side shows the cover as it is.
+ * Fade's colour over the whole cover, diagonally from the words' corner: nearly solid behind the words, easing
+ * across the widget to a trace at the far corner. A white mask the widget stretches over itself and tints with
+ * its ground.
  */
-internal data class WidgetFade(
-    /** Down the widget rather than across it. */
-    val vertical: Boolean,
-    /** The words stand at the right or at the foot. */
-    val fromEnd: Boolean,
-    /** The share from the words' edge that stays solid, and the share over which the colour then eases out. */
-    val solid: Float,
-    val fade: Float,
-) {
-    fun strip(): Bitmap {
-        val key = copy(solid = steps(solid), fade = steps(fade))
-        return strips.get(key) ?: key.draw().also { strips.put(key, it) }
-    }
+internal data class WidgetFade(val fromRight: Boolean, val fromBottom: Boolean) {
+    fun mask(): Bitmap = masks.get(this) ?: draw().also { masks.put(this, it) }
 
     private fun draw(): Bitmap {
-        val pixels = IntArray(LENGTH) { i ->
-            val along = i / (LENGTH - 1f)
-            val fromWords = if (fromEnd) 1f - along else along
-            val t = ((fromWords - solid) / fade.coerceAtLeast(MIN_FADE)).coerceIn(0f, 1f)
-            val alpha = 1f - t * t * (3 - 2 * t)
-            ColorUtils.setAlphaComponent(WHITE, (alpha * OPAQUE).roundToInt())
+        val pixels = IntArray(SIDE * SIDE) { i ->
+            val x = (i % SIDE + HALF) / SIDE
+            val y = (i / SIDE + HALF) / SIDE
+            val along = ((if (fromRight) 1 - x else x) + (if (fromBottom) 1 - y else y)) / 2
+            ColorUtils.setAlphaComponent(Color.WHITE, (alpha(along) * OPAQUE).roundToInt())
         }
-        return if (vertical) {
-            Bitmap.createBitmap(pixels, 1, LENGTH, Bitmap.Config.ARGB_8888)
-        } else {
-            Bitmap.createBitmap(pixels, LENGTH, 1, Bitmap.Config.ARGB_8888)
-        }
+        return Bitmap.createBitmap(pixels, SIDE, SIDE, Bitmap.Config.ARGB_8888)
     }
 
     companion object {
-        /** A wide widget's words keep within this share of its width, so its far side shows the cover. */
-        const val WORDS_SHARE = 0.6f
+        /** The colour's share over the cover [along] the diagonal, from the words' corner (0) to the far one (1). */
+        fun alpha(along: Float): Float {
+            val t = along.coerceIn(0f, 1f)
+            return FAR + (NEAR - FAR) * (1 - t * t * (3 - 2 * t))
+        }
 
-        /** How far the colour eases out beyond the words, as a share of the widget. */
-        const val EASE = 0.3f
+        /**
+         * Under the colour the cover is toned so every glyph keeps 3:1 over it: by day its shadows rise to a share
+         * of the ground (screen), at night its lights dim to a grey (multiply).
+         */
+        fun lift(ground: Int): Int = Color.rgb(
+            (Color.red(ground) * LIFT).roundToInt(),
+            (Color.green(ground) * LIFT).roundToInt(),
+            (Color.blue(ground) * LIFT).roundToInt(),
+        )
 
-        /** Where nothing is said, the colour rises from the foot to fade out near the top. */
-        val Rising = WidgetFade(vertical = true, fromEnd = true, solid = 0f, fade = 0.8f)
+        val dim: Int = (DIM * OPAQUE).roundToInt().let { Color.rgb(it, it, it) }
 
-        /** From this width over height the colour runs across a card, its words beside the cover. */
-        const val ACROSS_FROM = 1.5f
+        /** Before Android 12 no tint blends so: the cover itself is toned, by [lift] then [dim], either clear. */
+        fun toned(cover: Bitmap, lift: Int, dim: Int): Bitmap {
+            val rows = CHANNELS.flatMapIndexed { channel, shift ->
+                val rise = if (Color.alpha(lift) == 0) 0f else (lift shr shift and BYTE) / OPAQUE.toFloat()
+                val keep = if (Color.alpha(dim) == 0) 1f else (dim shr shift and BYTE) / OPAQUE.toFloat()
+                List(MATRIX_ROW) { column ->
+                    when (column) {
+                        channel -> keep * (1 - rise)
+                        MATRIX_ROW - 1 -> OPAQUE * keep * rise
+                        else -> 0f
+                    }
+                }
+            }
+            val matrix = ColorMatrix((rows + listOf(0f, 0f, 0f, 1f, 0f)).toFloatArray())
+            val toned = createBitmap(cover.width, cover.height)
+            Canvas(toned).drawBitmap(cover, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) })
+            return toned
+        }
 
-        private fun steps(share: Float) = (share * STEPS).roundToInt() / STEPS.toFloat()
+        private const val NEAR = 0.95f
+        private const val FAR = 0.15f
+        private const val LIFT = 0.6f
+        private const val DIM = 0.42f
 
-        private val strips = LruCache<WidgetFade, Bitmap>(KEPT)
+        private val masks = LruCache<WidgetFade, Bitmap>(KEPT)
     }
 }
 
-/** Wide enough that the stretched strip shows no steps. */
-private const val LENGTH = 128
-private const val STEPS = 100
-private const val KEPT = 16
-private const val MIN_FADE = 0.01f
+/** Stretched over the widget, which filters it smooth. */
+private const val SIDE = 64
+private const val KEPT = 4
+private const val HALF = 0.5f
 private const val OPAQUE = 255
-private const val WHITE = 0xFFFFFFFF.toInt()
+private const val BYTE = 0xFF
+private const val MATRIX_ROW = 5
+
+/** Red, green and blue, by their shift in an ARGB colour. */
+private val CHANNELS = listOf(16, 8, 0)

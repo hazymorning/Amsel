@@ -106,7 +106,7 @@ internal class WidgetRenderer(
         val side = fits.maxOf { views.px(maxOf(it.width, it.height)) }.coerceIn(MIN_SOURCE_PX, BACKDROP_PX)
         return WidgetBitmaps(
             scheme = scheme,
-            backdrop = large?.takeIf { playing && style == WidgetStyle.Fade }?.let { load(it, side) },
+            backdrop = large?.takeIf { scheme != null && style == WidgetStyle.Fade }?.let { load(it, side) },
             glow = large?.takeIf { playing && style == WidgetStyle.Glow }?.let { glow(it) },
             art = art,
             dots = dotted,

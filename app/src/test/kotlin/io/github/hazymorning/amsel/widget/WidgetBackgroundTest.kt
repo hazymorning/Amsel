@@ -57,13 +57,6 @@ class WidgetBackgroundTest {
         assertNotEquals(ink.words.day, ink.play.day)
     }
 
-    @Test fun fadesButtonsStandOnItsColour() {
-        val ink = ink(WidgetStyle.Fade)
-        assertEquals(ink.ground.night and 0xFFFFFF, ink.cell.night and 0xFFFFFF)
-        assertEquals(0xFF, ink.cellPressed.day ushr 24)
-        assertNotEquals(ink.ground.day, ink.cellPressed.day)
-    }
-
     @Test fun phoneAndClearKeepTheirOwnColours() {
         for (style in WidgetStyle.entries) assertEquals(style.name, style.coverColours, ground(style).ink != null)
         assertEquals(WidgetColors.Plain, ground(WidgetStyle.Phone).tone)
