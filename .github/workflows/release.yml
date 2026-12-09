@@ -1,10 +1,11 @@
 name: Release
 
-# A release starts when release/VERSION changes on main, or by hand (Actions → Release → Run
-# workflow), which drafts the version in release/VERSION if it has no release or draft yet. This
-# workflow builds and signs it and drafts the release here, titled "Name • 1.1": the name is the
-# first line of release/NOTES.md, and the release carries the rest of it. Try its APK, then publish the
-# draft. Then the workflow fills the Gradle cache the next pull request's CI starts from.
+# A release is drafted when release/VERSION or release/NOTES.md changes on main, or by hand (Actions →
+# Release → Run workflow). This workflow builds and signs main's version and drafts the release here,
+# titled "Name • 1.1": the name is the first line of release/NOTES.md, and the release carries the rest
+# of it. Until it is published, every run drafts it anew, so its APK and notes are main's; a published
+# release stays as it is. Try its APK, then publish the draft. Then the workflow fills the Gradle cache
+# the next pull request's CI starts from.
 #
 # One repository secret: AMSEL_SIGNING_PASSWORD. The release key never leaves
 # GitHub: the first release run generates it here, encrypts it with the password (AES-256, PBKDF2
@@ -14,7 +15,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ['release/VERSION']
+    paths: ['release/VERSION', 'release/NOTES.md']
   workflow_dispatch:
 
 concurrency:
@@ -42,24 +43,13 @@ jobs:
           version=$(tr -d '[:space:]' < release/VERSION)
           case "$version" in v[0-9]*) ;; *) echo "::error::release/VERSION must look like v1.1, got '$version'"; exit 1 ;; esac
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          if gh release view "$version" >/dev/null 2>&1; then
-            echo "Release $version already exists; nothing to do."
+          if [ "$(gh release view "$version" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "Release $version is out; nothing to do."
             echo "SKIP=1" >> "$GITHUB_ENV"
             exit 0
           fi
-          name=$(sed -n '1s/^# *//p' release/NOTES.md)
-          if [ -z "$name" ]; then
-            echo "::error::release/NOTES.md must start with '# ' and the bird name of $version."
-            exit 1
-          fi
-          # Read first: piped straight into grep, a failed listing would read as "no such name".
-          # Earlier titles carry their version after " • "; the name is what comes before it.
-          names=$(gh release list --limit 1000 --json name --jq '.[].name | split(" • ")[0]')
-          if grep -qxF -- "$name" <<< "$names"; then
-            echo "::error::An earlier release is already called '$name'; give $version a name of its own in release/NOTES.md."
-            exit 1
-          fi
-          echo "TITLE=$name • ${version#v}" >> "$GITHUB_ENV"
+          scripts/release/check-name.sh
+          echo "TITLE=$(sed -n '1s/^# *//p' release/NOTES.md) • ${version#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         if: env.SKIP != '1'
         with:
@@ -141,6 +131,10 @@ jobs:
           # A draft, which the update check and Obtainium cannot see until it is published as the latest
           # release. The notes are the notes, nothing added; the APK is the one file.
           tail -n +2 release/NOTES.md > notes.md
+          # The draft before this one goes only now, once its successor is built; a published release never.
+          if [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "$VERSION" --yes
+          fi
           gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md --draft
 
   # A pull request can read main's caches and no others, and CI runs only on pull requests. So once a
