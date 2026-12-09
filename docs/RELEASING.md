@@ -14,8 +14,9 @@
 4. The Release workflow builds the signed APK (the pull request's CI tested that code) and drafts
    the release here, https://github.com/hazymorning/Amsel, as "Nesting luck • 1.1", with the notes
    as written and the APK as its one file. A name an earlier release already has stops it, and fails
-   the pull request's CI before that (`scripts/release/check-name.sh`). Actions → Release → Run
-   workflow drafts the version in `release/VERSION` if it has no release or draft yet.
+   the pull request's CI before that (`scripts/release/check-name.sh`). Until it is published, each
+   change to `release/VERSION` or `release/NOTES.md` on `main` drafts it anew from `main`, as Actions →
+   Release → Run workflow does; a published release stays as it is.
 5. Install the draft's APK and try it, then publish the draft (Edit, Publish release) as the
    latest release, which tags it. Until then the update check and Obtainium do not see it.
 6. Once the draft is up, the workflow's `caches` job runs CI's checks on main once more, only to
