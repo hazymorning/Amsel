@@ -26,6 +26,7 @@ internal class WidgetCellsViews(
     private val look: WidgetContent,
     private val pictures: WidgetBitmaps,
     private val tone: WidgetColors,
+    private val cover: CoverScheme?,
     private val taps: Boolean,
     private val px: (Float) -> Int,
 ) {
@@ -111,11 +112,11 @@ internal class WidgetCellsViews(
             setInt(cell, "setBackgroundResource", background)
             val drawn = button?.glyphFor(look) ?: R.drawable.ic_speaker
             setImageViewResource(glyph, drawn)
-            clearTint(cell)
+            discColor(cell, cover.takeIf { filled })
             when {
-                filled -> glyphColor(context, glyph, tone.onDisc)
-                button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet)
-                else -> glyphColor(context, glyph, tone.glyph)
+                filled -> glyphColor(context, glyph, tone.onDisc, cover?.onPlay)
+                button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet, cover?.quiet)
+                else -> glyphColor(context, glyph, tone.glyph, cover?.words)
             }
             // Not centred by its bounds: the play triangle's drawable is already optically centred, as on the dock.
             centre(cell, text.glyph(drawn, WidgetSizes.GLYPH).takeUnless { play }, room = 0f, px)

@@ -36,7 +36,10 @@ internal class WidgetRenderer(
     /** By cover; null for a grey one. A cover that does not load is tried again at the next draw. */
     private val hues = LruCache<String, Hue>(HUES)
 
-    /** The Art look's, by cover. */
+    /** By cover, as [hues]. */
+    private val schemes = LruCache<String, CoverScheme>(HUES)
+
+    /** An Art widget's, by cover. */
     private val scrims = LruCache<String, WidgetScrim>(HUES)
 
     private class Hue(val colors: CoverColors?)
@@ -94,15 +97,19 @@ internal class WidgetRenderer(
         // Blank shapes: the empty cover, and the night tint's mask over every cover shown.
         val shapes = covered + art.keys + tileArt.keys
         val hue = if (playing && setup.style == WidgetStyle.Cover) hue(look.art) else null
-        val backdrop = if (playing &&
-            setup.style == WidgetStyle.Art
-        ) {
-            backdrop(look.artLarge ?: look.art, fits)
-        } else {
-            null
+        val scheme = if (playing && setup.style.coverColours) scheme(look.art) else null
+        val large = look.artLarge ?: look.art
+        // As large as the largest size shows it; one picture serves every size.
+        val side by lazy { fits.maxOf { views.px(maxOf(it.width, it.height)) }.coerceIn(MIN_SOURCE_PX, BACKDROP_PX) }
+        val backdrop = when {
+            scheme == null || large == null -> null
+            setup.style == WidgetStyle.Art -> art(large, side, scheme)
+            setup.style == WidgetStyle.Tinted -> tinted(large, side, scheme)?.let { it to null }
+            else -> null
         }
         return WidgetBitmaps(
             hue = hue,
+            scheme = scheme,
             backdrop = backdrop?.first,
             scrim = backdrop?.second,
             art = art,
@@ -137,14 +144,29 @@ internal class WidgetRenderer(
         return made
     }
 
-    /** The cover as large as the largest size shows it, one for every size, and its scrim. */
-    private suspend fun backdrop(url: String?, fits: List<WidgetFit>): Pair<Bitmap, WidgetScrim>? {
-        if (url == null) return null
-        val side = fits.maxOf { views.px(maxOf(it.width, it.height)) }.coerceIn(MIN_SOURCE_PX, BACKDROP_PX)
+    private suspend fun art(url: String, side: Int, scheme: CoverScheme): Pair<Bitmap, WidgetScrim>? {
         val cover = load(url, side) ?: return null
-        val scrim = scrims.get(url) ?: withContext(Dispatchers.Default) { WidgetScrim.of(cover) }
+        val scrim = scrims.get(url) ?: withContext(Dispatchers.Default) { WidgetScrim.of(cover, scheme) }
         scrims.put(url, scrim)
         return cover to scrim
+    }
+
+    private suspend fun tinted(url: String, side: Int, scheme: CoverScheme): Bitmap? {
+        val key = "tinted:" + faceKey(url, side, side)
+        shaped.get(key)?.let { return it }
+        val cover = load(url, side) ?: return null
+        val made = withContext(Dispatchers.Default) { scheme.tinted(cover) }
+        shaped.put(key, made)
+        return made
+    }
+
+    private suspend fun scheme(url: String?): CoverScheme? {
+        if (url == null) return null
+        schemes.get(url)?.let { return it }
+        val bitmap = load(url, SCHEME_PX) ?: return null
+        val scheme = withContext(Dispatchers.Default) { CoverScheme.of(bitmap) }
+        schemes.put(url, scheme)
+        return scheme
     }
 
     private fun blank(side: Int): Bitmap = synchronized(blanks) {
@@ -169,11 +191,12 @@ internal class WidgetRenderer(
     fun forget() {
         shaped.evictAll()
         hues.evictAll()
+        schemes.evictAll()
         scrims.evictAll()
     }
 
     private companion object {
-        /** About four sharp covers at two sizes each. */
+        /** About four sharp covers at two sizes each, or two tinted ones. */
         const val SHAPED_BYTES = 8 * 1024 * 1024
 
         /** The current and the previous cover of each speaker a widget shows, about. */
@@ -181,6 +204,9 @@ internal class WidgetRenderer(
 
         /** As Now Playing samples a cover for its hue. */
         const val HUE_PX = 64
+
+        /** As Android samples a cover for its media controls' colours. */
+        const val SCHEME_PX = 112
 
         /** A small cover is scaled down from at least this, which keeps the picture sharp. */
         const val MIN_SOURCE_PX = 128

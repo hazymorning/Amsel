@@ -2,7 +2,7 @@
 
 ## New
 
-- Widget looks: cover art, smoked glass, frosted glass.
+- Widget looks: cover art, tinted and dark, in the cover's colours like Android's media player.
 
 ## Better
 

@@ -35,11 +35,12 @@
     <color name="widget_press_paper">#29F2F1EC</color>
     <!-- Now Playing's page; from Android 12 the cover's hue tints it (WidgetBackground). -->
     <color name="widget_background_cover">#FFF2F1EC</color>
-    <!-- Art's background without a cover; with one, the cover's own colour (WidgetScrim.colourOf). -->
+    <!-- Art and Tinted without a cover; with one, the cover's deep colour (CoverScheme.deep). -->
     <color name="widget_background_art">#FF262824</color>
-    <!-- Glass over the wallpaper, the same by day and at night: dark under light text, light under ink. -->
-    <color name="widget_background_smoked">#A8131412</color>
-    <color name="widget_background_frosted">#BFF2F1EC</color>
+    <!-- Smoked, the same by day and at night: opaque enough that the quiet words keep 4.5:1 over a white
+         wallpaper; the faint light edge sets it off a dark one. -->
+    <color name="widget_background_smoked">#C7131412</color>
+    <color name="widget_smoked_edge">#1FF2F1EC</color>
     <!-- Transparent by day; at night (values-night) it narrows a sharp cover's range, as Artwork does. -->
     <color name="widget_night_tone">#00000000</color>
     <color name="widget_cell_light">#1F191A17</color>

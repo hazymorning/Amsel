@@ -15,7 +15,9 @@ import kotlin.math.roundToInt
 class WidgetBitmaps(
     /** The cover's hue, which tints a Cover widget's paper as it tints Now Playing. */
     val hue: CoverColors? = null,
-    /** An Art widget's background: the cover, filling the widget under [scrim]. */
+    /** The cover's colours, for the looks that take them ([WidgetStyle.coverColours]). */
+    val scheme: CoverScheme? = null,
+    /** The cover filling the widget: an Art widget's under [scrim], a Tinted widget's in [scheme]'s tones. */
     val backdrop: Bitmap? = null,
     val scrim: WidgetScrim? = null,
     /** Sharp covers: a bar's, a player's or a poster's, and a tile's without buttons. */
@@ -63,7 +65,7 @@ class WidgetViews(private val context: Context) {
         time,
         setup.showsWords,
         bare = setup.cells == WidgetCells.None,
-        cover = !resting && setup.style != WidgetStyle.Art,
+        cover = !resting && !setup.style.coverBehind,
         keepsButtons = kind.keepsButtons,
         resting = resting,
     )

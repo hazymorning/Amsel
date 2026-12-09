@@ -17,17 +17,24 @@ import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
 /**
- * Cover: Now Playing's paper, leaning toward the cover's hue; Art: the cover behind everything, fading into its
- * colour; Smoked and Frosted: dark and light glass over the wallpaper; Plain: a flat background; Clear: none.
+ * Cover: Now Playing's paper, leaning toward the cover's hue; Art: the cover behind everything under its deep
+ * colour; Tinted: the cover behind everything in its own tones; Plain: the system's colours; Smoked: dark glass
+ * over the wallpaper; Clear: no background.
  */
 enum class WidgetStyle(val id: String) {
     Cover("cover"),
     Art("art"),
-    Smoked("smoked"),
-    Frosted("frosted"),
+    Tinted("tinted"),
     Plain("plain"),
+    Smoked("smoked"),
     Clear("clear"),
     ;
+
+    /** The cover lies behind everything, so none stands beside the words. */
+    val coverBehind: Boolean get() = this == Art || this == Tinted
+
+    /** Words, glyphs and the play cell in the cover's colours ([CoverScheme]), as Android's media controls. */
+    val coverColours: Boolean get() = coverBehind || this == Smoked
 
     companion object {
         /** The darkened cover of earlier versions is now Cover too. */
@@ -109,19 +116,21 @@ internal class WidgetBackground(
     @DrawableRes val background: Int,
     /** Tints [background] from Android 12; before, its own colour shows, the plain paper. */
     val paper: WidgetPaper? = null,
+    /** Over [tone] for the words and glyphs, and from Android 12, which can tint a cell, for the play cell. */
+    val cover: CoverScheme? = null,
 ) {
     companion object {
         /**
-         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only, [colour] (the cover's,
-         * deepened) to [WidgetStyle.Art]. Cover follows Amsel's own theme from Android 12, as Now Playing does;
-         * before, the phone's.
+         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only, [scheme] to the looks in
+         * the cover's colours. Cover follows Amsel's own theme from Android 12, as Now Playing does; before, the
+         * phone's.
          */
         fun of(
             style: WidgetStyle,
             hue: CoverColors?,
             clearInk: Boolean,
             theme: ThemeMode,
-            colour: Int? = null,
+            scheme: CoverScheme? = null,
         ): WidgetBackground = when (style) {
             WidgetStyle.Cover -> {
                 val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) theme else ThemeMode.System
@@ -137,13 +146,14 @@ internal class WidgetBackground(
                 }
             }
 
-            WidgetStyle.Art -> WidgetBackground(WidgetColors.Dark, ART, colour?.let { WidgetPaper(it, it) })
-
-            WidgetStyle.Smoked -> WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_smoked)
-
-            WidgetStyle.Frosted -> WidgetBackground(WidgetColors.ClearInk, R.drawable.widget_background_frosted)
+            WidgetStyle.Art, WidgetStyle.Tinted -> {
+                val deep = scheme?.deep?.let { WidgetPaper(it, it) }
+                WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_art, deep, scheme)
+            }
 
             WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
+
+            WidgetStyle.Smoked -> WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_smoked, null, scheme)
 
             WidgetStyle.Clear -> WidgetBackground(
                 if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
@@ -152,7 +162,6 @@ internal class WidgetBackground(
         }
 
         private val COVER = R.drawable.widget_background_cover
-        private val ART = R.drawable.widget_background_art
     }
 }
 

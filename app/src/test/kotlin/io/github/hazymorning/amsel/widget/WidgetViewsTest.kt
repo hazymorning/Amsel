@@ -7,6 +7,7 @@ import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import io.github.hazymorning.amsel.R
@@ -93,16 +94,49 @@ class WidgetViewsTest {
         assertEquals(WidgetForm.Card, fit.form)
         val pictures = WidgetBitmaps(
             backdrop = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888),
-            scrim = WidgetScrim(Color.BLUE, 0.4f),
+            scrim = WidgetScrim(Color.BLUE, 0.4f, 0.8f),
         )
         val widget = views.build(1, setup, WidgetSample.music, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
         assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
+        assertEquals(true, widget.shows(R.id.widget_backdrop_scrim))
         assertEquals(false, widget.shows(R.id.widget_art_box))
         assertEquals(5, widget.cells().size)
         val resting = views.build(1, setup, WidgetSample.idle, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
         assertEquals(false, resting.shows(R.id.widget_backdrop_cover))
+    }
+
+    /** Its cover, already in its own tones, needs no colour laid over it. */
+    @Test fun aTintedWidgetLiesOnItsCoverWithoutAScrim() {
+        val setup = WidgetSetup(style = WidgetStyle.Tinted)
+        val views = WidgetViews(context)
+        val size = WidgetSample.player
+        val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, WidgetSample.music)
+        val pictures = WidgetBitmaps(backdrop = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888))
+        val widget = views.build(1, setup, WidgetSample.music, listOf(fit), pictures, clearInk = false, taps = false)
+            .apply(context, FrameLayout(context))
+        assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
+        assertEquals(false, widget.shows(R.id.widget_backdrop_scrim))
+        assertEquals(false, widget.shows(R.id.widget_art_box))
+    }
+
+    /** As Android's media controls: the words in the cover's lightest neutral, play and the speaker in its accent. */
+    @Test fun aWidgetInTheCoversColoursTakesThemForWordsAndPlay() {
+        val scheme = CoverScheme(hue = -1.6, chroma = 0.12)
+        val setup = WidgetSetup(style = WidgetStyle.Smoked)
+        val views = WidgetViews(context)
+        val size = WidgetSample.card
+        val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, WidgetSample.music)
+        val pictures = WidgetBitmaps(scheme = scheme)
+        val widget = views.build(1, setup, WidgetSample.music, listOf(fit), pictures, clearInk = false, taps = false)
+            .apply(context, FrameLayout(context))
+        assertEquals(scheme.words, (widget.findViewById<View>(R.id.widget_title) as TextView).currentTextColor)
+        val play = widget.cells().first { it.contentDescription == "Pause" }
+        val shape = play.findViewById<View>(R.id.widget_cell_shape)
+        assertEquals(scheme.play, shape.backgroundTintList?.defaultColor)
+        val speaker = widget.findViewById<ImageView>(R.id.widget_speaker_glyph)
+        assertEquals(scheme.play, speaker.imageTintList?.defaultColor)
     }
 
     @Test fun aTallWidgetsButtonsTakeTwoRows() {
