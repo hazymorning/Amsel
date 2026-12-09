@@ -1,25 +1,23 @@
 package io.github.hazymorning.amsel.ui.screens.pages
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,88 +30,121 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.components.Artwork
 import io.github.hazymorning.amsel.ui.components.EmptyState
-import io.github.hazymorning.amsel.ui.components.IconAction
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
-import io.github.hazymorning.amsel.ui.components.PlayButton
-import io.github.hazymorning.amsel.ui.components.RingAction
 import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.SkeletonArt
-import io.github.hazymorning.amsel.ui.components.SkeletonText
-import io.github.hazymorning.amsel.ui.components.TextLink
-import io.github.hazymorning.amsel.ui.components.Words
-import io.github.hazymorning.amsel.ui.components.capToBaseline
-import io.github.hazymorning.amsel.ui.components.centreOnGlyphs
-import io.github.hazymorning.amsel.ui.components.glyphWidth
 import io.github.hazymorning.amsel.ui.components.plus
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaKind
+import io.github.hazymorning.amsel.ui.theme.Keyline
+import io.github.hazymorning.amsel.ui.theme.LocalPageWidth
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
-import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.isNight
+import io.github.hazymorning.amsel.ui.theme.isSideBySide
+import io.github.hazymorning.amsel.ui.theme.pageWidth
 import io.github.hazymorning.amsel.ui.theme.rememberCoverColors
-import io.github.hazymorning.amsel.ui.theme.secondLine
 
 internal enum class PageSlot { Art, Title, Actions, Header, Track, Shelf, AlbumRow, Message }
 
-// Every page lists its title right after its art; the bar shows the title once it has scrolled away.
-private const val TITLE_INDEX = 1
-
-/** [bottom] is the space between the list's last glyph and the dock. */
+/**
+ * [bottom] is the space between the list's last glyph and the dock. The cover heads the list, or in a
+ * window on its side stands beside it, as large as the height allows; the bar shows the title once the
+ * list has scrolled it away.
+ */
 @Composable
 internal fun PageScaffold(
     title: String?,
     list: LazyListState,
     onBack: () -> Unit,
+    kind: MediaKind,
     modifier: Modifier = Modifier,
     bottom: Dp = Space.ListEnd,
-    /** Its hue tints the page's head. */
+    /** The cover; its hue tints the page's head. */
     art: ArtRef? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val titleShown by remember(list) { derivedStateOf { list.firstVisibleItemIndex > TITLE_INDEX } }
+    val beside = isSideBySide()
+    // The title follows the cover in the list, or opens it beside the cover.
+    val titleIndex = if (beside) 0 else 1
+    val titleShown by remember(list, titleIndex) { derivedStateOf { list.firstVisibleItemIndex > titleIndex } }
     val wash = coverWash(art)
     val washHeight = with(LocalDensity.current) { (pageCover() * WASH_COVERS).toPx() }
     MaterialScreen(modifier, bar = { PageTopBar(title, onBack, showTitle = titleShown, actions = actions) }) { insets ->
-        ScrollEdges(list)
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    // The tint scrolls away with the head; past it the page is plain.
-                    if (list.firstVisibleItemIndex != 0) return@drawBehind
-                    val top = -list.firstVisibleItemScrollOffset.toFloat()
-                    val brush = Brush.verticalGradient(
-                        *WashStops.map { (at, share) -> at to wash.value.copy(alpha = wash.value.alpha * share) }
-                            .toTypedArray(),
-                        startY = top,
-                        endY = top + washHeight,
-                    )
-                    drawRect(brush, topLeft = Offset(0f, top), size = Size(size.width, washHeight))
-                },
-            state = list,
-            contentPadding = insets.plus(bottom = bottom),
-            content = content,
-        )
+        if (beside) {
+            Row(Modifier.fillMaxSize().drawBehind { drawWash(wash.value, 0f, washHeight) }) {
+                Box(
+                    Modifier
+                        .width(pageWidth() - listWidth())
+                        .fillMaxHeight()
+                        .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val room = Modifier.padding(horizontal = Keyline.Margin, vertical = Space.Sibling)
+                    BoxWithConstraints(room) { PageArt(art, kind, title, min(maxWidth, maxHeight)) }
+                }
+                CompositionLocalProvider(LocalPageWidth provides listWidth()) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        ScrollEdges(list)
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            state = list,
+                            contentPadding = insets.plus(bottom = bottom),
+                            content = content,
+                        )
+                    }
+                }
+            }
+        } else {
+            ScrollEdges(list)
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        // The tint scrolls away with the head; past it the page is plain.
+                        if (list.firstVisibleItemIndex != 0) return@drawBehind
+                        drawWash(wash.value, -list.firstVisibleItemScrollOffset.toFloat(), washHeight)
+                    },
+                state = list,
+                contentPadding = insets.plus(bottom = bottom),
+            ) {
+                // The top padding keeps the cover clear of the fade under the bar.
+                item(key = "art", contentType = PageSlot.Art) {
+                    Box(Modifier.fillMaxWidth().padding(top = Space.Sibling), contentAlignment = Alignment.Center) {
+                        PageArt(art, kind, title, pageCover())
+                    }
+                }
+                content()
+            }
+        }
     }
 }
+
+private fun DrawScope.drawWash(wash: Color, top: Float, height: Float) {
+    val brush = Brush.verticalGradient(
+        *WashStops.map { (at, share) -> at to wash.copy(alpha = wash.alpha * share) }.toTypedArray(),
+        startY = top,
+        endY = top + height,
+    )
+    drawRect(brush, topLeft = Offset(0f, top), size = Size(size.width, height))
+}
+
+/** Beside the cover, the list takes this share of the page. */
+private const val LIST_SHARE = 0.6f
+
+/** The list's width: the page's, or beside the cover its share of it. */
+@Composable
+internal fun listWidth(): Dp = if (isSideBySide()) pageWidth() * LIST_SHARE else pageWidth()
 
 // Now Playing's muted hue, shown without a fade; transparent while the cover has none.
 @Composable
@@ -128,212 +159,15 @@ private const val WASH_COVERS = 2f
 private val WashStops = listOf(0f to 1f, 0.35f to 1f, 0.6f to 0.62f, 0.8f to 0.25f, 1f to 0f)
 
 @Composable
-internal fun pageCover(): Dp = Sizes.pageCover(LocalWindowInfo.current.containerDpSize.width)
-
-// The top padding keeps the cover clear of the fade under the bar.
-@Composable
-internal fun PageArt(art: ArtRef?, kind: MediaKind, name: String?, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(top = Space.Sibling), contentAlignment = Alignment.Center) {
-        if (name != null) {
-            Artwork(art, Modifier.size(pageCover()), kind, elevated = !MaterialTheme.colorScheme.isNight, name = name)
-        } else {
-            SkeletonArt(Modifier.size(pageCover()))
-        }
-    }
-}
-
-/** A null [title] draws a skeleton line, as does a null [meta] while [hasMeta]. */
-@Composable
-internal fun PageTitle(
-    title: String?,
-    modifier: Modifier = Modifier,
-    line: (@Composable () -> Unit)? = null,
-    meta: String? = null,
-    hasMeta: Boolean = false,
-) {
-    val type = MaterialTheme.typography
-    val density = LocalDensity.current
-    val toLine = with(density) { secondLine(type.bodyLarge) }
-    // The gap from the line to the meta, baseline to cap height, matches the one from the title to the line.
-    val toMeta = with(density) { toLine - capHeight(type.bodyLarge) + capHeight(type.bodyMedium) }
-    val column = Sizes.pageColumn(LocalWindowInfo.current.containerDpSize.width)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .wrapContentWidth()
-            .width(column)
-            .padding(top = Space.S8),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val style = type.displaySmall
-        if (title != null) {
-            Words(
-                title,
-                style,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .capToBaseline(style)
-                    .semantics { heading() },
-            )
-        } else {
-            val loading = stringResource(R.string.loading)
-            SkeletonText(
-                style,
-                fraction = 0.5f,
-                alignment = Alignment.CenterHorizontally,
-                trimTop = true,
-                trimBottom = true,
-                modifier = Modifier.semantics { contentDescription = loading },
-            )
-        }
-        if (line != null) {
-            Box(Modifier.paddingFromBaseline(top = toLine)) { line() }
-        }
-        if (hasMeta) {
-            val place = Modifier.paddingFromBaseline(top = if (line != null) toMeta else toLine)
-            if (meta != null) {
-                Words(
-                    meta,
-                    type.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    modifier = place.fillMaxWidth().capToBaseline(type.bodyMedium, top = false),
-                )
-            } else {
-                SkeletonText(
-                    type.bodyMedium,
-                    place,
-                    fraction = 0.4f,
-                    alignment = Alignment.CenterHorizontally,
-                    trimBottom = true,
-                )
-            }
-        }
-    }
-}
-
-/** [linkLabel] tells TalkBack where the link leads. */
-@Composable
-internal fun TitleLine(
-    text: String?,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    @StringRes linkLabel: Int = R.string.player_action_go_to_artist,
-) {
-    val style = MaterialTheme.typography.bodyLarge
-    when {
-        text == null -> SkeletonText(
-            style,
-            modifier,
-            width = Sizes.SkeletonLine,
-            alignment = Alignment.CenterHorizontally,
-            trimTop = true,
-            trimBottom = true,
-        )
-
-        onClick != null -> TextLink(
-            text,
-            stringResource(linkLabel),
-            onClick,
-            modifier,
-            centred = true,
-        )
-
-        else -> Words(
-            text,
-            style,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = modifier.capToBaseline(style).centreOnGlyphs(text, style),
-        )
-    }
-}
-
-/**
- * Both sides take the same width, so the play button stays centred. [listInk] is how far the list's
- * first glyph sits inside its first item, so that glyph comes [Space.HeaderToList] under the button.
- */
-@Composable
-internal fun PageActions(
-    playing: Boolean,
-    onPlay: () -> Unit,
-    modifier: Modifier = Modifier,
-    playLabel: String? = null,
-    start: PageGlyph? = null,
-    end: PageGlyph? = null,
-    listInk: Dp = 0.dp,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(top = Space.Group, bottom = (Space.HeaderToList - listInk).coerceAtLeast(0.dp)),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val glyphs = start != null || end != null
-        val startGap = glyphGap(start ?: end)
-        val endGap = glyphGap(end ?: start)
-        val side = Sizes.TouchTarget + max(startGap, endGap)
-        if (glyphs) {
-            Box(Modifier.width(side).padding(end = startGap), contentAlignment = Alignment.CenterEnd) {
-                PageGlyphSlot(start)
-            }
-        }
-        PlayButton(playing, onPlay, size = Sizes.PagePlayButton, label = playLabel)
-        if (glyphs) {
-            Box(Modifier.width(side).padding(start = endGap), contentAlignment = Alignment.CenterStart) {
-                PageGlyphSlot(end)
-            }
-        }
-    }
-}
-
-internal class PageGlyph(
-    @DrawableRes val icon: Int,
-    val label: String,
-    val ring: Ring? = null,
-    val onClick: () -> Unit,
-) {
-    /** Download progress: the ring fills with [progress], or spins while it is null. */
-    class Ring(val progress: (() -> Float)?)
-}
-
-// Shuffle starts playback, so it gives the play button's haptic.
-@Composable
-internal fun shuffleGlyph(onShuffle: () -> Unit): PageGlyph {
-    val haptics = LocalHapticFeedback.current
-    return PageGlyph(R.drawable.ic_shuffle, stringResource(R.string.shuffle)) {
-        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-        onShuffle()
-    }
-}
+internal fun pageCover(): Dp = Sizes.pageCover(pageWidth())
 
 @Composable
-internal fun moreGlyph(title: String, onMore: () -> Unit) =
-    PageGlyph(R.drawable.ic_more, stringResource(R.string.more_options_for, title), onClick = onMore)
-
-@Composable
-private fun PageGlyphSlot(glyph: PageGlyph?) {
-    if (glyph == null) {
-        Spacer(Modifier.size(Sizes.TouchTarget))
-        return
-    }
-    val ring = glyph.ring
-    if (ring != null) {
-        RingAction(glyph.icon, glyph.label, glyph.onClick, ring.progress, tint = MaterialTheme.colorScheme.onSurface)
+private fun PageArt(art: ArtRef?, kind: MediaKind, name: String?, side: Dp) {
+    if (name != null) {
+        Artwork(art, Modifier.size(side), kind, elevated = !MaterialTheme.colorScheme.isNight, name = name)
     } else {
-        IconAction(glyph.icon, glyph.label, glyph.onClick, tint = MaterialTheme.colorScheme.onSurface)
+        SkeletonArt(Modifier.size(side))
     }
-}
-
-// The glyph itself, not its touch target, is Space.Group away from the play button.
-private fun glyphGap(glyph: PageGlyph?): Dp {
-    val ink = glyph?.let { if (it.ring != null) Sizes.Icon else glyphWidth(it.icon) } ?: Sizes.Icon
-    return (Space.Group - (Sizes.TouchTarget - ink) / 2).coerceAtLeast(0.dp)
 }
 
 @Composable

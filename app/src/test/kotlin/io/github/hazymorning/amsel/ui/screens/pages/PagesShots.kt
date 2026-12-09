@@ -15,6 +15,9 @@ import org.junit.Test
 class PagesShots : ScreenshotTest() {
     @Test fun album() = snap("album") { Album(PagesSample.album) }
 
+    /** A tablet held sideways: the cover beside the songs. */
+    @Test fun albumWide() = snap("album_wide", qualifiers = "w1280dp-h800dp") { Album(PagesSample.album) }
+
     @Test fun playlist() = snap("playlist") { Playlist(PagesSample.playlist) }
 
     @Test fun artistSimilar() = snap("artist_similar", before = { toTheEnd() }) {

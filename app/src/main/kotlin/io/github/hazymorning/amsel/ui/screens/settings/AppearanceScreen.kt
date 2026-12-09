@@ -61,7 +61,9 @@ fun AppearanceScreen(
 ) {
     val scroll = rememberScrollState()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    MaterialScreen(modifier, bar = { PageTopBar(stringResource(R.string.settings_appearance), onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = {
+        PageTopBar(stringResource(R.string.settings_appearance), onBack)
+    }) { insets ->
         ScrollEdges(scroll)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
             PageHint(stringResource(R.string.appearance_intro))

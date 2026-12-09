@@ -33,6 +33,7 @@ import io.github.hazymorning.amsel.ui.components.MessageHost
 import io.github.hazymorning.amsel.ui.rememberLocalNetworkGate
 import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Space
+import io.github.hazymorning.amsel.ui.theme.readingColumn
 
 /** The ViewModel lives only while Setup is shown, so signing out later starts again at Welcome. */
 @Composable
@@ -68,7 +69,7 @@ fun SetupRoute(modifier: Modifier = Modifier) {
             BackHandler(enabled = state.step != SetupStep.Welcome, onBack = viewModel::back)
             AnimatedContent(
                 targetState = state.step,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().readingColumn(),
                 transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effects()) },
                 label = "setup step",
             ) { step ->

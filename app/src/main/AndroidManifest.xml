@@ -29,8 +29,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Amsel.Starting"
         tools:targetApi="33">
+        <!-- Compose follows a new window size itself: turning, folding or resizing keeps the activity. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

@@ -86,7 +86,7 @@ internal fun <T> ArrangeScreen(
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
     val full = arrangement.shown.size >= max
-    MaterialScreen(modifier, bar = { PageTopBar(title, onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
         ScrollEdges(list)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = insets) {
             item(key = HINT) { PageHint(hint) }

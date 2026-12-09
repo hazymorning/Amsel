@@ -53,6 +53,7 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.controls
+import io.github.hazymorning.amsel.ui.theme.readingColumn
 import kotlin.math.min
 
 /** The height the dock covers at the screen's foot, as State: read it in layout, not composition, as it animates. */
@@ -61,13 +62,15 @@ val LocalDockInset = staticCompositionLocalOf<State<Dp>> { mutableStateOf(0.dp) 
 /**
  * [bar] reserves its height above the content, unless [barShown] is given: then it lies over the
  * content and shows only while true, for a screen with its own large title. [content] gets the
- * padding that keeps its items clear of the status strip, the bar and the dock.
+ * padding that keeps its items clear of the status strip, the bar and the dock. A [narrow] screen
+ * (rows of words and switches) keeps to a column in a wide window.
  */
 @Composable
 fun MaterialScreen(
     modifier: Modifier = Modifier,
     bar: (@Composable BoxScope.() -> Unit)? = null,
     barShown: Boolean? = null,
+    narrow: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // Not safeDrawing: it includes the keyboard, which never reaches the top, and reading it here would
@@ -84,7 +87,10 @@ fun MaterialScreen(
     Box(modifier.fillMaxSize()) {
         // In landscape a side navigation bar or a cutout would cover the ends of rows.
         Box(
-            Modifier.fillMaxSize().windowInsetsPadding(top.only(WindowInsetsSides.Horizontal)),
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(top.only(WindowInsetsSides.Horizontal))
+                .then(if (narrow) Modifier.readingColumn() else Modifier),
         ) {
             CompositionLocalProvider(LocalTopEdge provides edge) { content(padding) }
         }

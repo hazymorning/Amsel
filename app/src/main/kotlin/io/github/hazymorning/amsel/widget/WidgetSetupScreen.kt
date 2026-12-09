@@ -162,7 +162,9 @@ fun WidgetSetupScreen(
             }
         },
     )
-    MaterialScreen(modifier, bar = { PageTopBar(stringResource(R.string.widget_setup_title), onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = {
+        PageTopBar(stringResource(R.string.widget_setup_title), onBack)
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             LazyColumn(Modifier.weight(1f), state = list) {
                 item(key = STAGE) { WidgetStage(state, wallpaper) }

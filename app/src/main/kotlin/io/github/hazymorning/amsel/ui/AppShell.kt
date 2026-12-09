@@ -3,11 +3,21 @@ package io.github.hazymorning.amsel.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -31,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -42,6 +53,7 @@ import io.github.hazymorning.amsel.ui.components.LocalDockInset
 import io.github.hazymorning.amsel.ui.components.MessageHost
 import io.github.hazymorning.amsel.ui.components.NavBarItem
 import io.github.hazymorning.amsel.ui.components.NavBarSpeaker
+import io.github.hazymorning.amsel.ui.components.NavRail
 import io.github.hazymorning.amsel.ui.components.OfferHost
 import io.github.hazymorning.amsel.ui.components.PreloadCover
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
@@ -53,7 +65,10 @@ import io.github.hazymorning.amsel.ui.navigation.DockControl
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
 import io.github.hazymorning.amsel.ui.navigation.Tab
+import io.github.hazymorning.amsel.ui.theme.LocalPageWidth
+import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
+import io.github.hazymorning.amsel.ui.theme.hasRail
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -145,6 +160,38 @@ fun AppShell(
         tab = Tab.Search
         newSearch++
     }
+    val arrange = stringResource(R.string.bar_arrange)
+    val onArrange = { tabs.navigator(tab).open(Route.Bar) }
+    // The bar's places, or the rail's: [place] is the room each takes.
+    val places: @Composable (place: Modifier, rail: Boolean) -> Unit = { place, rail ->
+        bar.forEach { item ->
+            val t = item.tab
+            if (t == null) {
+                NavBarSpeaker(speaker, nowPlaying?.isPlaying == true, onSpeaker, place, rail, onArrange, arrange)
+            } else {
+                NavBarItem(
+                    selected = t == tab,
+                    onClick = {
+                        // Leaving a tab, or tapping it again, closes its pages, so none keeps running;
+                        // the tab opened starts at its top.
+                        tabs.popToRoot(tab)
+                        tabs.reset(t)
+                        tab = t
+                    },
+                    label = stringResource(t.label),
+                    icon = t.icon,
+                    selectedIcon = t.selectedIcon,
+                    modifier = place,
+                    rail = rail,
+                    onLongClick = onArrange,
+                    longClickLabel = arrange,
+                )
+            }
+        }
+    }
+    val rail = hasRail()
+    val railEdge = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
+    val window = LocalWindowInfo.current.containerDpSize.width
     CompositionLocalProvider(
         LocalOpenNowPlaying provides openPlayer,
         LocalNewSearch provides newSearch,
@@ -152,46 +199,34 @@ fun AppShell(
         LocalUpNextAsked provides upNext,
     ) {
         Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            CompositionLocalProvider(LocalDockInset provides dockInset) {
-                TabPages(tabs, tab, Modifier.fillMaxSize())
-            }
-            DockShadow(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -dockHeight.intValue) })
-            Dock(
-                nowPlaying = nowPlaying,
-                speaker = speaker,
-                onOpen = openPlayer,
-                onControl = onControl,
-                onSpeaker = onSpeaker,
-                controls = dock,
-                onDockControl = onDockControl,
-                onArrange = { tabs.navigator(tab).open(Route.Dock) },
-                modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { dockHeight.intValue = it.height },
-                openDrag = Modifier.layerDrag(layer),
-                covered = layer.isOpen,
-            ) {
-                val arrange = stringResource(R.string.bar_arrange)
-                val onArrange = { tabs.navigator(tab).open(Route.Bar) }
-                bar.forEach { place ->
-                    val t = place.tab
-                    if (t == null) {
-                        NavBarSpeaker(speaker, nowPlaying?.isPlaying == true, onSpeaker, onArrange, arrange)
-                    } else {
-                        NavBarItem(
-                            selected = t == tab,
-                            onClick = {
-                                // Leaving a tab, or tapping it again, closes its pages, so none keeps running;
-                                // the tab opened starts at its top.
-                                tabs.popToRoot(tab)
-                                tabs.reset(t)
-                                tab = t
-                            },
-                            label = stringResource(t.label),
-                            icon = t.icon,
-                            selectedIcon = t.selectedIcon,
-                            onLongClick = onArrange,
-                            longClickLabel = arrange,
-                        )
+            Row(Modifier.fillMaxSize()) {
+                if (rail) NavRail { places(Modifier, true) }
+                // Beside the rail, which takes the start side's inset, the pages and the dock leave it out.
+                val besideRail = if (rail) Modifier.consumeWindowInsets(railEdge) else Modifier
+                Box(Modifier.weight(1f).fillMaxHeight().then(besideRail)) {
+                    CompositionLocalProvider(
+                        LocalDockInset provides dockInset,
+                        LocalPageWidth provides if (rail) window - Sizes.Rail else window,
+                    ) {
+                        TabPages(tabs, tab, Modifier.fillMaxSize())
                     }
+                    DockShadow(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -dockHeight.intValue) })
+                    Dock(
+                        nowPlaying = nowPlaying,
+                        speaker = speaker,
+                        onOpen = openPlayer,
+                        onControl = onControl,
+                        onSpeaker = onSpeaker,
+                        controls = dock,
+                        onDockControl = onDockControl,
+                        onArrange = { tabs.navigator(tab).open(Route.Dock) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { dockHeight.intValue = it.height },
+                        openDrag = Modifier.layerDrag(layer),
+                        covered = layer.isOpen,
+                        tabs = if (rail) null else ({ places(Modifier.weight(1f), false) }),
+                    )
                 }
             }
             // NavDisplay cannot pop a one-entry stack, so back from another tab's root goes Home here.
@@ -207,7 +242,8 @@ fun AppShell(
             }
             slots.sheets(tabs.navigator(tab))
             // Over Now Playing too, where most failing actions are tapped. They follow the layer from
-            // above the dock (or the keyboard covering it) to over Now Playing's footer.
+            // above the dock (or the keyboard covering it) to over Now Playing's footer, and stand
+            // beside the rail.
             val systemBars = WindowInsets.safeDrawing
             val keyboard = WindowInsets.ime
             val overDock: Density.() -> Int = {
@@ -215,6 +251,7 @@ fun AppShell(
                 val open = systemBars.getBottom(this) + OverFooter.roundToPx()
                 (closed + (open - closed) * layer.fraction).roundToInt()
             }
+            val clearOfRail = if (rail) Modifier.windowInsetsPadding(railEdge).padding(start = Sizes.Rail) else Modifier
             val offerHeight = remember { mutableIntStateOf(0) }
             OfferHost(
                 offer,
@@ -224,12 +261,13 @@ fun AppShell(
                 onSpeaker = onSpeaker,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .then(clearOfRail)
                     .offset { IntOffset(0, -overDock()) }
                     .onSizeChanged { offerHeight.intValue = it.height },
             )
             MessageHost(
                 snackbarHostState,
-                Modifier.align(Alignment.BottomCenter).offset {
+                Modifier.align(Alignment.BottomCenter).then(clearOfRail).offset {
                     val offerRoom = offerHeight.intValue.let { if (it > 0) it + Space.S2.roundToPx() else 0 }
                     IntOffset(0, -(overDock() + offerRoom))
                 },

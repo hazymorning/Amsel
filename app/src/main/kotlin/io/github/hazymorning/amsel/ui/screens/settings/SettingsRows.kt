@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.components.AlignedGlyph
 import io.github.hazymorning.amsel.ui.components.ChoiceRow
@@ -45,9 +45,11 @@ import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.ServerStatus
 import io.github.hazymorning.amsel.ui.theme.Keyline
+import io.github.hazymorning.amsel.ui.theme.ReadingColumn
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.firm
+import io.github.hazymorning.amsel.ui.theme.pageWidth
 
 /** [mark] is drawn before the second line, such as the dot of an update ready. */
 @Composable
@@ -88,7 +90,7 @@ internal fun SettingRow(
 @Composable
 internal fun buttonFitsBeside(name: String, button: String, glyph: Boolean = false): Boolean {
     val words = MaterialTheme.typography.bodyLarge
-    val row = LocalWindowInfo.current.containerDpSize.width - (BlockEdge + RowInset) * 2 -
+    val row = min(pageWidth(), ReadingColumn) - (BlockEdge + RowInset) * 2 -
         if (glyph) Sizes.Lead + Space.Sibling else 0.dp
     val room = row - Space.Sibling - textGlyphWidth(button, words.firm())
     return name.split(' ').all { textGlyphWidth(it, words) <= room }
