@@ -14,10 +14,13 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.core.graphics.withClip
 import io.github.hazymorning.amsel.ui.theme.HAIRLINE_ALPHA
 import io.github.hazymorning.amsel.ui.theme.Shapes
+import kotlin.math.roundToInt
 
 /** RemoteViews offer no continuous-corner clip, so covers are drawn into bitmaps in their shape. */
 object WidgetArt {
@@ -54,6 +57,48 @@ object WidgetArt {
         return out
     }
 
+    /**
+     * [source] as Dots' cover: a grid of round dots in [ink] on a faint plate of it, in the cover's corners. Each dot
+     * is as strong as the cover is light there, or with [dark] as it is dark, in five steps; the darkest still shows.
+     */
+    fun dotted(source: Bitmap, px: Int, density: Float, ink: Int, dark: Boolean): Bitmap {
+        val out = createBitmap(px, px)
+        val path = outline(px, px, density) ?: return out
+        val count = (px / density / DOT_PITCH).roundToInt().coerceIn(LEAST_DOTS, MOST_DOTS)
+        val levels = lightness(centerSquare(source), count)
+        val pitch = px.toFloat() / count
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        Canvas(out).withClip(path) {
+            paint.color = ColorUtils.setAlphaComponent(ink, (PLATE * OPAQUE).roundToInt())
+            drawPath(path, paint)
+            for (i in levels.indices) {
+                val level = if (dark) 1 - levels[i] else levels[i]
+                val stepped = (level * STEPS).roundToInt() / STEPS.toFloat()
+                paint.color = ColorUtils.setAlphaComponent(ink, ((UNLIT + (1 - UNLIT) * stepped) * OPAQUE).roundToInt())
+                drawCircle((i % count + HALF) * pitch, (i / count + HALF) * pitch, pitch * DOT / 2, paint)
+            }
+        }
+        return out
+    }
+
+    /** Oklab lightness over a [count] by [count] grid, spread from the cover's darkest to its lightest. */
+    private fun lightness(square: Bitmap, count: Int): FloatArray {
+        val side = count * SAMPLES
+        val small = square.scale(side, side)
+        val pixels = IntArray(side * side)
+        small.getPixels(pixels, 0, side, 0, 0, side, side)
+        val cells = FloatArray(count * count)
+        for (i in pixels.indices) {
+            val cell = i / side / SAMPLES * count + i % side / SAMPLES
+            cells[cell] += oklab(pixels[i])[0].toFloat() / (SAMPLES * SAMPLES)
+        }
+        val sorted = cells.sorted()
+        val low = sorted[(sorted.size * EDGE).toInt()]
+        val high = sorted[(sorted.size * (1 - EDGE)).toInt()]
+        val range = maxOf(high - low, LEAST_RANGE)
+        return FloatArray(cells.size) { ((cells[it] - low) / range).coerceIn(0f, 1f) }
+    }
+
     private fun outline(width: Int, height: Int, density: Float): Path? {
         val side = (minOf(width, height) / density).dp
         val size = Size(width.toFloat(), height.toFloat())
@@ -67,3 +112,22 @@ object WidgetArt {
         return Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
     }
 }
+
+/** Dots' cover for each of Amsel's themes: dark ink by day, light at night. */
+class DottedCover(val day: Bitmap, val night: Bitmap)
+
+/** In dp: about Nothing's dot grids; fewer dots read as a pattern, not a picture, and more as a photo. */
+private const val DOT_PITCH = 4.5f
+private const val LEAST_DOTS = 12
+private const val MOST_DOTS = 32
+
+/** A dot's width as a share of the pitch, and the strength of the darkest dot and of the plate under all. */
+private const val DOT = 0.74f
+private const val UNLIT = 0.12f
+private const val PLATE = 0.06f
+private const val STEPS = 4
+private const val SAMPLES = 4
+private const val EDGE = 0.03
+private const val LEAST_RANGE = 0.15f
+private const val HALF = 0.5f
+private const val OPAQUE = 255

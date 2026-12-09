@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Art look's background (WidgetDrawing.backdrop): the cover filling the widget, under its scrim. -->
+<!-- Fade's and Glow's background (WidgetDrawing.backdrop): the cover filling the widget, Fade's colour over it.
+     Fade's cover lies twice: lifted by day (screen), dimmed at night (multiply, clear by day). -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
     <ImageView
@@ -8,6 +9,16 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop"
+        android:tintMode="screen"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_backdrop_cover_night"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:tintMode="multiply"
         android:visibility="gone" />
 
     <ImageView

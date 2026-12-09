@@ -26,7 +26,7 @@ internal class WidgetCellsViews(
     private val look: WidgetContent,
     private val pictures: WidgetBitmaps,
     private val tone: WidgetColors,
-    private val cover: CoverScheme?,
+    private val ink: WidgetInk?,
     private val taps: Boolean,
     private val px: (Float) -> Int,
 ) {
@@ -84,7 +84,7 @@ internal class WidgetCellsViews(
             shows(R.id.widget_glyph, picture == null)
             if (picture != null) {
                 // The cover replaces the shaded cell; the bare drawable shades only while pressed.
-                setInt(R.id.widget_cell_shape, "setBackgroundResource", tone.bare)
+                cellBackground(R.id.widget_cell_shape, tone.bare, ink?.barePressed?.alpha(0f), ink?.barePressed)
                 setImageViewBitmap(R.id.widget_face, picture)
             } else {
                 val all = setup.cells == WidgetCells.All
@@ -104,19 +104,17 @@ internal class WidgetCellsViews(
         with(views) {
             val play = button == WidgetButton.PlayPause
             val filled = play && setup.cells != WidgetCells.None
-            val background = when {
-                filled -> tone.playCell
-                shadeAll -> tone.cell
-                else -> tone.bare
+            when {
+                filled -> cellBackground(cell, tone.playCell, ink?.play, ink?.playPressed)
+                shadeAll -> cellBackground(cell, tone.cell, ink?.cell, ink?.cellPressed)
+                else -> cellBackground(cell, tone.bare, ink?.barePressed?.alpha(0f), ink?.barePressed)
             }
-            setInt(cell, "setBackgroundResource", background)
             val drawn = button?.glyphFor(look) ?: R.drawable.ic_speaker
             setImageViewResource(glyph, drawn)
-            discColor(cell, cover.takeIf { filled })
             when {
-                filled -> glyphColor(context, glyph, tone.onDisc, cover?.onPlay)
-                button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet, cover?.quiet)
-                else -> glyphColor(context, glyph, tone.glyph, cover?.words)
+                filled -> glyphColor(context, glyph, tone.onDisc, ink?.onPlay)
+                button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet, ink?.quiet)
+                else -> glyphColor(context, glyph, tone.glyph, ink?.words)
             }
             // Not centred by its bounds: the play triangle's drawable is already optically centred, as on the dock.
             centre(cell, text.glyph(drawn, WidgetSizes.GLYPH).takeUnless { play }, room = 0f, px)

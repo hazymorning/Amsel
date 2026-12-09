@@ -26,15 +26,13 @@ import org.junit.Test
 class WidgetShots : ScreenshotTest() {
     @Test fun forms() = snap("widget", ShotVariant.entries) { HomeScreen { Forms() } }
 
-    @Test fun looks() = snap("widget_looks", Days, qualifiers = "h1100dp") { HomeScreen { Looks() } }
+    @Test fun looks() = snap("widget_looks", Days, qualifiers = "h1400dp") { HomeScreen { Looks() } }
 
-    @Test fun art() = snap("widget_art", ShotVariant.entries, qualifiers = "h1100dp") {
-        HomeScreen { OnTheCover(WidgetStyle.Art) }
-    }
+    @Test fun fade() = snap("widget_fade", Days, qualifiers = "h1100dp") { HomeScreen { OnTheCover(WidgetStyle.Fade) } }
 
-    @Test fun tinted() = snap("widget_tinted", Days, qualifiers = "h1100dp") {
-        HomeScreen { OnTheCover(WidgetStyle.Tinted) }
-    }
+    @Test fun glow() = snap("widget_glow", Days, qualifiers = "h1100dp") { HomeScreen { OnTheCover(WidgetStyle.Glow) } }
+
+    @Test fun dots() = snap("widget_dots", Days, qualifiers = "h1100dp") { HomeScreen { OnTheCover(WidgetStyle.Dots) } }
 
     @Test fun states() = snap("widget_states", ShotVariant.entries) { HomeScreen { States() } }
 
@@ -84,28 +82,15 @@ class WidgetShots : ScreenshotTest() {
         Widget(pad.copy(slots = DefaultSlots), WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
     }
 
-    /** The looks over the wallpaper: Smoked in the covers' colours, Phone colours and Clear in their own. */
+    /** The six looks one under another, each with the same cover, so only the look differs. */
     @Composable
     private fun Looks() {
-        val smoked = WidgetSetup(style = WidgetStyle.Smoked)
-        val plain = WidgetSetup(style = WidgetStyle.Plain)
-        val clear = WidgetSetup(style = WidgetStyle.Clear)
-        val play = listOf(WidgetSlot(WidgetButton.PlayPause))
-        Widget(smoked, WidgetSample.music, WidgetSample.card, column = 0, row = 0)
-        Widget(smoked.copy(slots = WidgetSample.ownButtons), WidgetSample.book, WidgetSample.card, column = 2, row = 0)
-        Widget(smoked, music("album/3"), WidgetSample.player, column = 0, row = 2)
-        Widget(smoked, WidgetSample.idle, WidgetSample.bar, column = 0, row = 4)
-        Widget(plain, WidgetSample.music, WidgetSample.row, column = 0, row = 5, WidgetKind.Buttons)
-        Widget(clear, WidgetSample.music, WidgetSample.row, column = 2, row = 5, WidgetKind.Buttons)
-        Widget(plain, WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
-        Widget(clear, WidgetSample.music, WidgetSample.bar, column = 0, row = 7)
-        for ((column, style) in listOf(smoked, smoked, plain, clear).withIndex()) {
-            val cover = if (column == 1) music("album/11") else WidgetSample.music
-            Widget(style.copy(slots = play), cover, WidgetSample.tile, column, row = 8)
+        for ((i, style) in WidgetStyle.entries.withIndex()) {
+            Widget(WidgetSetup(style = style), music("album/3"), WidgetSample.player, column = 0, row = 2 * i)
         }
     }
 
-    /** The cover behind every form: under its deep colour, thickest where the words are, or in its own tones. */
+    /** One look behind every form, playing and at rest. */
     @Composable
     private fun OnTheCover(style: WidgetStyle) {
         val setup = WidgetSetup(style = style)

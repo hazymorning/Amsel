@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.widget
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
@@ -33,20 +34,21 @@ internal class WidgetDrawing(
     theme: ThemeMode,
 ) {
     private val playing = !look.resting
-    private val ground = WidgetBackground.of(
-        setup.style,
-        pictures.hue.takeIf { playing },
-        clearInk,
+    private val configuration = context.resources.configuration
+    private val pick = DayOrNight(
         theme,
-        pictures.scheme.takeIf { playing },
+        nightNow = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
     )
+    private val ground = WidgetBackground.of(setup.style, pictures.scheme.takeIf { playing }, clearInk, theme, pick)
     private val tone = ground.tone
+    private val ink = ground.ink
     private val density = context.resources.displayMetrics.density
-    private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-    private val cells =
-        WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ground.cover, taps, ::px)
-    private val words = WidgetWordsViews(context, text, look, tone, ground.cover, ::px)
-    private val rest = WidgetRestViews(context, text, look, tone, words, ::px)
+    private val rtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ink, taps, ::px)
+    private val words = WidgetWordsViews(context, text, look, tone, ink, ::px)
+    private val rest = WidgetRestViews(context, text, look, tone, ink, words, ::px)
+    private val backdrop =
+        WidgetBackdropViews(context, pictures, tone, ink, pick, playing, fades = setup.style == WidgetStyle.Fade)
 
     /** Bare buttons draw no cell, so their row may reach into the frame. */
     private val side = if (setup.cells == WidgetCells.None) REACH else PADDING - GAP / 2
@@ -87,16 +89,21 @@ internal class WidgetDrawing(
         val gap = if (shown.isEmpty()) 0 else px(WORDS_TO_CELLS)
         setViewPadding(R.id.widget_part, 0, if (after) gap else 0, 0, if (after) 0 else gap)
         setInt(R.id.widget_part, "setGravity", align.gravity)
-        backdrop()
+        backdrop(fade(wordsBelow = after))
         shows(R.id.widget_art_box, poster)
         if (poster) art(fit, cap = false)
         words(fit, align, fit.width - 2 * PADDING)
         cellRows(shown, after, fit)
     }
 
+    /** Fade's colour comes from the corner where the words start; where nothing is said, from the top start. */
+    private fun fade(wordsAtEnd: Boolean = false, wordsBelow: Boolean = false) =
+        WidgetFade(fromRight = rtl != wordsAtEnd, fromBottom = wordsBelow)
+
     private fun player(fit: WidgetFit) = grounded(R.layout.widget_player).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
+        backdrop(fade = null)
         art(fit, cap = true)
         val spare = px(fit.height - 2 * PADDING - rowsHeight(buttonRows(fit)) - fit.art)
         setViewPadding(R.id.widget_top, 0, if (after) spare else 0, 0, if (after) 0 else spare)
@@ -107,7 +114,6 @@ internal class WidgetDrawing(
     private fun bar(fit: WidgetFit) = grounded(R.layout.widget_bar).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
-        backdrop(wordsAtEnd = after)
         art(fit, cap = false)
         val cell = minOf(fit.height - 2 * PADDING, CELL_HEIGHT)
         val target = target(cell, fit.height)
@@ -120,7 +126,9 @@ internal class WidgetDrawing(
         val toWords = if (playing && fit.art > 0f) ART_TO_WORDS else 0f
         setViewPadding(R.id.widget_words_box, px(toWords), 0, if (shown.isEmpty() || after) 0 else gap, 0)
         val cellsWidth = if (shown.isEmpty()) 0f else shown.size * BAR_CELL - GAP + WORDS_TO_CELLS
-        words(fit, WordsAlign.Middle, fit.width - 2 * PADDING - fit.art - toWords - cellsWidth)
+        val wordsWidth = fit.width - 2 * PADDING - fit.art - toWords - cellsWidth
+        backdrop(fade(wordsAtEnd = after))
+        words(fit, WordsAlign.Middle, wordsWidth)
         val (row, other) = rowsBy(after)
         clear(other)
         shows(row, shown.isNotEmpty())
@@ -134,7 +142,7 @@ internal class WidgetDrawing(
         // Each row pads its targets by GAP / 2 above and below (widget_pad_row.xml).
         val upright = px((fit.height - rows * (target + GAP)) / 2)
         setViewPadding(R.id.widget_pad, px(side), upright, px(side), upright)
-        backdrop()
+        backdrop(fade())
         cells.pad(this, R.id.widget_pad, shown, fit.columns, inset = px((target - fit.cell) / 2), cellSizePx(fit))
     }
 
@@ -143,7 +151,7 @@ internal class WidgetDrawing(
     private fun RemoteViews.ground(clear: Boolean = false) {
         val background = if (clear) R.drawable.widget_background_clear else ground.background
         setInt(android.R.id.background, "setBackgroundResource", background)
-        paper(android.R.id.background, ground.paper.takeUnless { clear })
+        paper(android.R.id.background, ink?.ground.takeUnless { clear })
         setContentDescription(android.R.id.background, slots.summary(look))
         // At rest it opens Amsel where music is chosen, and nothing opens later unasked.
         if (taps) {
@@ -177,15 +185,7 @@ internal class WidgetDrawing(
         shows(place, false)
     }
 
-    /** The cover behind everything: under its deep colour, which gathers where the words are, or in its tones. */
-    private fun RemoteViews.backdrop(wordsAtEnd: Boolean = false, hidden: Boolean = false) {
-        val cover = pictures.backdrop?.takeIf { playing && !hidden }
-        val scrim = pictures.scrim?.takeIf { cover != null }
-        shows(R.id.widget_backdrop_cover, cover != null)
-        shows(R.id.widget_backdrop_scrim, scrim != null)
-        cover?.let { setImageViewBitmap(R.id.widget_backdrop_cover, it) }
-        scrim?.let { setImageViewBitmap(R.id.widget_backdrop_scrim, it.fade(left = rtl == wordsAtEnd)) }
-    }
+    private fun RemoteViews.backdrop(fade: WidgetFade?, hidden: Boolean = false) = backdrop.fill(this, fade, hidden)
 
     /** [cap]: a player's cover is limited to ART_SHARE of the width, so a tall player keeps space for the text. */
     private fun RemoteViews.art(fit: WidgetFit, cap: Boolean) {
@@ -193,17 +193,27 @@ internal class WidgetDrawing(
         shows(R.id.widget_art_box, playing && fit.art > 0f)
         if (!playing || fit.art <= 0f) return
         val side = px(fit.art)
+        val dotted = pictures.dots[side]
         val picture = pictures.art[side]
         val blank = pictures.blanks[side]
-        shows(R.id.widget_art, picture != null)
+        val shown = dotted != null || picture != null
+        shows(R.id.widget_art, shown)
         shows(R.id.widget_art_night, picture != null && blank != null)
-        shows(R.id.widget_art_blank, picture == null)
-        if (picture != null) {
-            setImageViewBitmap(R.id.widget_art, picture)
-            blank?.let { setImageViewBitmap(R.id.widget_art_night, it) }
-        } else {
-            blank?.let { setImageViewBitmap(R.id.widget_art_blank, it) }
-            glyphColor(context, R.id.widget_art_blank, tone.cellColor)
+        shows(R.id.widget_art_blank, !shown)
+        when {
+            dotted != null -> pick.both(dotted.day, dotted.night).let { (day, night) ->
+                image(R.id.widget_art, day, night)
+            }
+
+            picture != null -> {
+                setImageViewBitmap(R.id.widget_art, picture)
+                blank?.let { setImageViewBitmap(R.id.widget_art_night, it) }
+            }
+
+            else -> {
+                blank?.let { setImageViewBitmap(R.id.widget_art_blank, it) }
+                glyphColor(context, R.id.widget_art_blank, tone.cellColor, ink?.cell)
+            }
         }
         val most = if (cap) px((fit.width - 2 * PADDING) * WidgetSizes.ART_SHARE) else Int.MAX_VALUE
         for (view in listOf(R.id.widget_art, R.id.widget_art_night, R.id.widget_art_blank)) {
@@ -211,10 +221,10 @@ internal class WidgetDrawing(
         }
         val large = fit.art >= LARGE_GLYPH_FROM
         val glyphView = if (large) R.id.widget_art_glyph_large else R.id.widget_art_glyph
-        shows(R.id.widget_art_glyph, picture == null && !large)
-        shows(R.id.widget_art_glyph_large, picture == null && large)
-        if (picture == null) {
-            glyphColor(context, glyphView, tone.quiet)
+        shows(R.id.widget_art_glyph, !shown && !large)
+        shows(R.id.widget_art_glyph_large, !shown && large)
+        if (!shown) {
+            glyphColor(context, glyphView, tone.quiet, ink?.quiet)
             val size = if (large) LARGE_GLYPH else WidgetSizes.GLYPH
             setImageViewResource(glyphView, text.cut(R.drawable.ic_track, size))
             centre(glyphView, text.glyph(R.drawable.ic_track, size), ART_GLYPH_ROOM, ::px)
@@ -230,17 +240,25 @@ internal class WidgetDrawing(
             slot == null && playing -> pictures.art[side]
             else -> null
         }
+        // A dotted cover lies on the look's ground, which shows between its dots.
+        val dotted = pictures.dots[side]?.takeIf { slot == null && playing }
         val night = pictures.blanks[side]?.takeIf { face != null }
         ground(clear = face != null)
-        backdrop(hidden = face != null)
-        shows(R.id.widget_face, face != null)
+        backdrop(fade(), hidden = face != null || dotted != null)
+        shows(R.id.widget_face, face != null || dotted != null)
         shows(R.id.widget_face_night, night != null)
-        shows(R.id.widget_tile_cell, face == null)
-        if (face != null) {
-            setImageViewBitmap(R.id.widget_face, face)
-            night?.let { setImageViewBitmap(R.id.widget_face_night, it) }
-        } else {
-            cells.tileCell(this, slot)
+        shows(R.id.widget_tile_cell, face == null && dotted == null)
+        when {
+            dotted != null -> pick.both(dotted.day, dotted.night).let { (day, night) ->
+                image(R.id.widget_face, day, night)
+            }
+
+            face != null -> {
+                setImageViewBitmap(R.id.widget_face, face)
+                night?.let { setImageViewBitmap(R.id.widget_face_night, it) }
+            }
+
+            else -> cells.tileCell(this, slot)
         }
         val says = if (slot == null) context.getString(R.string.open_now_playing) else slots.label(slot, look)
         setContentDescription(android.R.id.background, says)

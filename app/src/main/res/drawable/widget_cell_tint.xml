@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cell in a look's cover colours: white, tinted at rest and while pressed (WidgetRemote.cellBackground). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="@dimen/widget_cell_inset"
+    android:insetRight="@dimen/widget_cell_inset">
+    <shape android:shape="rectangle">
+        <solid android:color="@android:color/white" />
+        <corners android:radius="@dimen/widget_cell_radius" />
+    </shape>
+</inset>

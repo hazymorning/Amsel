@@ -6,22 +6,21 @@ import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
-import io.github.hazymorning.amsel.ui.theme.CoverColors
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 
 /** Made off the main thread before the views are built; maps keyed by side in px, [faces] by [faceKey]. */
 @Immutable
 class WidgetBitmaps(
-    /** The cover's hue, which tints a Cover widget's paper as it tints Now Playing. */
-    val hue: CoverColors? = null,
     /** The cover's colours, for the looks that take them ([WidgetStyle.coverColours]). */
     val scheme: CoverScheme? = null,
-    /** The cover filling the widget: an Art widget's under [scrim], a Tinted widget's in [scheme]'s tones. */
+    /** Fade's cover, filling the widget. */
     val backdrop: Bitmap? = null,
-    val scrim: WidgetScrim? = null,
+    val glow: WidgetGlow? = null,
     /** Sharp covers: a bar's, a player's or a poster's, and a tile's without buttons. */
     val art: Map<Int, Bitmap> = emptyMap(),
+    /** Dots' covers in place of [art]. */
+    val dots: Map<Int, DottedCover> = emptyMap(),
     val faces: Map<String, Bitmap> = emptyMap(),
     /** A one-cell Play … button's cover. */
     val tiles: Map<Int, Bitmap> = emptyMap(),
