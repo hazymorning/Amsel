@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +31,7 @@ import io.github.hazymorning.amsel.ui.model.secondLine
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
+import io.github.hazymorning.amsel.ui.theme.pageWidth
 import io.github.hazymorning.amsel.ui.theme.rememberPress
 import io.github.hazymorning.amsel.ui.theme.secondLine
 import io.github.hazymorning.amsel.ui.theme.spaced
@@ -75,7 +75,7 @@ private const val CAPTION_EMS = 9
 @Composable
 fun shelfTileWidth(): Dp {
     val em = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.toDp() }
-    return max(Sizes.tile(LocalWindowInfo.current.containerDpSize.width), em * CAPTION_EMS)
+    return max(Sizes.tile(pageWidth()), em * CAPTION_EMS)
 }
 
 @Composable

@@ -60,6 +60,7 @@ fun PlaylistScreen(
             playlist?.title,
             listState,
             onBack,
+            MediaKind.Playlist,
             modifier,
             bottom =
                 Space.ListEnd - rowGlyphBottom(RowLead.Cover, true),
@@ -69,9 +70,6 @@ fun PlaylistScreen(
                 playlist?.takeIf { state.isEmpty }?.let { MoreButton(it.title, onClick = { onMore(it.media) }) }
             },
         ) {
-            item(key = "art", contentType = PageSlot.Art) {
-                PageArt(playlist?.art, MediaKind.Playlist, playlist?.title)
-            }
             item(key = "title", contentType = PageSlot.Title) { PlaylistTitle(state) }
             if (state.isEmpty) {
                 item(key = "empty", contentType = PageSlot.Message) {

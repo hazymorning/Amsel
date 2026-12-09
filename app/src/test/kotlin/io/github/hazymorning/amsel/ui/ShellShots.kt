@@ -60,6 +60,9 @@ class ShellShots : ScreenshotTest() {
         Shell(messages = messages)
     }
 
+    /** From 600 dp wide the places stand in a rail, the dock beside it. */
+    @Test fun tablet() = snap("shell_tablet", qualifiers = "w1280dp-h800dp", before = { openLibrary() }) { Shell() }
+
     @Test fun offer() = snap("shell_offer", listOf(ShotVariant.Light, ShotVariant.LargeFont), before = {
         openLibrary()
     }) { Shell(offer = station) }

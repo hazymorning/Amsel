@@ -3,19 +3,28 @@ package io.github.hazymorning.amsel.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -96,7 +105,8 @@ fun NavBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Un
 }
 
 @Composable
-private fun Modifier.barItemPadding(): Modifier {
+private fun Modifier.placePadding(rail: Boolean): Modifier {
+    if (rail) return fillMaxWidth().padding(vertical = AroundPlaces)
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val density = LocalDensity.current
     val buttons = WindowInsets.tappableElement.getBottom(density) > 0
@@ -105,14 +115,39 @@ private fun Modifier.barItemPadding(): Modifier {
     return padding(top = AroundPlaces, bottom = below)
 }
 
-/** The padding lies inside the click area, so the whole strip down to the screen's edge takes the tap. */
+/**
+ * The places stood along the start side of a wide window, in the bar's band. Centred, where a hand
+ * holding a tablet by its sides reaches them.
+ */
 @Composable
-fun RowScope.NavBarItem(
+fun NavRail(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
+    Column(
+        modifier
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .windowInsetsPadding(edges)
+            .width(Sizes.Rail)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.Center,
+        content = content,
+    )
+}
+
+/**
+ * [modifier] places it: a share of the bar's width, or the rail's width. In the bar the padding lies
+ * inside the click area, so the whole strip down to the screen's edge takes the tap.
+ */
+@Composable
+fun NavBarItem(
     selected: Boolean,
     onClick: () -> Unit,
     label: String,
     @DrawableRes icon: Int,
     @DrawableRes selectedIcon: Int,
+    modifier: Modifier = Modifier,
+    rail: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
 ) {
@@ -123,8 +158,7 @@ fun RowScope.NavBarItem(
         label = "tab",
     )
     Box(
-        Modifier
-            .weight(1f)
+        modifier
             .semantics { this.selected = selected }
             .combinedClickable(
                 interactionSource = null,
@@ -134,7 +168,7 @@ fun RowScope.NavBarItem(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .then(Modifier.barItemPadding()),
+            .then(Modifier.placePadding(rail)),
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(Modifier.height(TabGlyph), contentAlignment = Alignment.Center) {
@@ -151,10 +185,12 @@ fun RowScope.NavBarItem(
 
 /** A button, not a tab: it opens the speaker choice, not a page. */
 @Composable
-fun RowScope.NavBarSpeaker(
+fun NavBarSpeaker(
     speaker: SpeakerUi,
     playing: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    rail: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
 ) {
@@ -167,8 +203,7 @@ fun RowScope.NavBarSpeaker(
     val moss = colors.tertiary
     val band = colors.surfaceContainerHigh
     Box(
-        Modifier
-            .weight(1f)
+        modifier
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -178,7 +213,7 @@ fun RowScope.NavBarSpeaker(
                 onClick = onClick,
             )
             .semantics { contentDescription = description }
-            .then(Modifier.barItemPadding()),
+            .then(Modifier.placePadding(rail)),
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(Modifier.height(TabGlyph), contentAlignment = Alignment.Center) {

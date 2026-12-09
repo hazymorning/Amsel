@@ -71,6 +71,7 @@ fun SettingsScreen(
     val scrolled by remember { derivedStateOf { titleHeight.intValue > 0 && scroll.value >= titleHeight.intValue } }
     MaterialScreen(
         modifier,
+        narrow = true,
         bar = { PageTopBar(title, onBack, showTitle = !place || scrolled) },
         barShown = if (place) scrolled else null,
     ) { insets ->

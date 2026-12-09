@@ -50,7 +50,9 @@ fun FollowScreen(
     val haptics = LocalHapticFeedback.current
     val followed = speakers.count { it.id !in skipped }
     val stays = stringResource(R.string.follow_last_stays)
-    MaterialScreen(modifier, bar = { PageTopBar(stringResource(R.string.settings_follow), onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = {
+        PageTopBar(stringResource(R.string.settings_follow), onBack)
+    }) { insets ->
         ScrollEdges(scroll)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
             PageHint(stringResource(R.string.follow_intro))

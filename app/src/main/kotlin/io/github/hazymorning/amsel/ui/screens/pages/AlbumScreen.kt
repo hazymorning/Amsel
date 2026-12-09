@@ -63,8 +63,7 @@ fun AlbumScreen(
         // A tile's caption ends at its last glyph; a track row extends below its last glyph.
         val endsOnShelf = moreBy != null && state.moreByArtist.isNotEmpty()
         val bottom = if (endsOnShelf) Space.ListEnd else Space.ListEnd - trackInk
-        PageScaffold(album?.title, listState, onBack, modifier, bottom = bottom, art = album?.art) {
-            item(key = "art", contentType = PageSlot.Art) { PageArt(album?.art, MediaKind.Album, album?.title) }
+        PageScaffold(album?.title, listState, onBack, MediaKind.Album, modifier, bottom = bottom, art = album?.art) {
             item(key = "title", contentType = PageSlot.Title) { AlbumTitle(state, onOpenArtist) }
             item(key = "actions", contentType = PageSlot.Actions) {
                 PageActions(

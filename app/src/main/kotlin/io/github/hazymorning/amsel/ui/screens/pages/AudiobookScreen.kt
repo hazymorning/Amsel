@@ -87,12 +87,12 @@ fun AudiobookScreen(
         book?.title,
         listState,
         onBack,
+        MediaKind.Audiobook,
         modifier,
         bottom = Space.ListEnd - rowGlyphBottom(RowLead.Glyph, twoLines = false),
         art = book?.media?.art,
         actions = { if (book != null) MoreButton(book.title, onClick = { onMore(book.media) }) },
     ) {
-        item(key = "art", contentType = PageSlot.Art) { PageArt(book?.art, MediaKind.Audiobook, book?.title) }
         item(key = "title", contentType = PageSlot.Title) { BookTitle(book, onOpenAuthor) }
         item(key = "where", contentType = PageSlot.Message) { WhereYouAre(state, now) }
         item(key = "actions", contentType = PageSlot.Actions) {

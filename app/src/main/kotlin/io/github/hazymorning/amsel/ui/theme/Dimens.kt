@@ -162,19 +162,39 @@ object Sizes {
 
     val SkeletonLine = 144.dp
 
-    /** Two tiles and a third of the next fit after the margin. */
-    fun tile(screenWidth: Dp): Dp = (screenWidth - Keyline.Margin - Space.Tiles * 2) * 3 / 7
+    /** Two tiles and a third of the next fit after the margin; a wider page fits more, none over [TileMax]. */
+    fun tile(pageWidth: Dp): Dp = peeking(pageWidth, Space.Tiles, least = 2, most = TileMax)
 
-    fun bigTile(screenWidth: Dp): Dp = (screenWidth - Keyline.Margin * 2 - Space.Tiles) / 2
+    /** Two between the margins; a wider page fits more, none over [BigTileMax]. */
+    fun bigTile(pageWidth: Dp): Dp {
+        var n = 2
+        while ((pageWidth - Keyline.Margin * 2 - Space.Tiles * (n - 1)) / n > BigTileMax) n++
+        return (pageWidth - Keyline.Margin * 2 - Space.Tiles * (n - 1)) / n
+    }
 
-    /** Three tiles and a third of the next fit after the margin. */
-    fun smallTile(screenWidth: Dp): Dp = (screenWidth - Keyline.Margin - Space.SmallTiles * 3) * 3 / 10
+    /** Three tiles and a third of the next fit after the margin; a wider page fits more, none over [SmallTileMax]. */
+    fun smallTile(pageWidth: Dp): Dp = peeking(pageWidth, Space.SmallTiles, least = 3, most = SmallTileMax)
 
-    fun pageColumn(screenWidth: Dp): Dp = (screenWidth - Keyline.Margin * 2).coerceAtMost(PageColumnMax)
+    // n tiles and a third of the next after the margin, n the least that keeps a tile within [most].
+    private fun peeking(width: Dp, gap: Dp, least: Int, most: Dp): Dp {
+        var n = least
+        while ((width - Keyline.Margin - gap * n) * 3 / (3 * n + 1) > most) n++
+        return (width - Keyline.Margin - gap * n) * 3 / (3 * n + 1)
+    }
+
+    // No phone held upright reaches these, so its tiles stay as they were.
+    private val TileMax = 200.dp
+    private val BigTileMax = 240.dp
+    private val SmallTileMax = 136.dp
+
+    /** The rail's width, the bar's places stood along the start side of a wide window. */
+    val Rail = 80.dp
+
+    fun pageColumn(pageWidth: Dp): Dp = (pageWidth - Keyline.Margin * 2).coerceAtMost(PageColumnMax)
 
     private val PageColumnMax = 480.dp
 
-    fun pageCover(screenWidth: Dp): Dp = pageColumn(screenWidth) * 3 / 4
+    fun pageCover(pageWidth: Dp): Dp = pageColumn(pageWidth) * 3 / 4
 
     val GridTileMin = 144.dp
 }

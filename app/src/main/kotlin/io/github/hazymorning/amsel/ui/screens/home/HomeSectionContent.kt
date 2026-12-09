@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.max
@@ -42,6 +41,7 @@ import io.github.hazymorning.amsel.ui.model.twoLines
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
+import io.github.hazymorning.amsel.ui.theme.pageWidth
 import io.github.hazymorning.amsel.ui.theme.spaced
 
 // A list overhangs its last row's bottom inset, so the next section measures from the cover's edge,
@@ -206,14 +206,14 @@ internal val SectionLayout.isShelf: Boolean
 // Never narrower than a regular tile, which widens with large text.
 @Composable
 internal fun bigTileWidth(): Dp {
-    val screen = LocalWindowInfo.current.containerDpSize.width
+    val screen = pageWidth()
     return min(max(Sizes.bigTile(screen), shelfTileWidth()), screen - Keyline.Margin * 2)
 }
 
 @Composable
 internal fun smallTileWidth(): Dp {
     val em = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.toDp() }
-    val small = max(Sizes.smallTile(LocalWindowInfo.current.containerDpSize.width), em * SMALL_CAPTION_EMS)
+    val small = max(Sizes.smallTile(pageWidth()), em * SMALL_CAPTION_EMS)
     return min(small, shelfTileWidth())
 }
 

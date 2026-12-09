@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,8 +68,8 @@ fun ArtistScreen(
     } else {
         val artist = state.artist
         val listState = rememberLazyListState()
-        // Columns follow the window width, as the page's cover and title do ([pageCover]).
-        val columns = tileColumns(LocalWindowInfo.current.containerDpSize.width)
+        // Columns follow the list's width, as the page's title does.
+        val columns = tileColumns(listWidth())
         val rows = remember(state.albums, columns) { state.albums.chunked(columns) }
         val similarTitle = stringResource(R.string.pages_similar_artists)
         val shelfAbove = when {
@@ -80,10 +79,15 @@ fun ArtistScreen(
         }
         // An album row keeps Space.TileRows under its captions; a shelf tile's caption ends at its glyphs.
         val bottom = if (state.similar.isEmpty()) Space.ListEnd - Space.TileRows else Space.ListEnd
-        PageScaffold(artist?.title, listState, onBack, modifier.fillMaxSize(), bottom = bottom, art = artist?.art) {
-            item(key = "art", contentType = PageSlot.Art) {
-                PageArt(artist?.art, MediaKind.Artist, artist?.title)
-            }
+        PageScaffold(
+            artist?.title,
+            listState,
+            onBack,
+            MediaKind.Artist,
+            modifier.fillMaxSize(),
+            bottom = bottom,
+            art = artist?.art,
+        ) {
             item(key = "title", contentType = PageSlot.Title) { PageTitle(artist?.title) }
             item(key = "actions", contentType = PageSlot.Actions) {
                 PageActions(

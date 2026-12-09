@@ -41,7 +41,7 @@ internal fun hintsOn(off: Set<String>): Int = if (HINTS_ALL in off) 0 else HintK
 fun HintsScreen(off: Set<String>, onChange: (Set<String>) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     val all = HINTS_ALL !in off
-    MaterialScreen(modifier, bar = { PageTopBar(stringResource(R.string.hints), onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = { PageTopBar(stringResource(R.string.hints), onBack) }) { insets ->
         ScrollEdges(scroll)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
             PageHint(stringResource(R.string.hints_intro))

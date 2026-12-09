@@ -46,7 +46,7 @@ fun SimilarSongsScreen(
     val list = rememberLazyListState()
     // When "Similar to …" does not fit the bar, the song's name alone shows: a name is cut last.
     val whole = stringResource(R.string.pages_similar_to, title)
-    MaterialScreen(modifier, bar = { PageTopBar(whole, onBack, shorterTitle = title) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = { PageTopBar(whole, onBack, shorterTitle = title) }) { insets ->
         ScrollEdges(list)
         val rows = insets.plus(bottom = Space.ListEnd - rowGlyphBottom(RowLead.Cover, twoLines = true))
         val message = Modifier.fillMaxSize().padding(insets)

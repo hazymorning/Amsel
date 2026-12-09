@@ -72,6 +72,7 @@ fun PodcastScreen(
         podcast?.title,
         listState,
         onBack,
+        MediaKind.Podcast,
         modifier,
         bottom = Space.ListEnd - rowGlyphBottom(RowLead.None, twoLines = true),
         art = podcast?.art,
@@ -79,7 +80,6 @@ fun PodcastScreen(
             if (podcast != null) MoreButton(podcast.title, onClick = { onMore(podcast) })
         },
     ) {
-        item(key = "art", contentType = PageSlot.Art) { PageArt(podcast?.art, MediaKind.Podcast, podcast?.title) }
         item(key = "title", contentType = PageSlot.Title) { PodcastTitle(podcast) }
         if (state.isEmpty) {
             item(key = "empty", contentType = PageSlot.Message) {

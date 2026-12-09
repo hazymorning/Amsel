@@ -12,6 +12,13 @@
 scope, the one `OkHttpClient`, `DataGraph`, and `DataPlaybackGraph` as `PlaybackGraph.instance`
 before Android can create `PlaybackService`. Server behaviour and its evidence: `docs/API-NOTES.md`.
 
+## Windows
+
+Layouts follow the window, not the device: `ui/theme/WindowSize.kt` reads
+`LocalWindowInfo.containerDpSize` (the rail from 600 dp wide, short under 480 dp, side by side when
+wider than high) and `LocalPageWidth` (the window less the rail) sizes tiles and pages. `MainActivity`
+keeps itself through turns, folds and resizes (`configChanges`), so Compose only lays out anew.
+
 ## Data flow
 
 - **Reading.** Each connect reloads players and queues into `SpeakerRepository` and syncs the

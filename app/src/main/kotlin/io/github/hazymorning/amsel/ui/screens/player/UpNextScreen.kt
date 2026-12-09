@@ -71,6 +71,7 @@ fun UpNextScreen(
 ) {
     MaterialScreen(
         modifier.background(MaterialTheme.colorScheme.surface),
+        narrow = true,
         bar = {
             PageTopBar(
                 stringResource(R.string.player_up_next),

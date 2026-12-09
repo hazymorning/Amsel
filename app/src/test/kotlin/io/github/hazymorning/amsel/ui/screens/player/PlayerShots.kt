@@ -27,6 +27,11 @@ class PlayerShots : ScreenshotTest() {
     // Chapters for Up next.
     @Test fun nowPlayingBook() = snap("now_playing_book", listOf(Light, LargeFont)) { NowPlaying(PlayerSample.book) }
 
+    /** A phone turned on its side: the cover stands beside the controls. */
+    @Test fun nowPlayingTurned() = snap("now_playing_turned", qualifiers = "w891dp-h411dp") {
+        NowPlaying(PlayerSample.nowPlaying)
+    }
+
     @Test fun upNext() = snap("up_next") { UpNext(UpNextUiState(PlayerSample.upNext, firstEditable = 2)) }
 
     // No group yet: Group, under the speakers, offers one for the speaker in use.

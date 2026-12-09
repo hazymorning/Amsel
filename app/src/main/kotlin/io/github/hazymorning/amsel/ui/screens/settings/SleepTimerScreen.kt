@@ -32,7 +32,9 @@ fun SleepTimerScreen(
 ) {
     val scroll = rememberScrollState()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    MaterialScreen(modifier, bar = { PageTopBar(stringResource(R.string.settings_sleep), onBack) }) { insets ->
+    MaterialScreen(modifier, narrow = true, bar = {
+        PageTopBar(stringResource(R.string.settings_sleep), onBack)
+    }) { insets ->
         ScrollEdges(scroll)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
             PageHint(stringResource(R.string.sleep_intro))

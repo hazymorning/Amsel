@@ -68,6 +68,7 @@ fun LicencesScreen(onBack: () -> Unit, onOpenSource: () -> Unit, modifier: Modif
     var reading by rememberSaveable { mutableStateOf<ThirdParty?>(null) }
     MaterialScreen(
         modifier,
+        narrow = true,
         bar = {
             PageTopBar(
                 stringResource(R.string.licences),

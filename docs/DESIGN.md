@@ -299,6 +299,17 @@ its end. Each time six tenths of it come over the dock's edge, the sun grows fro
 settings fit a screen it stands at the screen's foot, and it never adds a scroll. Welcome is one
 Display sentence and Find my server; elsewhere the blackbird lives on the icon and the splash.
 
+**Wide windows.** From 600 dp wide (a tablet, an unfolded phone, a phone turned on its side) the
+places stand in a rail of 80 at the start, on Surface 2, in its middle, and the mini player sits at
+the foot of the pages beside it. Under 480 dp high the mini player keeps 16 above and below.
+Where a window is wider than high, Now Playing sets the cover at the start, as high as the footer
+leaves room for, and the words, the line, the transport and the footer beside it, their gaps
+narrowing to a third before anything is cut; otherwise it keeps to a column of 600 in the middle.
+An album's, a playlist's, a book's or a podcast's page sets its cover beside the list, which takes
+six tenths of the width. A shelf's tiles grow no wider than 200 (small ones 136): a wider window
+shows more of them, the last a third in view; big covers stop at 240. Settings, its pages, Up next,
+setup and the widget's page keep to a column of 640, a sheet's width, in the middle.
+
 ## Motion and feel
 
 Durations: 120 ms press, 250 ms state, 350 ms navigation, 300 ms Now Playing opening and 240 ms closing, 700 ms colour; two
