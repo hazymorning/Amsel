@@ -91,7 +91,7 @@ enum class WidgetWordsPosition(val id: String) {
 /** [speaker] null follows the speaker Amsel plays on; [words] is kept while [showsWords] is false. */
 @Immutable
 data class WidgetSetup(
-    val style: WidgetStyle = WidgetStyle.Cover,
+    val style: WidgetStyle = WidgetStyle.Colour,
     val speaker: String? = null,
     val slots: List<WidgetSlot> = DefaultSlots,
     val cells: WidgetCells = WidgetCells.Play,

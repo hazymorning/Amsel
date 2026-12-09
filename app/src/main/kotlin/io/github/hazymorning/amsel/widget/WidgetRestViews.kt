@@ -17,6 +17,7 @@ internal class WidgetRestViews(
     private val type: WidgetTextMetrics,
     private val look: WidgetContent,
     private val tone: WidgetColors,
+    private val ink: WidgetInk?,
     private val words: WidgetWordsViews,
     private val px: (Float) -> Int,
 ) {
@@ -46,7 +47,7 @@ internal class WidgetRestViews(
         }
         shows(R.id.widget_bird, bird > 0f)
         setInt(R.id.widget_bird, "setMaxHeight", px(bird))
-        glyphColor(context, R.id.widget_bird, tone.quiet)
+        glyphColor(context, R.id.widget_bird, tone.quiet, ink?.quiet)
     }
 
     /** "Amsel" at [size] and [lines] of the reason under it. */

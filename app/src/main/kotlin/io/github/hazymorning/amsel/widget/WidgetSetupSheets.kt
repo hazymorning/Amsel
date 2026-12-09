@@ -102,11 +102,11 @@ internal fun StyleChoices(current: WidgetStyle, onChoose: (WidgetStyle) -> Unit)
     note = {
         stringResource(
             when (it) {
-                WidgetStyle.Cover -> R.string.widget_look_cover_note
-                WidgetStyle.Art -> R.string.widget_look_art_note
-                WidgetStyle.Tinted -> R.string.widget_look_tinted_note
-                WidgetStyle.Plain -> R.string.widget_look_plain_note
-                WidgetStyle.Smoked -> R.string.widget_look_smoked_note
+                WidgetStyle.Colour -> R.string.widget_look_colour_note
+                WidgetStyle.Fade -> R.string.widget_look_fade_note
+                WidgetStyle.Glow -> R.string.widget_look_glow_note
+                WidgetStyle.Dots -> R.string.widget_look_dots_note
+                WidgetStyle.Phone -> R.string.widget_look_phone_note
                 WidgetStyle.Clear -> R.string.widget_look_clear_note
             },
         )
@@ -196,10 +196,10 @@ internal fun slotTitle(slot: WidgetSlot): String = slot.item?.takeIf {
 
 internal val WidgetStyle.label: Int
     get() = when (this) {
-        WidgetStyle.Cover -> R.string.widget_look_cover
-        WidgetStyle.Art -> R.string.widget_look_art
-        WidgetStyle.Tinted -> R.string.widget_look_tinted
-        WidgetStyle.Plain -> R.string.widget_look_plain
-        WidgetStyle.Smoked -> R.string.widget_look_smoked
+        WidgetStyle.Colour -> R.string.widget_look_colour
+        WidgetStyle.Fade -> R.string.widget_look_fade
+        WidgetStyle.Glow -> R.string.widget_look_glow
+        WidgetStyle.Dots -> R.string.widget_look_dots
+        WidgetStyle.Phone -> R.string.widget_look_phone
         WidgetStyle.Clear -> R.string.widget_look_clear
     }

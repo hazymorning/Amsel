@@ -11,34 +11,35 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.ui.theme.CoverColors
-import io.github.hazymorning.amsel.ui.theme.Day
-import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
 /**
- * Cover: Now Playing's paper, leaning toward the cover's hue; Art: the cover behind everything under its deep
- * colour; Tinted: the cover behind everything in its own tones; Plain: the system's colours; Smoked: dark glass
- * over the wallpaper; Clear: no background.
+ * Colour: a card in the cover's colour; Fade: the whole cover behind, its colour fading over it from the words;
+ * Glow: the cover blurred behind its sharp self; Dots: the cover as dots in one ink, its colour the one accent;
+ * Phone: the system's colours; Clear: no background. The first four are light or dark as Amsel's theme.
  */
 enum class WidgetStyle(val id: String) {
-    Cover("cover"),
-    Art("art"),
-    Tinted("tinted"),
-    Plain("plain"),
-    Smoked("smoked"),
+    Colour("cover"),
+    Fade("art"),
+    Glow("glow"),
+    Dots("dots"),
+    Phone("plain"),
     Clear("clear"),
     ;
 
-    /** The cover lies behind everything, so none stands beside the words. */
-    val coverBehind: Boolean get() = this == Art || this == Tinted
+    /** The cover fills the widget, so none stands beside the words. */
+    val coverBehind: Boolean get() = this == Fade
 
-    /** Words, glyphs and the play cell in the cover's colours ([CoverScheme]), as Android's media controls. */
-    val coverColours: Boolean get() = coverBehind || this == Smoked
+    /** Ground, words and cells in colours taken from the cover ([WidgetInk]). */
+    val coverColours: Boolean get() = this != Phone && this != Clear
 
     companion object {
-        /** The darkened cover of earlier versions is now Cover too. */
-        fun of(id: String?): WidgetStyle = entries.firstOrNull { it.id == id } ?: Cover
+        /** Earlier looks: Tinted lay over the whole cover, as Fade does; Smoked was dark glass, as Glow at night. */
+        fun of(id: String?): WidgetStyle = when (id) {
+            "tinted" -> Fade
+            "smoked" -> Glow
+            else -> entries.firstOrNull { it.id == id } ?: Colour
+        }
     }
 }
 
@@ -108,60 +109,39 @@ internal enum class WidgetColors(
     ),
 }
 
-/** Now Playing's page for one cover, by day and at night, as ARGB. */
-internal class WidgetPaper(val day: Int, val night: Int)
-
 internal class WidgetBackground(
     val tone: WidgetColors,
     @DrawableRes val background: Int,
-    /** Tints [background] from Android 12; before, its own colour shows, the plain paper. */
-    val paper: WidgetPaper? = null,
-    /** Over [tone] for the words and glyphs, and from Android 12, which can tint a cell, for the play cell. */
-    val cover: CoverScheme? = null,
+    /** The looks in the cover's colours ([WidgetStyle.coverColours]); the others keep their resources. */
+    val ink: WidgetInk? = null,
 ) {
     companion object {
-        /**
-         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only, [scheme] to the looks in
-         * the cover's colours. Cover follows Amsel's own theme from Android 12, as Now Playing does; before, the
-         * phone's.
-         */
+        /** [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only. */
         fun of(
             style: WidgetStyle,
-            hue: CoverColors?,
+            scheme: CoverScheme?,
             clearInk: Boolean,
             theme: ThemeMode,
-            scheme: CoverScheme? = null,
+            pick: DayOrNight = DayOrNight(theme, nightNow = false),
         ): WidgetBackground = when (style) {
-            WidgetStyle.Cover -> {
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) theme else ThemeMode.System
-                val day = (hue?.tint(Day.Background, night = false) ?: Day.Background).toArgb()
-                val night = (hue?.tint(Night.Background, night = true) ?: Night.Background).toArgb()
-                when (mode) {
-                    ThemeMode.System -> WidgetBackground(WidgetColors.Light, COVER, WidgetPaper(day, night))
-
-                    // ClearInk has no night colours and Dark is light text by day too: both hold either way.
-                    ThemeMode.Light -> WidgetBackground(WidgetColors.ClearInk, COVER, WidgetPaper(day, day))
-
-                    ThemeMode.Dark -> WidgetBackground(WidgetColors.Dark, COVER, WidgetPaper(night, night))
-                }
-            }
-
-            WidgetStyle.Art, WidgetStyle.Tinted -> {
-                val deep = scheme?.deep?.let { WidgetPaper(it, it) }
-                WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_art, deep, scheme)
-            }
-
-            WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
-
-            WidgetStyle.Smoked -> WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_smoked, null, scheme)
+            WidgetStyle.Phone -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
 
             WidgetStyle.Clear -> WidgetBackground(
                 if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
                 R.drawable.widget_background_clear,
             )
-        }
 
-        private val COVER = R.drawable.widget_background_cover
+            // The resources only shade a pressed bare cell; ClearInk has no night colours and Dark is light by day.
+            else -> WidgetBackground(
+                when (theme) {
+                    ThemeMode.System -> WidgetColors.Light
+                    ThemeMode.Light -> WidgetColors.ClearInk
+                    ThemeMode.Dark -> WidgetColors.Dark
+                },
+                R.drawable.widget_background_cover,
+                WidgetInk.of(style, scheme, pick),
+            )
+        }
     }
 }
 

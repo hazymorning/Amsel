@@ -88,7 +88,7 @@ class WidgetInsetsTest {
         showsWords: Boolean = true,
         kind: WidgetKind = WidgetKind.NowPlaying,
     ): Drawn {
-        val setup = WidgetSetup(WidgetStyle.Plain, slots = slots, cells = cells, words = words, showsWords = showsWords)
+        val setup = WidgetSetup(WidgetStyle.Phone, slots = slots, cells = cells, words = words, showsWords = showsWords)
         val view = laidOut(setup, look, planned, actual, kind)
         val bitmap = createBitmap(view.width, view.height)
         view.draw(Canvas(bitmap))
@@ -217,7 +217,7 @@ class WidgetInsetsTest {
 
     @Test fun aLowRowsTargetsKeepTheirHeight() {
         for (size in listOf(WidgetSample.strip, SizeF(156f, 72f))) {
-            val setup = WidgetSetup(WidgetStyle.Plain, slots = DefaultSlots.take(3), cells = WidgetCells.All)
+            val setup = WidgetSetup(WidgetStyle.Phone, slots = DefaultSlots.take(3), cells = WidgetCells.All)
             val targets = laidOut(setup, music, size, kind = WidgetKind.Buttons).cells().map { it.height / density }
             println("low row at $size: targets $targets")
             assertTrue("$size: $targets", targets.isNotEmpty())

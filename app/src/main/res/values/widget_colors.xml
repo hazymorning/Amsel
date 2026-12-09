@@ -54,4 +54,10 @@
     <color name="widget_press_disc_plain">#29F2F1EC</color>
     <color name="widget_press_disc_ink">#29F2F1EC</color>
     <color name="widget_press_disc_paper">#29191A17</color>
+
+    <!-- Fade's cells before Android 12: Amsel's paper or night at 90 %, the same by day and at night. -->
+    <color name="widget_backed_paper">#E6F2F1EC</color>
+    <color name="widget_backed_paper_pressed">#FFDCDBD6</color>
+    <color name="widget_backed_night">#E6131412</color>
+    <color name="widget_backed_night_pressed">#FF2C2D2A</color>
 </resources>

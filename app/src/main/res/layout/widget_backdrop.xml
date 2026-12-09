@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Art look's background (WidgetDrawing.backdrop): the cover filling the widget, under its scrim. -->
+<!-- Fade's and Glow's background (WidgetDrawing.backdrop): the cover filling the widget, Fade's colour over it. -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
     <ImageView
