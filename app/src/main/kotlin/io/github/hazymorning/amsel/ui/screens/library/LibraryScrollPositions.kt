@@ -21,16 +21,12 @@ internal class LibraryScrollPositions(private val saved: Map<String, List<Int>> 
     }
 
     /**
-     * Call before [to] replaces [from], so a switch never shows or hides the header: with the header in
-     * view, [to] opens at the same offset; scrolled past it, [to] keeps its own place if that is past
-     * its header too, else opens just below it.
+     * Call before [to] replaces [from]: [to] opens at its first item, and a switch never shows or hides the
+     * header: with the header in view, [to] opens at the same offset, else just below its header.
      */
     fun handOver(from: LibraryKind, to: LibraryKind) {
         val (index, offset) = place(from)
-        when {
-            index == 0 -> request(to, 0, offset)
-            place(to).first == 0 -> request(to, 1, 0)
-        }
+        if (index == 0) request(to, 0, offset) else request(to, 1, 0)
     }
 
     private fun place(kind: LibraryKind): Pair<Int, Int> = if (kind.covers) {

@@ -15,6 +15,9 @@ import kotlin.math.roundToInt
 class WidgetBitmaps(
     /** The cover's hue, which tints a Cover widget's paper as it tints Now Playing. */
     val hue: CoverColors? = null,
+    /** An Art widget's background: the cover, filling the widget under [scrim]. */
+    val backdrop: Bitmap? = null,
+    val scrim: WidgetScrim? = null,
     /** Sharp covers: a bar's, a player's or a poster's, and a tile's without buttons. */
     val art: Map<Int, Bitmap> = emptyMap(),
     val faces: Map<String, Bitmap> = emptyMap(),
@@ -34,22 +37,24 @@ class WidgetViews(private val context: Context) {
     fun label(slot: WidgetSlot, look: WidgetContent): String = slots.label(slot, look)
 
     /** Counts every button, as the widget's page does. */
-    fun fit(width: Float, height: Float, setup: WidgetSetup): WidgetFit = fit(width, height, setup, setup.slots.size)
+    fun fit(width: Float, height: Float, kind: WidgetKind, setup: WidgetSetup): WidgetFit =
+        fit(width, height, kind, setup, setup.slots.size)
 
     /** Counts the buttons available in [look]; a resting widget without any rests ([WidgetForm.Rest]). */
-    fun fit(width: Float, height: Float, setup: WidgetSetup, look: WidgetContent): WidgetFit {
+    fun fit(width: Float, height: Float, kind: WidgetKind, setup: WidgetSetup, look: WidgetContent): WidgetFit {
         val buttons = setup.slots.count { it.button.availableIn(look) }
         if (look.resting && buttons == 0) return restFit(width, height, setup.showsWords)
-        return fit(width, height, setup, buttons, look.hasTime, cover = !look.resting)
+        return fit(width, height, kind, setup, buttons, look.hasTime, resting = look.resting)
     }
 
     private fun fit(
         width: Float,
         height: Float,
+        kind: WidgetKind,
         setup: WidgetSetup,
         buttons: Int,
         time: Boolean = false,
-        cover: Boolean = true,
+        resting: Boolean = false,
     ) = widgetFit(
         width,
         height,
@@ -58,7 +63,9 @@ class WidgetViews(private val context: Context) {
         time,
         setup.showsWords,
         bare = setup.cells == WidgetCells.None,
-        cover = cover,
+        cover = !resting && setup.style != WidgetStyle.Art,
+        keepsButtons = kind.keepsButtons,
+        resting = resting,
     )
 
     /** Before Android 12, [fits] holds portrait then landscape, as [WidgetRenderer.sizes] lists them. */

@@ -36,6 +36,9 @@ internal class WidgetRenderer(
     /** By cover; null for a grey one. A cover that does not load is tried again at the next draw. */
     private val hues = LruCache<String, Hue>(HUES)
 
+    /** The Art look's, by cover. */
+    private val scrims = LruCache<String, WidgetScrim>(HUES)
+
     private class Hue(val colors: CoverColors?)
 
     /** In dp. Before Android 12: portrait (min width, max height), then landscape, as [WidgetViews.build] needs. */
@@ -60,13 +63,14 @@ internal class WidgetRenderer(
     /** [taps] false draws without click intents; [clearInk] null asks the wallpaper. */
     suspend fun draw(
         id: Int,
+        kind: WidgetKind,
         setup: WidgetSetup,
         look: WidgetContent,
         sizes: List<SizeF>,
         taps: Boolean = true,
         clearInk: Boolean? = null,
     ): RemoteViews {
-        val fits = sizes.map { views.fit(it.width, it.height, setup, look) }
+        val fits = sizes.map { views.fit(it.width, it.height, kind, setup, look) }
         val pictures = pictures(setup, look, fits, faces(setup, fits))
         val ink = setup.style == WidgetStyle.Clear && (clearInk ?: wallpaperWantsDarkText(context))
         return views.build(id, setup, look, fits, pictures, ink, taps, theme())
@@ -90,8 +94,17 @@ internal class WidgetRenderer(
         // Blank shapes: the empty cover, and the night tint's mask over every cover shown.
         val shapes = covered + art.keys + tileArt.keys
         val hue = if (playing && setup.style == WidgetStyle.Cover) hue(look.art) else null
+        val backdrop = if (playing &&
+            setup.style == WidgetStyle.Art
+        ) {
+            backdrop(look.artLarge ?: look.art, fits)
+        } else {
+            null
+        }
         return WidgetBitmaps(
             hue = hue,
+            backdrop = backdrop?.first,
+            scrim = backdrop?.second,
             art = art,
             faces = faces,
             tiles = tileArt,
@@ -124,6 +137,16 @@ internal class WidgetRenderer(
         return made
     }
 
+    /** The cover as large as the largest size shows it, one for every size, and its scrim. */
+    private suspend fun backdrop(url: String?, fits: List<WidgetFit>): Pair<Bitmap, WidgetScrim>? {
+        if (url == null) return null
+        val side = fits.maxOf { views.px(maxOf(it.width, it.height)) }.coerceIn(MIN_SOURCE_PX, BACKDROP_PX)
+        val cover = load(url, side) ?: return null
+        val scrim = scrims.get(url) ?: withContext(Dispatchers.Default) { WidgetScrim.of(cover) }
+        scrims.put(url, scrim)
+        return cover to scrim
+    }
+
     private fun blank(side: Int): Bitmap = synchronized(blanks) {
         blanks.getOrPut(side) { WidgetArt.blank(side, density) }
     }
@@ -146,6 +169,7 @@ internal class WidgetRenderer(
     fun forget() {
         shaped.evictAll()
         hues.evictAll()
+        scrims.evictAll()
     }
 
     private companion object {
@@ -160,6 +184,9 @@ internal class WidgetRenderer(
 
         /** A small cover is scaled down from at least this, which keeps the picture sharp. */
         const val MIN_SOURCE_PX = 128
+
+        /** Sharp across a large widget, and well within what a launcher takes for a widget's pictures. */
+        const val BACKDROP_PX = 1024
     }
 }
 

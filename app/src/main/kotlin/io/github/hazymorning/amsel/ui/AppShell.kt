@@ -31,13 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigation3.ui.NavDisplay
-import androidx.navigationevent.NavigationEvent
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Offer
 import io.github.hazymorning.amsel.ui.components.Dock
@@ -57,8 +53,6 @@ import io.github.hazymorning.amsel.ui.navigation.DockControl
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
 import io.github.hazymorning.amsel.ui.navigation.Tab
-import io.github.hazymorning.amsel.ui.theme.LocalReducedMotion
-import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
@@ -134,7 +128,11 @@ fun AppShell(
     // A tab removed from the bar keeps its open pages; back at its root, which nothing reaches any more,
     // the user is taken Home. Search is exempt: Home's field opens it.
     val stranded = tab != Tab.Home && tab != Tab.Search && bar.none { it.tab == tab }
-    LaunchedEffect(stranded, stack.size) { if (stranded && stack.size == 1) tab = Tab.Home }
+    val goHome = {
+        tabs.reset(Tab.Home)
+        tab = Tab.Home
+    }
+    LaunchedEffect(stranded, stack.size) { if (stranded && stack.size == 1) goHome() }
     // PlayerLayer leaves composition when nothing plays; close its state too, or it stays open.
     val nothingPlays = nowPlaying == null
     LaunchedEffect(nothingPlays) { if (nothingPlays) layer.close() }
@@ -181,8 +179,10 @@ fun AppShell(
                         NavBarItem(
                             selected = t == tab,
                             onClick = {
-                                // Leaving a tab, or tapping it again, closes its pages, so none keeps running.
+                                // Leaving a tab, or tapping it again, closes its pages, so none keeps running;
+                                // the tab opened starts at its top.
                                 tabs.popToRoot(tab)
+                                tabs.reset(t)
                                 tab = t
                             },
                             label = stringResource(t.label),
@@ -195,7 +195,7 @@ fun AppShell(
                 }
             }
             // NavDisplay cannot pop a one-entry stack, so back from another tab's root goes Home here.
-            BackHandler(enabled = !layer.isOpen && stack.size == 1 && tab != Tab.Home) { tab = Tab.Home }
+            BackHandler(enabled = !layer.isOpen && stack.size == 1 && tab != Tab.Home, onBack = goHome)
 
             if (nowPlaying != null) {
                 PlayerLayer(layer, onClose = closePlayer) {
@@ -236,38 +236,6 @@ fun AppShell(
             )
         }
     }
-}
-
-@Composable
-private fun TabPages(tabs: TabStacks, tab: Tab, modifier: Modifier = Modifier) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val travel = with(LocalDensity.current) { Motion.AxisTravel.roundToPx() } * if (rtl) -1 else 1
-    val still = LocalReducedMotion.current
-    NavDisplay(
-        entries = tabs.entries(tab),
-        modifier = modifier,
-        onBack = { tabs.navigator(tab).back() },
-        transitionSpec = {
-            when {
-                initialState.root() != targetState.root() -> Motion.none()
-                else -> Motion.crossfade()
-            }
-        },
-        // NavDisplay can take switching tabs from a page for a pop; it is still a tab change.
-        popTransitionSpec = {
-            when {
-                initialState.root() != targetState.root() -> Motion.none()
-                else -> Motion.crossfade()
-            }
-        },
-        predictivePopTransitionSpec = { edge ->
-            if (still) {
-                Motion.crossfade()
-            } else {
-                Motion.predictiveBack(travel, towardRight = edge == NavigationEvent.EDGE_LEFT)
-            }
-        },
-    )
 }
 
 val LocalOpenNowPlaying = staticCompositionLocalOf<() -> Unit> { {} }

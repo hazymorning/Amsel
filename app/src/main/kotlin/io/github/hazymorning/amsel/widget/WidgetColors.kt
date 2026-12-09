@@ -16,9 +16,15 @@ import io.github.hazymorning.amsel.ui.theme.Day
 import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
-/** Cover: Now Playing's paper, leaning toward the cover's hue; Plain: a flat background; Clear: none. */
+/**
+ * Cover: Now Playing's paper, leaning toward the cover's hue; Art: the cover behind everything, fading into its
+ * colour; Smoked and Frosted: dark and light glass over the wallpaper; Plain: a flat background; Clear: none.
+ */
 enum class WidgetStyle(val id: String) {
     Cover("cover"),
+    Art("art"),
+    Smoked("smoked"),
+    Frosted("frosted"),
     Plain("plain"),
     Clear("clear"),
     ;
@@ -106,34 +112,47 @@ internal class WidgetBackground(
 ) {
     companion object {
         /**
-         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only. Cover follows Amsel's
-         * own theme from Android 12, as Now Playing does; before, the phone's.
+         * [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only, [colour] (the cover's,
+         * deepened) to [WidgetStyle.Art]. Cover follows Amsel's own theme from Android 12, as Now Playing does;
+         * before, the phone's.
          */
-        fun of(style: WidgetStyle, hue: CoverColors?, clearInk: Boolean, theme: ThemeMode): WidgetBackground =
-            when (style) {
-                WidgetStyle.Cover -> {
-                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) theme else ThemeMode.System
-                    val day = (hue?.tint(Day.Background, night = false) ?: Day.Background).toArgb()
-                    val night = (hue?.tint(Night.Background, night = true) ?: Night.Background).toArgb()
-                    when (mode) {
-                        ThemeMode.System -> WidgetBackground(WidgetColors.Light, COVER, WidgetPaper(day, night))
+        fun of(
+            style: WidgetStyle,
+            hue: CoverColors?,
+            clearInk: Boolean,
+            theme: ThemeMode,
+            colour: Int? = null,
+        ): WidgetBackground = when (style) {
+            WidgetStyle.Cover -> {
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) theme else ThemeMode.System
+                val day = (hue?.tint(Day.Background, night = false) ?: Day.Background).toArgb()
+                val night = (hue?.tint(Night.Background, night = true) ?: Night.Background).toArgb()
+                when (mode) {
+                    ThemeMode.System -> WidgetBackground(WidgetColors.Light, COVER, WidgetPaper(day, night))
 
-                        // ClearInk has no night colours and Dark is light text by day too: both hold either way.
-                        ThemeMode.Light -> WidgetBackground(WidgetColors.ClearInk, COVER, WidgetPaper(day, day))
+                    // ClearInk has no night colours and Dark is light text by day too: both hold either way.
+                    ThemeMode.Light -> WidgetBackground(WidgetColors.ClearInk, COVER, WidgetPaper(day, day))
 
-                        ThemeMode.Dark -> WidgetBackground(WidgetColors.Dark, COVER, WidgetPaper(night, night))
-                    }
+                    ThemeMode.Dark -> WidgetBackground(WidgetColors.Dark, COVER, WidgetPaper(night, night))
                 }
-
-                WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
-
-                WidgetStyle.Clear -> WidgetBackground(
-                    if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
-                    R.drawable.widget_background_clear,
-                )
             }
 
+            WidgetStyle.Art -> WidgetBackground(WidgetColors.Dark, ART, colour?.let { WidgetPaper(it, it) })
+
+            WidgetStyle.Smoked -> WidgetBackground(WidgetColors.Dark, R.drawable.widget_background_smoked)
+
+            WidgetStyle.Frosted -> WidgetBackground(WidgetColors.ClearInk, R.drawable.widget_background_frosted)
+
+            WidgetStyle.Plain -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
+
+            WidgetStyle.Clear -> WidgetBackground(
+                if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
+                R.drawable.widget_background_clear,
+            )
+        }
+
         private val COVER = R.drawable.widget_background_cover
+        private val ART = R.drawable.widget_background_art
     }
 }
 

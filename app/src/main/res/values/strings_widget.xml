@@ -9,6 +9,9 @@
     <string name="widget_setup_title">Widget</string>
     <string name="widget_setup_done">Done</string>
     <string name="widget_look_cover">Cover colour</string>
+    <string name="widget_look_art">Cover art</string>
+    <string name="widget_look_smoked">Smoked glass</string>
+    <string name="widget_look_frosted">Frosted glass</string>
     <string name="widget_look_plain">Plain</string>
     <string name="widget_look_clear">Clear</string>
     <string name="widget_speaker">Speaker</string>
@@ -53,6 +56,9 @@
     <string name="widget_summary_paused">%1$s. Paused on %2$s</string>
     <string name="widget_style">Background</string>
     <string name="widget_look_cover_note">The colour of what\'s playing, as in Amsel</string>
+    <string name="widget_look_art_note">The cover as background, fading into its colour</string>
+    <string name="widget_look_smoked_note">Dark and see-through, on your wallpaper</string>
+    <string name="widget_look_frosted_note">Light and see-through, on your wallpaper</string>
     <string name="widget_look_plain_note">In your phone\'s colours</string>
     <string name="widget_look_clear_note">Only words and buttons, on your wallpaper</string>
     <string name="widget_cells_play_note">Play stands out</string>

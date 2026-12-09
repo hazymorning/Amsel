@@ -196,6 +196,20 @@ class AppShellTest {
         compose.onNodeWithText("page Library").assertExists()
     }
 
+    /** Its scroll positions with it: a tab shown again starts over. */
+    @Test fun aTabShownAgainStartsOver() {
+        shell()
+        compose.onNodeWithContentDescription("Library").performClick()
+        compose.onNodeWithText("mark, 0 so far").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("mark, 1 so far").assertExists()
+
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Library").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("mark, 0 so far").assertExists()
+    }
+
     @Test fun aPlaceTakenOutOfTheBarGivesWayToHomeAtItsTop() {
         shell()
         compose.onNodeWithContentDescription("Settings").performClick()

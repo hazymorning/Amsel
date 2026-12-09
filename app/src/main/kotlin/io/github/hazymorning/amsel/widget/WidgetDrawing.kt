@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import android.content.Context
 import android.view.Gravity
+import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import io.github.hazymorning.amsel.R
@@ -32,9 +33,11 @@ internal class WidgetDrawing(
     theme: ThemeMode,
 ) {
     private val playing = !look.resting
-    private val ground = WidgetBackground.of(setup.style, pictures.hue.takeIf { playing }, clearInk, theme)
+    private val ground =
+        WidgetBackground.of(setup.style, pictures.hue.takeIf { playing }, clearInk, theme, pictures.scrim?.colour)
     private val tone = ground.tone
     private val density = context.resources.displayMetrics.density
+    private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, taps, ::px)
     private val words = WidgetWordsViews(context, text, look, tone, ::px)
     private val rest = WidgetRestViews(context, text, look, tone, words, ::px)
@@ -78,6 +81,7 @@ internal class WidgetDrawing(
         val gap = if (shown.isEmpty()) 0 else px(WORDS_TO_CELLS)
         setViewPadding(R.id.widget_part, 0, if (after) gap else 0, 0, if (after) 0 else gap)
         setInt(R.id.widget_part, "setGravity", align.gravity)
+        backdrop()
         shows(R.id.widget_art_box, poster)
         if (poster) art(fit, cap = false)
         words(fit, align, fit.width - 2 * PADDING)
@@ -97,6 +101,7 @@ internal class WidgetDrawing(
     private fun bar(fit: WidgetFit) = grounded(R.layout.widget_bar).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
+        backdrop(wordsAtEnd = after)
         art(fit, cap = false)
         val cell = minOf(fit.height - 2 * PADDING, CELL_HEIGHT)
         val target = target(cell, fit.height)
@@ -106,7 +111,7 @@ internal class WidgetDrawing(
         val gap = px(WORDS_TO_CELLS - GAP / 2)
         setViewPadding(R.id.widget_cells_start, 0, upright, gap, upright)
         setViewPadding(R.id.widget_cells_end, 0, upright, 0, upright)
-        val toWords = if (playing) ART_TO_WORDS else 0f
+        val toWords = if (playing && fit.art > 0f) ART_TO_WORDS else 0f
         setViewPadding(R.id.widget_words_box, px(toWords), 0, if (shown.isEmpty() || after) 0 else gap, 0)
         val cellsWidth = if (shown.isEmpty()) 0f else shown.size * BAR_CELL - GAP + WORDS_TO_CELLS
         words(fit, WordsAlign.Middle, fit.width - 2 * PADDING - fit.art - toWords - cellsWidth)
@@ -123,6 +128,7 @@ internal class WidgetDrawing(
         // Each row pads its targets by GAP / 2 above and below (widget_pad_row.xml).
         val upright = px((fit.height - rows * (target + GAP)) / 2)
         setViewPadding(R.id.widget_pad, px(side), upright, px(side), upright)
+        backdrop()
         cells.pad(this, R.id.widget_pad, shown, fit.columns, inset = px((target - fit.cell) / 2), cellSizePx(fit))
     }
 
@@ -165,13 +171,24 @@ internal class WidgetDrawing(
         shows(place, false)
     }
 
+    /** The Art look's cover behind everything, under its colour, which gathers where the words are. */
+    private fun RemoteViews.backdrop(wordsAtEnd: Boolean = false, hidden: Boolean = false) {
+        val cover = pictures.backdrop?.takeIf { playing && !hidden }
+        val scrim = pictures.scrim
+        val shown = cover != null && scrim != null
+        for (view in listOf(R.id.widget_backdrop_cover, R.id.widget_backdrop_scrim)) shows(view, shown)
+        if (cover == null || scrim == null) return
+        setImageViewBitmap(R.id.widget_backdrop_cover, cover)
+        setImageViewBitmap(R.id.widget_backdrop_scrim, scrim.fade(left = rtl == wordsAtEnd))
+    }
+
     /** [cap]: a player's cover is limited to ART_SHARE of the width, so a tall player keeps space for the text. */
     private fun RemoteViews.art(fit: WidgetFit, cap: Boolean) {
-        // A resting widget's start buttons stand beside no empty cover.
-        shows(R.id.widget_art_box, playing)
-        if (!playing) return
+        // A resting widget's start buttons stand beside no empty cover; a bar without one gives its room to the words.
+        shows(R.id.widget_art_box, playing && fit.art > 0f)
+        if (!playing || fit.art <= 0f) return
         val side = px(fit.art)
-        val picture = pictures.art[side]?.takeIf { playing }
+        val picture = pictures.art[side]
         val blank = pictures.blanks[side]
         shows(R.id.widget_art, picture != null)
         shows(R.id.widget_art_night, picture != null && blank != null)
@@ -210,6 +227,7 @@ internal class WidgetDrawing(
         }
         val night = pictures.blanks[side]?.takeIf { face != null }
         ground(clear = face != null)
+        backdrop(hidden = face != null)
         shows(R.id.widget_face, face != null)
         shows(R.id.widget_face_night, night != null)
         shows(R.id.widget_tile_cell, face == null)

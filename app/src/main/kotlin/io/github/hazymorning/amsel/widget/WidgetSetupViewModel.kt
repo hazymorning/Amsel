@@ -50,6 +50,7 @@ class WidgetSetupViewModel(
 ) : ViewModel() {
     private val setup = MutableStateFlow<WidgetSetup?>(null)
     private val size = widgets.size(widgetId)
+    private val kind = widgets.kindOf(widgetId)
 
     private val look: Flow<WidgetContent> = setup.filterNotNull()
         .map { it.speaker }
@@ -65,7 +66,7 @@ class WidgetSetupViewModel(
 
     val state: StateFlow<WidgetSetupUiState> =
         combine(setup.filterNotNull(), look, picture, speakers, volumeLimit) { setup, look, picture, rooms, limit ->
-            val fits = widgets.views.fit(size.width, size.height, setup).buttons
+            val fits = widgets.views.fit(size.width, size.height, kind, setup).buttons
             val standing = standing(setup.slots.indices.toList(), fits) { setup.slots[it].button }.toSet()
             WidgetSetupUiState(setup, look, picture, size, fits, standing, rooms, limit)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), WidgetSetupUiState(size = size))

@@ -99,12 +99,18 @@ data class WidgetSetup(
     val showsWords: Boolean = true,
 )
 
-enum class WidgetKind(val setup: WidgetSetup, private val width: Float, private val height: Float) {
-    Button(WidgetSetup(slots = listOf(WidgetSlot(WidgetButton.PlayPause))), 76f, 76f),
+/** [keepsButtons]: a narrow row shows the buttons, which the kind is for, rather than what plays. */
+enum class WidgetKind(
+    val setup: WidgetSetup,
+    private val width: Float,
+    private val height: Float,
+    val keepsButtons: Boolean,
+) {
+    Button(WidgetSetup(slots = listOf(WidgetSlot(WidgetButton.PlayPause))), 76f, 76f, keepsButtons = true),
 
-    Buttons(WidgetSetup(), 156f, 76f),
+    Buttons(WidgetSetup(), 156f, 76f, keepsButtons = true),
 
-    NowPlaying(WidgetSetup(), 156f, 156f),
+    NowPlaying(WidgetSetup(), 156f, 156f, keepsButtons = false),
     ;
 
     /** The size in dp until the launcher reports one. */

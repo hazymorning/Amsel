@@ -67,7 +67,7 @@ class WidgetController(
 ) {
     private val taps = WidgetTapHandler(context, StateButtonHandler(actions, elapsedRealtime), lastStarted, connected)
     private val previews =
-        WidgetPreviews(context) { kind, look -> render.draw(0, kind.setup, look, listOf(kind.start), false) }
+        WidgetPreviews(context) { kind, look -> render.draw(0, kind, kind.setup, look, listOf(kind.start), false) }
     private val manager = AppWidgetManager.getInstance(context)
     private val render = WidgetRenderer(context, images, theme)
     private val drawing = Mutex()
@@ -234,7 +234,7 @@ class WidgetController(
             val title = context.getString(R.string.player_not_playing)
             look.copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
         }
-        return render.draw(id, setup, shown, listOf(size), taps = false)
+        return render.draw(id, kindOf(id), setup, shown, listOf(size), taps = false)
     }
 
     suspend fun forget(ids: IntArray) {
@@ -289,7 +289,8 @@ class WidgetController(
     private suspend fun drawOne(id: Int, looks: Map<String, WidgetContent>) {
         val setup = setups.value[id] ?: setup(id)
         val look = looks[setup.speaker ?: AMSELS] ?: looks[AMSELS] ?: WidgetContent()
-        val drawn = render.draw(id, setup, look, render.sizes(id, kindOf(id)))
+        val kind = kindOf(id)
+        val drawn = render.draw(id, kind, setup, look, render.sizes(id, kind))
         try {
             manager.updateAppWidget(id, drawn)
         } catch (e: RuntimeException) {
