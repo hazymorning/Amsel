@@ -33,14 +33,8 @@
     <color name="widget_disc_paper">#FFF2F1EC</color>
     <color name="widget_on_disc_paper">#FF191A17</color>
     <color name="widget_press_paper">#29F2F1EC</color>
-    <!-- Now Playing's page; from Android 12 the cover's hue tints it (WidgetBackground). -->
+    <!-- Amsel's paper; from Android 12 the look's ground tints it (WidgetInk). -->
     <color name="widget_background_cover">#FFF2F1EC</color>
-    <!-- Art and Tinted without a cover; with one, the cover's deep colour (CoverScheme.deep). -->
-    <color name="widget_background_art">#FF262824</color>
-    <!-- Smoked, the same by day and at night: opaque enough that the quiet words keep 4.5:1 over a white
-         wallpaper; the faint light edge sets it off a dark one. -->
-    <color name="widget_background_smoked">#C7131412</color>
-    <color name="widget_smoked_edge">#1FF2F1EC</color>
     <!-- Transparent by day; at night (values-night) it narrows a sharp cover's range, as Artwork does. -->
     <color name="widget_night_tone">#00000000</color>
     <color name="widget_cell_light">#1F191A17</color>

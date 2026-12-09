@@ -2,7 +2,8 @@
 
 ## New
 
-- Widget looks: cover art, tinted and dark, in the cover's colours like Android's media player.
+- Amsel on tablets, foldables and in landscape.
+- Six widget looks: Colour, Fade, Glow, Dots, Phone colours and Clear.
 
 ## Better
 
