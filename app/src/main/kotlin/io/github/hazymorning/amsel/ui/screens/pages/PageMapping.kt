@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.ui.screens.pages
 
 import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
+import io.github.hazymorning.amsel.data.library.artistCovers
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaUi
@@ -56,12 +57,8 @@ internal fun UiMapper.newestFirst(albums: List<MediaItem>, except: String? = nul
     .sortedByDescending { it.year ?: Int.MIN_VALUE }
     .map { media(it).copy(subtitle = it.year?.toString()) }
 
-// Art for an artist without a picture: its [albums]' covers, compilations last, then its [songs]'
-// album covers, as a song's own picture is often its file's copy of the album's.
-internal fun UiMapper.pageCovers(albums: List<MediaItem>, songs: List<MediaItem>): ArtRef? = albumsArt(
-    albums.sortedWith(compareBy<MediaItem> { it.isCompilation }.thenByDescending { it.year ?: Int.MIN_VALUE })
-        .mapNotNull { it.cover?.proxyId } + songs.mapNotNull { (it.album?.cover ?: it.cover)?.proxyId },
-)
+internal fun UiMapper.pageCovers(albums: List<MediaItem>, songs: List<MediaItem>): ArtRef? =
+    albumsArt(artistCovers(albums, songs))
 
 /** The library index's albums in the order [newestFirst] gives the server's: newest first, then by name. */
 internal fun UiMapper.newestFirstRows(rows: List<LibraryItemEntity>): List<MediaUi> = rows

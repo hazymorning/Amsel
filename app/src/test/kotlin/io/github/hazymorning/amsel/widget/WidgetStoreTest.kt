@@ -90,4 +90,13 @@ class WidgetStoreTest {
         assertFalse(File(dir, "cover.png").exists())
         assertFalse(File(dir, "thumbs").exists())
     }
+
+    @Test fun theStyleSheetIsKeptAsWrittenAndEmptyLeavesNone() = runTest {
+        assertEquals("", store.css())
+        store.setCss(".widget { color: red }\n")
+        assertEquals(".widget { color: red }\n", WidgetStore(dir).css())
+        store.setCss("")
+        assertEquals("", WidgetStore(dir).css())
+        assertFalse(File(dir, "style.css").exists())
+    }
 }

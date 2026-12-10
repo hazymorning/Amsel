@@ -72,4 +72,22 @@
         <item quantity="other">Bei dieser Größe passen nur %d Tasten: Wiedergabe und die letzten. Zieh die wichtigsten nach unten.</item>
     </plurals>
     <string name="widget_fits_none">Bei dieser Größe passt keine Taste.</string>
+    <string name="widget_css">Widget-Stil</string>
+    <string name="widget_css_amsel">Amsels Farben</string>
+    <string name="widget_css_own">Eigenes CSS</string>
+    <string name="widget_css_intro">Die Farben deiner Widgets in CSS, solange nichts spielt, und im Aussehen Punkte auch, während Musik läuft. Farben des Handys und Transparent behalten ihre. Ecken und die Amsel gelten für jedes Aussehen.</string>
+    <string name="widget_css_field">Stylesheet</string>
+    <string name="widget_css_parts">.widget: background, color, border-radius (bis 32px, ab Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nNachts: @media (prefers-color-scheme: dark)</string>
+    <string name="widget_css_reset">Amsels Farben verwenden</string>
+    <string name="widget_css_part">Zeile %1$d: „%2$s“ ist kein Teil des Widgets.</string>
+    <string name="widget_css_property">Zeile %1$d: „%2$s“ wirkt hier nicht.</string>
+    <string name="widget_css_value">Zeile %1$d: Amsel kann „%2$s“ nicht lesen.</string>
+    <string name="widget_css_unset">Zeile %1$d: „%2$s“ hat keinen Wert.</string>
+    <string name="widget_css_at_rule">Zeile %1$d: Nur @media (prefers-color-scheme) wird gelesen.</string>
+    <string name="widget_css_shape">Zeile %1$d: Ecken und die Amsel bleiben bei Tag und Nacht gleich.</string>
+    <string name="widget_css_brace">Zeile %1$d: Eine { oder } fehlt oder ist zu viel.</string>
+    <plurals name="widget_css_more">
+        <item quantity="one">Und ein weiteres.</item>
+        <item quantity="other">Und %d weitere.</item>
+    </plurals>
 </resources>

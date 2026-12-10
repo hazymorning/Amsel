@@ -1,14 +1,13 @@
-# Sunbathing
+# Fresh plumage
 
 ## New
 
-- Amsel on tablets, foldables and in landscape.
-- Six widget looks: Colour, Fade, Glow, Dots, Phone colours and Clear.
+- Your own widget colours in CSS, under Appearance, Widget style.
 
 ## Better
 
-- The 3×2 widget shows the cover; small ones show the song, not buttons.
+- Artists without a picture show one of their covers on Home.
 
 ## Fixed
 
-- Switching views opens them at the top.
+- A widget opens Now Playing only while its speaker plays.

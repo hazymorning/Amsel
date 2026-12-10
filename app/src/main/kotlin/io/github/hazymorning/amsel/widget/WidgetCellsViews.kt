@@ -114,7 +114,7 @@ internal class WidgetCellsViews(
             when {
                 filled -> glyphColor(context, glyph, tone.onDisc, ink?.onPlay)
                 button?.isOff(look) == true -> glyphColor(context, glyph, tone.quiet, ink?.quiet)
-                else -> glyphColor(context, glyph, tone.glyph, ink?.words)
+                else -> glyphColor(context, glyph, tone.glyph, ink?.glyph)
             }
             // Not centred by its bounds: the play triangle's drawable is already optically centred, as on the dock.
             centre(cell, text.glyph(drawn, WidgetSizes.GLYPH).takeUnless { play }, room = 0f, px)

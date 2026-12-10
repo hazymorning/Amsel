@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.ColorRes
@@ -74,6 +75,21 @@ internal fun RemoteViews.paper(id: Int, ground: DayNightColor?) {
     }
 }
 
+/**
+ * From Android 12, the outline [id] clips to: [radius] in dp, as far as [fit] takes it, or else the launcher's. Set
+ * on every draw, as a launcher can reapply onto a view that keeps an earlier outline.
+ */
+internal fun RemoteViews.corners(id: Int, radius: Float?, fit: WidgetFit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (radius == null) {
+        setViewOutlinePreferredRadiusDimen(id, R.dimen.widget_radius)
+    } else {
+        // At most about the roundest launcher's, and never a circle, nor a cover clipped to one.
+        val most = minOf(MOST_RADIUS, minOf(fit.width, fit.height) * ROUNDEST)
+        setViewOutlinePreferredRadius(id, radius.coerceAtMost(most), TypedValue.COMPLEX_UNIT_DIP)
+    }
+}
+
 /** [day], or [night] where the launcher is dark; one picture when both are the same ([DayOrNight.both]). */
 internal fun RemoteViews.image(id: Int, day: Bitmap, night: Bitmap) {
     if (day === night || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -118,3 +134,7 @@ private fun states(rest: Int, pressed: Int = rest) =
 
 private const val OPAQUE = 0xFF000000.toInt()
 private const val ALPHA_SHIFT = 24
+private const val MOST_RADIUS = 32f
+
+/** Of the shorter side. */
+private const val ROUNDEST = 0.4f

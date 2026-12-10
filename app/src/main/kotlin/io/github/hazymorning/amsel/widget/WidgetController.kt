@@ -8,7 +8,6 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import coil3.ImageLoader
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.WidgetStore.Companion.AMSELS
 import kotlinx.coroutines.CoroutineScope
@@ -30,16 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-
-interface WidgetSource {
-    /** For the speaker Amsel plays on; null while not known, before the speakers are first listed. */
-    val content: Flow<WidgetContent?>
-
-    fun contentOf(id: String): Flow<WidgetContent?>
-
-    /** Failed commands from anywhere in Amsel, as (speaker id, message). */
-    val failures: Flow<Pair<String, String>>
-}
 
 /** Redraws the widgets on every change while there are any; while the socket is closed, a job calls [refresh]. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,17 +52,21 @@ class WidgetController(
     private val plan: WidgetRefreshScheduler = WidgetRefreshScheduler.None,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     /** Amsel's own, which a Cover widget follows as Now Playing does. */
-    theme: () -> ThemeMode = { ThemeMode.System },
+    private val themeMode: () -> ThemeMode = { ThemeMode.System },
 ) {
     private val taps = WidgetTapHandler(context, StateButtonHandler(actions, elapsedRealtime), lastStarted, connected)
-    private val previews =
-        WidgetPreviews(context) { kind, look -> render.draw(0, kind, kind.setup, look, listOf(kind.start), false) }
+    private val previews = WidgetPreviews(context) { kind, look ->
+        render.draw(0, kind, kind.setup, look, listOf(kind.start), taps = false, theme = widgetTheme())
+    }
     private val manager = AppWidgetManager.getInstance(context)
-    private val render = WidgetRenderer(context, images, theme)
+    private val render = WidgetRenderer(context, images)
     private val drawing = Mutex()
     private var following: Job? = null
 
     val views: WidgetViews get() = render.views
+
+    /** The style sheet for Amsel's own colours; the widgets follow an edit once typing pauses. */
+    internal val css = WidgetCssState(store, scope, ::restyle)
 
     private val setups = MutableStateFlow<Map<Int, WidgetSetup>>(emptyMap())
     private val _contents = MutableStateFlow<Map<String, WidgetContent>?>(null)
@@ -209,7 +202,8 @@ class WidgetController(
         // Read under the lock: content read before it could be older than a draw made meanwhile, and overwrite it.
         drawing.withLock {
             val looks = lastShown()
-            for (id in ids) drawOne(id, looks)
+            val theme = widgetTheme()
+            for (id in ids) drawOne(id, looks, theme)
         }
         if (live) follow()
     }
@@ -227,15 +221,19 @@ class WidgetController(
     fun size(id: Int): SizeF = render.sizes(id, kindOf(id)).maxBy { it.height }
 
     /** While nothing plays, the setup shows the widget as it plays, with every button it holds. */
-    suspend fun picture(id: Int, setup: WidgetSetup, look: WidgetContent, size: SizeF): RemoteViews {
-        val shown = if (!look.resting) {
-            look
-        } else {
-            val title = context.getString(R.string.player_not_playing)
-            look.copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
+    suspend fun picture(id: Int, setup: WidgetSetup, look: WidgetContent, size: SizeF): RemoteViews =
+        render.draw(id, kindOf(id), setup, asPlaying(look), listOf(size), taps = false, theme = widgetTheme())
+
+    /** A widget at rest and one as it plays, in Amsel's own colours as [sheet] sets them. */
+    internal suspend fun styled(sheet: WidgetCss): List<RemoteViews> {
+        val kind = WidgetKind.NowPlaying
+        val theme = WidgetTheme(themeMode(), sheet)
+        return listOf(WidgetContent(), asPlaying(WidgetContent())).map { look ->
+            render.draw(0, kind, kind.setup, look, listOf(kind.start), taps = false, theme = theme)
         }
-        return render.draw(id, kindOf(id), setup, shown, listOf(size), taps = false)
     }
+
+    private fun asPlaying(look: WidgetContent) = look.asPlaying(context.getString(R.string.player_not_playing))
 
     suspend fun forget(ids: IntArray) {
         store.forget(ids.toList())
@@ -275,8 +273,9 @@ class WidgetController(
     private suspend fun draw(looks: Map<String, WidgetContent>): Unit = drawing.withLock { drawLocked(looks) }
 
     private suspend fun drawLocked(looks: Map<String, WidgetContent>) {
+        val theme = widgetTheme()
         _contents.value = looks
-        for (id in ids()) drawOne(id, looks)
+        for (id in ids()) drawOne(id, looks, theme)
         looks[AMSELS]?.let { scope.launch { previews.offer(it) } }
         if (looks[AMSELS]?.signedIn == false) {
             store.forgetContents()
@@ -286,17 +285,21 @@ class WidgetController(
         }
     }
 
-    private suspend fun drawOne(id: Int, looks: Map<String, WidgetContent>) {
+    private suspend fun drawOne(id: Int, looks: Map<String, WidgetContent>, theme: WidgetTheme) {
         val setup = setups.value[id] ?: setup(id)
         val look = looks[setup.speaker ?: AMSELS] ?: looks[AMSELS] ?: WidgetContent()
         val kind = kindOf(id)
-        val drawn = render.draw(id, kind, setup, look, render.sizes(id, kind))
+        val nowPlaying = look.opensNowPlaying(followsAmsel = setup.speaker == null, looks[AMSELS]?.speakerId)
+        val sizes = render.sizes(id, kind)
+        val drawn = render.draw(id, kind, setup, look, sizes, nowPlaying = nowPlaying, theme = theme)
         try {
             manager.updateAppWidget(id, drawn)
         } catch (e: RuntimeException) {
             // A dead launcher or a refused update loses one draw; uncaught, it would crash the app's scope.
         }
     }
+
+    private suspend fun widgetTheme() = WidgetTheme(themeMode(), css.current())
 
     private fun WidgetContent.withoutFailure() = copy(failure = null)
 

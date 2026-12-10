@@ -211,10 +211,12 @@ interface LibraryDao {
     @Query("DELETE FROM items WHERE mediaType = :mediaType")
     suspend fun clearType(mediaType: String)
 
+    // Artists get their covers in the same transaction, so no reader, such as Home loading, sees them without.
     @Transaction
     suspend fun replaceType(mediaType: String, items: List<LibraryItemEntity>) {
         clearType(mediaType)
         upsert(items)
+        if (mediaType == "album" || mediaType == "artist") coverArtists()
     }
 
     @Query("SELECT * FROM sync_state WHERE mediaType = :mediaType")

@@ -234,7 +234,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             connected = { data.session.client.state.value is ConnectionState.Connected },
             refreshSpeakers = data::refreshSpeakers,
             plan = WidgetRefreshJobScheduler(app),
-            theme = { ThemeMode.of(data.prefs.prefs.value?.theme) },
+            themeMode = { ThemeMode.of(data.prefs.prefs.value?.theme) },
         )
     }
 

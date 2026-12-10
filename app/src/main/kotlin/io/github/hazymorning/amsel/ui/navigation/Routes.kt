@@ -69,6 +69,8 @@ sealed interface Route : NavKey {
 
     @Serializable data object Appearance : Route
 
+    @Serializable data object WidgetCssEditor : Route
+
     @Serializable data object SleepTimer : Route
 
     @Serializable data object Licences : Route

@@ -6,7 +6,6 @@ import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
-import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 
 /** Made off the main thread before the views are built; maps keyed by side in px, [faces] by [faceKey]. */
@@ -70,7 +69,7 @@ class WidgetViews(private val context: Context) {
     )
 
     /** Before Android 12, [fits] holds portrait then landscape, as [WidgetRenderer.sizes] lists them. */
-    fun build(
+    internal fun build(
         id: Int,
         setup: WidgetSetup,
         look: WidgetContent,
@@ -78,9 +77,10 @@ class WidgetViews(private val context: Context) {
         pictures: WidgetBitmaps,
         clearInk: Boolean,
         taps: Boolean = true,
-        theme: ThemeMode = ThemeMode.System,
+        nowPlaying: Boolean = false,
+        theme: WidgetTheme = WidgetTheme(),
     ): RemoteViews {
-        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, theme)
+        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, nowPlaying, theme)
         val sizes = fits.distinctBy { it.width to it.height }.take(MAX_SIZES)
         return when {
             sizes.size == 1 -> drawing.views(sizes[0])

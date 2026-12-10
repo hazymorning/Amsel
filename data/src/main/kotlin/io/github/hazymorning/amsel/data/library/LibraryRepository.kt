@@ -161,7 +161,6 @@ class LibraryRepository(
                 },
             )
             synchronized(heard) { heard.remove(type) }.orEmpty().forEach { apply(it) }
-            if (type == MediaType.Album || type == MediaType.Artist) dao.coverArtists()
             dao.setSyncState(SyncStateEntity(type.api, server.serverId, server.schemaVersion))
             _failures.update { it - type }
             _replaced.tryEmit(type)

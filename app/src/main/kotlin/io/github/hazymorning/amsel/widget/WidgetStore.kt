@@ -49,8 +49,18 @@ class WidgetStore(private val dir: File) {
         }
     }
 
+    /** The widgets' style sheet as written; empty for Amsel's own colours. */
+    suspend fun css(): String = lock.withLock { withContext(Dispatchers.IO) { read(cssFile).orEmpty() } }
+
+    suspend fun setCss(text: String): Unit = lock.withLock {
+        withContext(Dispatchers.IO) {
+            if (text.isEmpty()) cssFile.delete() else write(cssFile) { it.writeText(text) }
+        }
+    }
+
     private val setupsFile get() = File(dir, "setups.json")
     private val looksFile get() = File(dir, "looks.json")
+    private val cssFile get() = File(dir, "style.css")
 
     /** Written by Amsel 2026.11.50, with cover.png and thumbs/: read once, then deleted. */
     private val lastLookFile get() = File(dir, "look.json")

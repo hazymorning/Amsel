@@ -58,6 +58,9 @@ fun AppearanceScreen(
     onDock: () -> Unit = {},
     bar: List<BarItem> = BarItem.Default,
     onBar: () -> Unit = {},
+    /** Whether the widgets follow a style sheet of the user's rather than Amsel's colours. */
+    ownWidgetCss: Boolean = false,
+    onWidgetCss: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -72,6 +75,11 @@ fun AppearanceScreen(
                     ValueRow(stringResource(R.string.settings_theme), stringResource(themeLabel(theme)), shape) {
                         choosing = true
                     }
+                }
+                row { shape ->
+                    val css = if (ownWidgetCss) R.string.widget_css_own else R.string.widget_css_amsel
+                    val title = stringResource(R.string.widget_css)
+                    SettingRow(title, shape, subtitle = stringResource(css), onClick = onWidgetCss)
                 }
                 if (onLanguage != null) {
                     row { shape ->
@@ -142,6 +150,7 @@ fun AppearanceRoute(navigator: Navigator) {
     val held by graph.data.library.heldTypes.collectAsStateWithLifecycle(emptySet())
     val home by graph.data.home.layout.collectAsStateWithLifecycle()
     val downloaded by graph.downloading.rows.collectAsStateWithLifecycle(emptyList())
+    val widgetCss by graph.widgets.css.sheets.collectAsStateWithLifecycle(null)
     AppearanceScreen(
         theme = state.theme,
         onThemeChange = viewModel::onThemeChange,
@@ -159,6 +168,8 @@ fun AppearanceRoute(navigator: Navigator) {
         onDock = { navigator.open(Route.Dock) },
         bar = BarItem.of(prefs?.barPlaces),
         onBar = { navigator.open(Route.Bar) },
+        ownWidgetCss = widgetCss?.text?.isNotEmpty() == true,
+        onWidgetCss = { navigator.open(Route.WidgetCssEditor) },
     )
 }
 

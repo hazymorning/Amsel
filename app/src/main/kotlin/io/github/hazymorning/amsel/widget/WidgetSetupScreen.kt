@@ -1,16 +1,12 @@
 package io.github.hazymorning.amsel.widget
 
-import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -20,18 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
@@ -51,8 +42,6 @@ import io.github.hazymorning.amsel.ui.screens.settings.SettingsBlock
 import io.github.hazymorning.amsel.ui.screens.settings.ValueRow
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Keyline
-import io.github.hazymorning.amsel.ui.theme.Radius
-import io.github.hazymorning.amsel.ui.theme.SmoothShape
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlinx.coroutines.flow.map
 
@@ -167,7 +156,9 @@ fun WidgetSetupScreen(
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             LazyColumn(Modifier.weight(1f), state = list) {
-                item(key = STAGE) { WidgetStage(state, wallpaper) }
+                item(key = STAGE) {
+                    WidgetStage(listOf(state.picture), state.size, wallpaper, Modifier.padding(top = Space.S4))
+                }
                 item(key = SETTINGS) {
                     Column(Modifier.padding(top = Space.Group)) { WidgetSettings(state, onSheet) }
                 }
@@ -248,39 +239,7 @@ private fun WidgetHint(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-@Composable
-private fun WidgetStage(state: WidgetSetupUiState, wallpaper: Color?) {
-    val picture = state.picture
-    val ground = wallpaper ?: MaterialTheme.colorScheme.surfaceContainer
-    Box(
-        Modifier
-            .padding(horizontal = Keyline.Margin)
-            .padding(top = Space.S4)
-            .fillMaxWidth()
-            .clip(StageShape)
-            .background(ground)
-            .padding(vertical = StageRoom)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.requiredSize(state.size.width.dp, state.size.height.dp)) {
-            if (picture != null) {
-                AndroidView(
-                    factory = { FrameLayout(it) },
-                    update = { frame ->
-                        frame.removeAllViews()
-                        frame.addView(picture.apply(frame.context, frame))
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-    }
-}
-
-private val StageRoom = 32.dp
 private const val STAGE = "stage"
 private const val SETTINGS = "settings"
 private const val PARTS = "parts"
 private const val END = "end"
-private val StageShape = SmoothShape(Radius.Large, Radius.Large, Radius.Large, Radius.Large)
