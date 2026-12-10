@@ -7,10 +7,8 @@ name: Release
 # release stays as it is. Try its APK, then publish the draft. Then the workflow fills the Gradle cache
 # the next pull request's CI starts from.
 #
-# One repository secret: AMSEL_SIGNING_PASSWORD. The release key never leaves
-# GitHub: the first release run generates it here, encrypts it with the password (AES-256, PBKDF2
-# 600,000 iterations) and keeps the encrypted file on the `signing` branch; every later release
-# decrypts the same key from there. See docs/RELEASING.md.
+# Two repository secrets sign it: AMSEL_SIGNING_KEY, the release key encrypted with
+# AMSEL_SIGNING_PASSWORD (AES-256, PBKDF2 600,000 iterations), in base64. See docs/RELEASING.md.
 
 on:
   push:
@@ -58,65 +56,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         if: env.SKIP != '1'
       # The key and its password exist only inside this step.
-      - name: Signed release APK (the key is created on the first release, then reused)
+      - name: Signed release APK
         if: env.SKIP != '1'
         env:
+          AMSEL_SIGNING_KEY: ${{ secrets.AMSEL_SIGNING_KEY }}
           AMSEL_SIGNING_PASSWORD: ${{ secrets.AMSEL_SIGNING_PASSWORD }}
           AMSEL_VERSION_NAME: ${{ env.VERSION }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -z "${AMSEL_SIGNING_PASSWORD:-}" ]; then
-            echo "::error::Add the AMSEL_SIGNING_PASSWORD repository secret (Settings > Secrets and variables > Actions)."
+          if [ -z "${AMSEL_SIGNING_KEY:-}" ] || [ -z "${AMSEL_SIGNING_PASSWORD:-}" ]; then
+            echo "::error::Add the AMSEL_SIGNING_KEY and AMSEL_SIGNING_PASSWORD repository secrets (docs/RELEASING.md)."
             exit 1
           fi
           # keytool accepts only ASCII passwords, so the keystore uses an ASCII password derived
-          # from the secret (its SHA-256 in hex); the secret itself encrypts the stored file.
+          # from the secret (its SHA-256 in hex); the secret itself encrypts the key.
           storepass=$(printf '%s' "$AMSEL_SIGNING_PASSWORD" | sha256sum | cut -d' ' -f1)
           echo "::add-mask::$storepass"
           export AMSEL_STOREPASS="$storepass"
-          enc="$RUNNER_TEMP/amsel-release.jks.enc"
           jks="$RUNNER_TEMP/amsel-release.jks"
-          trap 'rm -f "$enc" "$jks"' EXIT
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch -q --depth 1 "$remote" signing 2>/dev/null && git show FETCH_HEAD:amsel-release.jks.enc > "$enc" 2>/dev/null; then
-            echo "Using the release key from the signing branch."
-          else
-            # Only ever once, before the first release: with releases out, a key that cannot be read
-            # is lost, not new, and a new one would end the updates of every installed copy.
-            released=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq 'length')
-            if [ "$released" != "0" ]; then
-              echo "::error::The signing branch or its key could not be read. Restore it; a new key breaks every update."
-              exit 1
-            fi
-            # An existing signing branch refuses this push, so a key is never replaced.
-            echo "No release key yet: creating it, encrypted with the secret."
-            keytool -genkeypair -keystore "$jks" -storetype PKCS12 -alias amsel -keyalg RSA -keysize 4096 \
-              -validity 36500 -storepass:env AMSEL_STOREPASS -keypass:env AMSEL_STOREPASS \
-              -dname "CN=Amsel, O=hazymorning"
-            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$jks" -out "$enc" -pass env:AMSEL_SIGNING_PASSWORD
-            rm -f "$jks"
-            keydir=$(mktemp -d)
-            cp "$enc" "$keydir/amsel-release.jks.enc"
-            cat > "$keydir/README.md" <<'EOF'
-          # Amsel release signing key
-
-          `amsel-release.jks.enc` is the release keystore (PKCS12, alias `amsel`), encrypted with
-          AES-256-CBC and PBKDF2 (600,000 iterations). The repository secret AMSEL_SIGNING_PASSWORD
-          decrypts it; its store and key password is the SHA-256 hex of that secret. Created by the
-          first release run; every release signs with it. Never delete this branch: losing the key
-          means users must uninstall to get later updates. See docs/RELEASING.md on the main line.
-          EOF
-            git -C "$keydir" init -q -b signing
-            git -C "$keydir" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              add -A
-            git -C "$keydir" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -qm "Encrypted release signing key"
-            git -C "$keydir" push -q "$remote" signing
-          fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$enc" -out "$jks" -pass env:AMSEL_SIGNING_PASSWORD
-          # Gradle and its plugins never see the secret or the token, only the derived passwords.
-          env -u AMSEL_SIGNING_PASSWORD -u GH_TOKEN \
+          trap 'rm -f "$jks"' EXIT
+          # A pasted secret may carry line breaks.
+          printf '%s' "$AMSEL_SIGNING_KEY" | tr -d '[:space:]' | base64 -d \
+            | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -out "$jks" -pass env:AMSEL_SIGNING_PASSWORD
+          # Gradle and its plugins never see the secrets, only the derived passwords.
+          env -u AMSEL_SIGNING_KEY -u AMSEL_SIGNING_PASSWORD \
             AMSEL_KEYSTORE_PATH="$jks" AMSEL_KEYSTORE_PASSWORD="$AMSEL_STOREPASS" AMSEL_KEY_ALIAS=amsel \
             AMSEL_KEY_PASSWORD="$AMSEL_STOREPASS" ./gradlew :app:assembleRelease :app:checkReleaseApkSize
           mkdir -p dist
