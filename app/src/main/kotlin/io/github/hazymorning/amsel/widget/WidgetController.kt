@@ -290,7 +290,8 @@ class WidgetController(
         val setup = setups.value[id] ?: setup(id)
         val look = looks[setup.speaker ?: AMSELS] ?: looks[AMSELS] ?: WidgetContent()
         val kind = kindOf(id)
-        val drawn = render.draw(id, kind, setup, look, render.sizes(id, kind))
+        val nowPlaying = look.opensNowPlaying(followsAmsel = setup.speaker == null, looks[AMSELS]?.speakerId)
+        val drawn = render.draw(id, kind, setup, look, render.sizes(id, kind), nowPlaying = nowPlaying)
         try {
             manager.updateAppWidget(id, drawn)
         } catch (e: RuntimeException) {

@@ -31,6 +31,7 @@ internal class WidgetDrawing(
     private val pictures: WidgetBitmaps,
     clearInk: Boolean,
     private val taps: Boolean,
+    private val nowPlaying: Boolean,
     theme: ThemeMode,
 ) {
     private val playing = !look.resting
@@ -153,10 +154,7 @@ internal class WidgetDrawing(
         setInt(android.R.id.background, "setBackgroundResource", background)
         paper(android.R.id.background, ink?.ground.takeUnless { clear })
         setContentDescription(android.R.id.background, slots.summary(look))
-        // At rest it opens Amsel where music is chosen, and nothing opens later unasked.
-        if (taps) {
-            setOnClickPendingIntent(android.R.id.background, open(context, DeepLink.NowPlaying.takeIf { playing }))
-        }
+        if (taps) setOnClickPendingIntent(android.R.id.background, opens())
     }
 
     private fun RemoteViews.words(fit: WidgetFit, align: WordsAlign, width: Float) {
@@ -260,12 +258,18 @@ internal class WidgetDrawing(
 
             else -> cells.tileCell(this, slot)
         }
-        val says = if (slot == null) context.getString(R.string.open_now_playing) else slots.label(slot, look)
+        val says = when {
+            slot != null -> slots.label(slot, look)
+            nowPlaying -> context.getString(R.string.open_now_playing)
+            else -> slots.summary(look)
+        }
         setContentDescription(android.R.id.background, says)
         if (!taps) return@apply
-        val press = if (slot == null) open(context, DeepLink.NowPlaying) else cells.press(first.index, slot)
-        setOnClickPendingIntent(android.R.id.background, press)
+        setOnClickPendingIntent(android.R.id.background, if (slot == null) opens() else cells.press(first.index, slot))
     }
+
+    // Now Playing only while the speaker plays and is the one Amsel shows; else Amsel opens where music is chosen.
+    private fun opens() = open(context, DeepLink.NowPlaying.takeIf { nowPlaying })
 
     private fun px(dp: Float): Int = (dp * density).roundToInt().coerceAtLeast(0)
 

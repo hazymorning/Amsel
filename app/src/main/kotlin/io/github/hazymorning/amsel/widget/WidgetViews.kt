@@ -78,9 +78,10 @@ class WidgetViews(private val context: Context) {
         pictures: WidgetBitmaps,
         clearInk: Boolean,
         taps: Boolean = true,
+        nowPlaying: Boolean = false,
         theme: ThemeMode = ThemeMode.System,
     ): RemoteViews {
-        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, theme)
+        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, nowPlaying, theme)
         val sizes = fits.distinctBy { it.width to it.height }.take(MAX_SIZES)
         return when {
             sizes.size == 1 -> drawing.views(sizes[0])

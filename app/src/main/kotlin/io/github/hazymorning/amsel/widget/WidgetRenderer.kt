@@ -64,7 +64,10 @@ internal class WidgetRenderer(
         return listOf(SizeF(minWidth, maxHeight), SizeF(maxWidth, minHeight))
     }
 
-    /** [taps] false draws without click intents; [clearInk] null asks the wallpaper. */
+    /**
+     * [taps] false draws without click intents; with [nowPlaying] a tap on the widget opens Now Playing, else Amsel.
+     * [clearInk] null asks the wallpaper.
+     */
     suspend fun draw(
         id: Int,
         kind: WidgetKind,
@@ -72,12 +75,13 @@ internal class WidgetRenderer(
         look: WidgetContent,
         sizes: List<SizeF>,
         taps: Boolean = true,
+        nowPlaying: Boolean = false,
         clearInk: Boolean? = null,
     ): RemoteViews {
         val fits = sizes.map { views.fit(it.width, it.height, kind, setup, look) }
         val pictures = pictures(setup, look, fits, faces(setup, fits))
         val ink = setup.style == WidgetStyle.Clear && (clearInk ?: wallpaperWantsDarkText(context))
-        return views.build(id, setup, look, fits, pictures, ink, taps, theme())
+        return views.build(id, setup, look, fits, pictures, ink, taps, nowPlaying, theme())
     }
 
     private suspend fun pictures(

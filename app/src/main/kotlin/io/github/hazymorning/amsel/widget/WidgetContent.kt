@@ -54,6 +54,10 @@ data class WidgetContent(
 
     /** For stored content read after a restart: not playing, position unknown. */
     fun atRest(): WidgetContent = copy(playing = false, failure = null, clockMs = null, restMs = null)
+
+    /** Now Playing shows the speaker Amsel plays on ([amsels]): a tap opens it while that one plays this. */
+    fun opensNowPlaying(followsAmsel: Boolean, amsels: String?): Boolean =
+        playing && (followsAmsel || speakerId == amsels)
 }
 
 /** Small: only the cover's hue is read from it. */
