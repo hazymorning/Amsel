@@ -8,7 +8,6 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import coil3.ImageLoader
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.WidgetStore.Companion.AMSELS
 import kotlinx.coroutines.CoroutineScope
@@ -53,9 +52,8 @@ class WidgetController(
     private val plan: WidgetRefreshScheduler = WidgetRefreshScheduler.None,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     /** Amsel's own, which a Cover widget follows as Now Playing does. */
-    theme: () -> ThemeMode = { ThemeMode.System },
+    private val themeMode: () -> ThemeMode = { ThemeMode.System },
 ) {
-    private val mode = theme
     private val taps = WidgetTapHandler(context, StateButtonHandler(actions, elapsedRealtime), lastStarted, connected)
     private val previews = WidgetPreviews(context) { kind, look ->
         render.draw(0, kind, kind.setup, look, listOf(kind.start), taps = false, theme = widgetTheme())
@@ -229,17 +227,13 @@ class WidgetController(
     /** A widget at rest and one as it plays, in Amsel's own colours as [sheet] sets them. */
     internal suspend fun styled(sheet: WidgetCss): List<RemoteViews> {
         val kind = WidgetKind.NowPlaying
-        val theme = WidgetTheme(mode(), sheet)
+        val theme = WidgetTheme(themeMode(), sheet)
         return listOf(WidgetContent(), asPlaying(WidgetContent())).map { look ->
             render.draw(0, kind, kind.setup, look, listOf(kind.start), taps = false, theme = theme)
         }
     }
 
-    private fun asPlaying(look: WidgetContent): WidgetContent {
-        if (!look.resting) return look
-        val title = context.getString(R.string.player_not_playing)
-        return look.copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
-    }
+    private fun asPlaying(look: WidgetContent) = look.asPlaying(context.getString(R.string.player_not_playing))
 
     suspend fun forget(ids: IntArray) {
         store.forget(ids.toList())
@@ -305,7 +299,7 @@ class WidgetController(
         }
     }
 
-    private suspend fun widgetTheme() = WidgetTheme(mode(), css.current())
+    private suspend fun widgetTheme() = WidgetTheme(themeMode(), css.current())
 
     private fun WidgetContent.withoutFailure() = copy(failure = null)
 

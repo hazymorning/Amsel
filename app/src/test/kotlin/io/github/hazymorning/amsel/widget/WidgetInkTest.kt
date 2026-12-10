@@ -1,6 +1,9 @@
 package io.github.hazymorning.amsel.widget
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import io.github.hazymorning.amsel.ui.theme.Day
+import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -101,6 +104,50 @@ class WidgetInkTest {
         reads("on play", ink.onPlay.day, ink.play.day, GLYPH)
     }
 
+    /** Without a sheet, Amsel's own colours as they always were: its ink shaded 12% by day and 18% at night. */
+    @Test fun withoutASheetAmselsOwnColoursStayAsTheyWere() {
+        val ink = WidgetInk.of(WidgetStyle.Colour, null, both)
+        val ground = DayNightColor(Day.Background.toArgb(), Night.Background.toArgb())
+        val words = DayNightColor(Day.Ink.toArgb(), Night.Ink.toArgb())
+        assertEquals(ground, ink.ground)
+        assertEquals(words, ink.words)
+        assertEquals(DayNightColor(Day.Secondary.toArgb(), Night.Secondary.toArgb()), ink.quiet)
+        assertEquals(words, ink.play)
+        assertEquals(words.alpha(INK_PRESSED).over(ground), ink.playPressed)
+        assertEquals(ground, ink.onPlay)
+        assertEquals(words.alpha(DAY_CELL, NIGHT_CELL), ink.cell)
+        assertEquals(words.alpha(DAY_PRESSED, NIGHT_PRESSED), ink.cellPressed)
+        assertEquals(words.alpha(DAY_CELL, NIGHT_CELL), ink.barePressed)
+    }
+
+    /** Light or Dark, as Amsel's theme may fix them, look the same whether the launcher is light or dark. */
+    @Test fun aThemeAmselFixesLooksTheSameEitherWay() {
+        val sheet = WidgetCss.parse(
+            ".widget { color: #203040 }\n@media (prefers-color-scheme: dark) { .play { color: red } }",
+        )
+        for (mode in listOf(ThemeMode.Light, ThemeMode.Dark)) {
+            val pick = DayOrNight(mode, nightNow = false)
+            for (style in WidgetStyle.entries.filter { it.coverColours }) {
+                for (scheme in listOf(null, schemes.first())) {
+                    for (css in listOf(WidgetCss.None, sheet)) {
+                        val ink = WidgetInk.of(style, scheme, pick, css)
+                        val colours = with(ink) {
+                            listOf(ground, words, quiet, play, playPressed, onPlay, cell, cellPressed, barePressed)
+                        } + ink.glyph + ink.bird
+                        for (colour in colours) assertEquals("$mode $style", colour.day, colour.night)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun fadeTakesTheSheetsCellsUntilACoverLiesBehind() {
+        val sheet = WidgetCss.parse(".button { background: red }")
+        assertEquals(DayNightColor(RED, RED), WidgetInk.of(WidgetStyle.Fade, null, both, sheet).cell)
+        val covered = WidgetInk.of(WidgetStyle.Fade, schemes.first(), both, sheet)
+        assertEquals(covered.ground.alpha(PANE), covered.cell)
+    }
+
     private fun withAlpha(colour: Int, along: Float) =
         ColorUtils.setAlphaComponent(colour, (WidgetFade.alpha(along) * 255).toInt())
 
@@ -117,5 +164,13 @@ class WidgetInkTest {
         /** The words at 64% of their opacity, as Amsel's secondary stands to its ink. */
         const val QUIET_WORDS = 0xA3F0E8D8.toInt()
         const val RED = 0xFFFF0000.toInt()
+
+        /** Amsel's own shades of its ink, and Fade's pane of the ground over a cover. */
+        const val DAY_CELL = 0.12f
+        const val NIGHT_CELL = 0.18f
+        const val DAY_PRESSED = 0.2f
+        const val NIGHT_PRESSED = 0.28f
+        const val INK_PRESSED = 0.84f
+        const val PANE = 0.5f
     }
 }

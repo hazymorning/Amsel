@@ -74,11 +74,20 @@ internal class CssReader(source: String) {
             prelude.startsWith('@') -> problem(at, CssProblem.Kind.AtRule)
 
             else -> {
-                val selectors = prelude.split(',').map { it.trim() }
-                for (unknown in selectors.filter { it !in CssParts }) {
-                    problem(at, CssProblem.Kind.Part, unknown.ifEmpty { prelude })
+                val parts = mutableListOf<String>()
+                var from = at
+                for (piece in prelude.split(',')) {
+                    val selector = piece.trim()
+                    // Told on its own line: a list of selectors can run over several.
+                    val own = from + piece.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+                    if (selector in CssParts) {
+                        parts += selector
+                    } else {
+                        problem(own, CssProblem.Kind.Part, selector.ifEmpty { prelude })
+                    }
+                    from += piece.length + 1
                 }
-                declarations(start, end, selectors.filter { it in CssParts }.distinct(), scheme)
+                declarations(start, end, parts.distinct(), scheme)
             }
         }
     }

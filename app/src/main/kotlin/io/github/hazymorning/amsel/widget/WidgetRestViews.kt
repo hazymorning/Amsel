@@ -28,8 +28,8 @@ internal class WidgetRestViews(
     fun fill(views: RemoteViews, fit: WidgetFit) = with(views) {
         val inner = fit.width - 2 * PADDING
         val row = fit.height < TWO_CELLS
-        // In a row the words leave room beside them for the smallest bird.
-        val across = if (row) inner - GAP - LEAST * RATIO else inner
+        // In a row the words leave room beside them for the smallest bird, where it shows.
+        val across = if (row && showsBird) inner - GAP - LEAST * RATIO else inner
         val said = if (fit.words == WidgetWords.None) null else said(fit, across, row)
         val wide = said?.let { wide(it, across).coerceAtMost(inner) } ?: 0f
         val bird = if (showsBird) bird(fit, inner, row, said, wide) else 0f

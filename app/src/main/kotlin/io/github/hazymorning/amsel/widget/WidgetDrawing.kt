@@ -153,15 +153,14 @@ internal class WidgetDrawing(
 
     private fun RemoteViews.ground(fit: WidgetFit, clear: Boolean = false) {
         // The style sheet's corners round the outline, which needs a square background to show them.
-        val corners = radius?.let { minOf(it, MOST_RADIUS, minOf(fit.width, fit.height) * ROUNDEST) }
         val background = when {
             clear -> R.drawable.widget_background_clear
-            corners != null -> ground.square
+            radius != null -> ground.square
             else -> ground.background
         }
         setInt(android.R.id.background, "setBackgroundResource", background)
         paper(android.R.id.background, ink?.ground.takeUnless { clear })
-        corners(android.R.id.background, corners)
+        corners(android.R.id.background, radius, fit)
         setContentDescription(android.R.id.background, slots.summary(look))
         if (taps) setOnClickPendingIntent(android.R.id.background, opens())
     }
@@ -283,12 +282,6 @@ internal class WidgetDrawing(
     private fun px(dp: Float): Int = (dp * density).roundToInt().coerceAtLeast(0)
 
     private companion object {
-        /** About the roundest launcher's corners. */
-        const val MOST_RADIUS = 32f
-
-        /** Of the shorter side: never a circle, nor a cover clipped to one. */
-        const val ROUNDEST = 0.4f
-
         const val LARGE_GLYPH_FROM = 128f
         const val LARGE_GLYPH = 32f
 

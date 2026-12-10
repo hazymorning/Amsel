@@ -75,9 +75,9 @@
     <string name="widget_css">Widget style</string>
     <string name="widget_css_amsel">Amsel\'s colours</string>
     <string name="widget_css_own">Your own CSS</string>
-    <string name="widget_css_intro">Your widgets\' colours in CSS: while nothing plays, and in the Dots look as music plays. Corners and the blackbird apply to every look.</string>
+    <string name="widget_css_intro">Your widgets\' colours in CSS while nothing plays, and in the Dots look while music plays. Phone colours and Clear keep theirs. Corners and the blackbird apply to every look.</string>
     <string name="widget_css_field">Style sheet</string>
-    <string name="widget_css_parts">.widget: background, color, border-radius\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nAt night: @media (prefers-color-scheme: dark)</string>
+    <string name="widget_css_parts">.widget: background, color, border-radius (up to 32px, from Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nAt night: @media (prefers-color-scheme: dark)</string>
     <string name="widget_css_reset">Use Amsel\'s colours</string>
     <string name="widget_css_part">Line %1$d: “%2$s” is not a part of the widget.</string>
     <string name="widget_css_property">Line %1$d: “%2$s” does nothing here.</string>

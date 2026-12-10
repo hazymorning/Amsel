@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.toArgb
 import io.github.hazymorning.amsel.ui.theme.Day
 import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.widget.CssProblem.Kind
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +41,8 @@ class WidgetCssTest {
         val written = listOf(
             "", "#ab", "#abcde", "#ggg", "rgb(1, 2)", "rgb(1 2 3 4)", "rgb(1, 2, 3, 4, 5)", "rgb(1f, 2, 3)",
             "rgb(0x10, 2, 3)", "rgb(Infinity, 2, 3)", "rgb(1e99, 2, 3)", "hsl(1x 2% 3%)", "url(x)", "bluish", "12px",
+            // Finite as written, beyond a float once turned into degrees.
+            "hsl(1e38turn 100% 50%)", "hsl(3e37rad 100% 50%)",
         )
         for (value in written) assertNull(value, cssColor(value))
     }
@@ -119,6 +122,75 @@ class WidgetCssTest {
         assertEquals(listOf(CssProblem(4, Kind.Unset, "var(--missing)")), css.problems)
     }
 
+    /** As in CSS, a custom property holds its value as worked out where it is set, and the part inherits that. */
+    @Test fun aCustomPropertyIsWorkedOutWhereItIsSet() {
+        val css = parse(
+            """
+            :root { --ink: var(--base); --base: red }
+            .widget { --base: blue; color: var(--ink) }
+            .play { --base: var(--base); background: var(--base, green) }
+            """,
+        )
+        assertEquals(RED, css.day(InkRole.Words))
+        // Its own --base names itself: a circle, so the fallback holds.
+        assertEquals(GREEN, css.day(InkRole.Play))
+        assertEquals(emptyList<CssProblem>(), css.problems)
+    }
+
+    @Test fun onACircleOrLeadingIntoOneACustomPropertyHasNoValue() {
+        val css = parse(
+            """
+            :root { --a: var(--b, red); --b: var(--a); --c: var(--a, red) }
+            .widget { color: var(--a, blue); background: var(--c, blue) }
+            .play { background: var(--b) }
+            """,
+        )
+        assertEquals(BLUE, css.day(InkRole.Words))
+        assertEquals(BLUE, css.day(InkRole.Ground))
+        assertNull(css.day(InkRole.Play))
+        assertEquals(listOf(CssProblem(3, Kind.Unset, "var(--b)")), css.problems)
+    }
+
+    @Test fun customPropertiesGoThirtyTwoDeep() {
+        fun chain(length: Int) =
+            (1 until length).joinToString(" ") { "--d$it: var(--d${it + 1});" } + " --d$length: red;"
+        assertEquals(RED, parse(":root { ${chain(32)} }\n.widget { color: var(--d1) }").day(InkRole.Words))
+        val deeper = parse(":root { ${chain(33)} }\n.widget { color: var(--d1) }")
+        assertNull(deeper.day(InkRole.Words))
+        assertEquals(listOf(CssProblem(2, Kind.Unset, "var(--d1)")), deeper.problems)
+    }
+
+    @Test fun aVarCssCannotReadIsDroppedWhereItIsWritten() {
+        fun nested(depth: Int) = "var(--x, ".repeat(depth) + "red" + ")".repeat(depth)
+        val css = parse(
+            """
+            .widget {
+              color: red;
+              color: var(background);
+              background: ${nested(8)};
+              background: ${nested(9)};
+              --: red;
+            }
+            .play { background: var(--x }
+            """,
+        )
+        assertEquals(RED, css.day(InkRole.Words))
+        assertEquals(RED, css.day(InkRole.Ground))
+        val told = listOf(
+            CssProblem(3, Kind.Value, "var(background)"),
+            CssProblem(5, Kind.Value, nested(9)),
+            CssProblem(6, Kind.Property, "--"),
+            CssProblem(8, Kind.Value, "var(--x"),
+        )
+        assertEquals(told, css.problems)
+    }
+
+    @Test fun aValueGrownTooLongIsTold() {
+        val css = parse(":root { --x: ${"#abc ".repeat(30)} }\n.widget { color: var(--x) var(--x) }")
+        assertNull(css.day(InkRole.Words))
+        assertEquals(listOf(CssProblem(2, Kind.Value, "var(--x) var(--x)")), css.problems)
+    }
+
     @Test(timeout = 2_000)
     fun aCycleOrAnExplodingVarEndsAndIsTold() {
         val cycle = parse(":root { --a: var(--b); --b: var(--a) }\n.widget { color: var(--a) }")
@@ -174,6 +246,21 @@ class WidgetCssTest {
         assertEquals(RED, css.day(InkRole.Words))
     }
 
+    @Test fun aSelectorIsToldOnItsOwnLine() {
+        val css = parse(".widget,\n  .title,\n.play {\n  color: red\n}")
+        assertEquals(listOf(CssProblem(2, Kind.Part, ".title")), css.problems)
+        assertEquals(RED, css.day(InkRole.Words))
+    }
+
+    @Test fun sheetsThatDrawAlikeAreTold() {
+        val red = parse(".widget { color: red }")
+        assertTrue(red.drawsLike(parse(".widget { color: #f00 } /* the same red */")))
+        assertTrue(red.drawsLike(parse(".widget { color: red }\n.title { color: blue }")))
+        assertFalse(red.drawsLike(parse(".widget { color: blue }")))
+        assertFalse(red.drawsLike(parse(".widget { color: red; border-radius: 0 }")))
+        assertFalse(red.drawsLike(parse(".widget { color: red }\n.bird { display: none }")))
+    }
+
     @Test fun commentsAndStringsOpenOrCloseNothing() {
         val css = parse(
             """
@@ -202,7 +289,79 @@ class WidgetCssTest {
         }
     }
 
+    /** Sheets as a hand might write them, numbers at the edges of a float: none may throw or tell a line it lacks. */
+    @Test(timeout = 20_000)
+    fun noSheetThrows() {
+        val random = Random(SEED)
+        repeat(FUZZED) {
+            val sheet = random.sheet()
+            val css = WidgetCss.parse(sheet)
+            val lines = sheet.count { it == '\n' } + 1
+            for (problem in css.problems) assertTrue(sheet, problem.line in 1..lines)
+        }
+    }
+
+    /** Each as long as a sheet may be, and each as costly as its kind can make it. */
+    @Test(timeout = 5_000)
+    fun theCostliestSheetsReadInTime() {
+        val many = WidgetCss.MAX_LENGTH / 16
+        val fallbacks = "var(--y, ".repeat(8) + "red" + ")".repeat(8)
+        fun root(each: (Int) -> String) = ":root { " + (1..many).joinToString(" ", transform = each) + " }\n"
+        val sheets = listOf(
+            // A chain of custom properties far deeper than they are followed.
+            root { "--v$it: var(--v${it + 1});" } + ".widget { color: var(--v1) }",
+            // Each twice the one before, until too long.
+            root { "--v$it: var(--v${it - 1}) var(--v${it - 1});" } + ":root { --v0: #fff }\n" +
+                ".widget { color: var(--v9) }",
+            // Fallbacks as deep as they are read, over and over.
+            root { "--x$it: $fallbacks;" } + ".widget { color: var(--x1) }",
+            ".widget { color: " + "var(--none,)".repeat(many) + " }",
+        )
+        for (sheet in sheets) repeat(10) { WidgetCss.parse(sheet) }
+    }
+
+    private fun Random.sheet(): String = buildString {
+        repeat(1 + nextInt(5)) {
+            append(FuzzedParts.random(this@sheet))
+            append(if (nextInt(8) == 0) " {\n" else " { ")
+            repeat(1 + nextInt(4)) {
+                append(FuzzedProperties.random(this@sheet)).append(": ").append(value(0))
+                append(if (nextInt(6) == 0) " !important" else "")
+                append(if (nextInt(4) == 0) ";\n" else "; ")
+            }
+            append(listOf("}", "}\n", "", "}}", "{").random(this@sheet))
+        }
+    }
+
+    private fun Random.value(depth: Int): String = when (nextInt(if (depth > 2) 4 else 5)) {
+        0 -> listOf("rgb", "rgba").random(this) + arguments("", "%")
+        1 -> listOf("hsl", "hsla").random(this) + arguments("deg", "grad", "rad", "turn", "")
+        2 -> "#" + List(nextInt(10)) { "0123456789abcdefg".random(this) }.joinToString("")
+        3 -> number() + listOf("", "px", "dp", "%").random(this)
+        else -> "var(--" + "abc".random(this) + (if (nextBoolean()) ", " + value(depth + 1) else "") + ")"
+    }
+
+    /** Three arguments and perhaps an alpha, the first in one of [units], written either way CSS writes them. */
+    private fun Random.arguments(vararg units: String): String {
+        val first = number() + units.random(this)
+        val rest = List(2 + nextInt(2)) { number() + listOf("", "%").random(this) }
+        val alpha = rest.getOrNull(2)
+        return if (nextBoolean()) {
+            "(" + (listOf(first) + rest).joinToString(", ") + ")"
+        } else {
+            "($first ${rest[0]} ${rest[1]}" + (alpha?.let { " / $it" } ?: "") + ")"
+        }
+    }
+
+    private fun Random.number(): String =
+        listOf("0", "-1", ".5", "255", "1e38", "-3.4e38", "3e37", "1e-45", "1e39", "NaN").random(this)
+
     private companion object {
+        const val SEED = 7L
+        const val FUZZED = 4_000
+        val FuzzedParts = listOf(".widget", ".play", ".button", ":root", ".bird", ".title", ".widget, .play")
+        val FuzzedProperties = listOf("background", "color", "border-radius", "display", "--a", "--b")
+        const val GREEN = 0xFF008000.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
         const val BLACK = 0xFF000000.toInt()
         const val GRAY = 0xFF808080.toInt()

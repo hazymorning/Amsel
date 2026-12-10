@@ -61,8 +61,10 @@ over a socket of its own (`Session.readOnOwnSocket`).
 The person's style sheet for the widgets (`files/widget/style.css`) is read by `WidgetCss`, never by
 a WebView: a small part of CSS into colour roles (`InkRole`), corners and the blackbird, which
 `WidgetInk` and `WidgetDrawing` draw with. It is only read: nothing in it is fetched (`@import`,
-`url()`) or run; reading is linear in its length, capped at 10,000 characters, and `var()` replaces
-at most 64 values per property. What it leaves out is told by line on its page.
+`url()`) or run. Reading is linear in its length, capped at 10,000 characters: `CssCascade` works
+each custom property out once, at most 32 deep and none on a circle of `var()`; fallbacks nest at
+most 8 deep and a value grows to at most 256 characters. What it leaves out is told by line on its
+page.
 
 ## Token and plain http
 

@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
@@ -36,10 +37,13 @@ internal class WidgetCssEditorViewModel(private val widgets: WidgetController, w
     var text by mutableStateOf<String?>(null)
         private set
 
-    // The problems show at once; the pictures follow once drawn.
+    // The problems show at once; the pictures follow once drawn, and only where an edit changes them.
     val state: StateFlow<WidgetCssEditorUiState> = combine(
         widgets.css.sheets,
-        widgets.css.sheets.mapLatest<WidgetCss, List<RemoteViews?>> { widgets.styled(it) }.onStart { emit(Undrawn) },
+        widgets.css.sheets
+            .distinctUntilChanged { shown, edited -> shown.drawsLike(edited) }
+            .mapLatest<WidgetCss, List<RemoteViews?>> { widgets.styled(it) }
+            .onStart { emit(Undrawn) },
         flow { emit(wallpaper()) }.onStart { emit(null) },
     ) { sheet, pictures, ground -> WidgetCssEditorUiState(sheet.problems, pictures, ground) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), WidgetCssEditorUiState())

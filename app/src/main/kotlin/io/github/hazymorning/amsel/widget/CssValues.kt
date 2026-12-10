@@ -115,7 +115,8 @@ private fun hue(written: String): Float? {
         written.endsWith("turn") -> cssNumber(written.dropLast(4))?.times(TURN)
         else -> cssNumber(written)
     }
-    return degrees?.mod(TURN)
+    // A finite number can overflow once turned into degrees: 1e38turn.
+    return degrees?.takeIf { it.isFinite() }?.mod(TURN)
 }
 
 /** CSS Color 4's conversion: [hue] in degrees, [saturation] and [lightness] from 0 to 1. */
@@ -130,6 +131,61 @@ private fun hsl(hue: Float, saturation: Float, lightness: Float, alpha: Float): 
 
 private fun argb(alpha: Float, red: Int, green: Int, blue: Int): Int =
     (alpha * BYTE).roundToInt() shl ALPHA or (red shl 16) or (green shl 8) or blue
+
+/** A var() as written in a value: where it starts and ends, the custom property it names, and its fallback. */
+internal class VarCall(val start: Int, val end: Int, val name: String, val fallback: String?)
+
+/** Each var() in [value], those in fallbacks left in theirs; null where one is not written as CSS writes it. */
+internal fun varCalls(value: String): List<VarCall>? {
+    val calls = mutableListOf<VarCall>()
+    var start = value.indexOf(VAR, ignoreCase = true)
+    while (start >= 0) {
+        val close = closingParenthesis(value, start + VAR.length - 1)
+        if (close < 0) return null
+        val inside = value.substring(start + VAR.length, close)
+        val comma = firstComma(inside)
+        val name = (if (comma < 0) inside else inside.substring(0, comma)).trim()
+        if (!isCustomName(name)) return null
+        calls += VarCall(start, close + 1, name, if (comma < 0) null else inside.substring(comma + 1).trim())
+        start = value.indexOf(VAR, close + 1, ignoreCase = true)
+    }
+    return calls
+}
+
+/** Whether each var() in [value] is written as CSS writes it, nested at most [MAX_NESTING] deep in fallbacks. */
+internal fun varsRead(value: String, depth: Int = 1): Boolean {
+    val calls = varCalls(value) ?: return false
+    if (calls.isEmpty()) return true
+    return depth <= MAX_NESTING && calls.all { call -> call.fallback?.let { varsRead(it, depth + 1) } ?: true }
+}
+
+/** --name, as CSS writes a custom property: letters, digits, - and _, or any beyond ASCII; -- alone is reserved. */
+internal fun isCustomName(name: String): Boolean = name.length > 2 && name.startsWith("--") && name.all {
+    it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' || it.code > ASCII
+}
+
+private fun closingParenthesis(value: String, open: Int): Int {
+    var depth = 0
+    for (at in open until value.length) {
+        when (value[at]) {
+            '(' -> depth++
+            ')' -> if (--depth == 0) return at
+        }
+    }
+    return -1
+}
+
+private fun firstComma(inside: String): Int {
+    var depth = 0
+    for ((at, char) in inside.withIndex()) {
+        when (char) {
+            '(' -> depth++
+            ')' -> depth--
+            ',' -> if (depth == 0) return at
+        }
+    }
+    return -1
+}
 
 private val NamedColors: Map<String, Int> = mapOf(
     "black" to 0x000000,
@@ -165,3 +221,8 @@ private const val TURN = 360f
 private const val GRADIANS = 400f
 private const val HUE_STEP = 30f
 private const val HUE_STEPS = 12f
+internal const val VAR = "var("
+private const val ASCII = 0x7F
+
+/** Far deeper than a fallback needs; it bounds the work of reading one. */
+private const val MAX_NESTING = 8

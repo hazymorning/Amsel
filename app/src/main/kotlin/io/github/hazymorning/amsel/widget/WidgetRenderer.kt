@@ -153,7 +153,7 @@ internal class WidgetRenderer(private val context: Context, private val images: 
         val day = OwnColors(css, night = false)
         val night = OwnColors(css, night = true)
         return sides.mapNotNull { side ->
-            val key = "dots:${day.words}:${night.words}:" + faceKey(url, side, side)
+            val key = "dots:${day.words}:${day.darkInk}:${night.words}:${night.darkInk}:" + faceKey(url, side, side)
             val made = dots.get(key) ?: load(url, maxOf(side, MIN_SOURCE_PX))?.let { source ->
                 withContext(Dispatchers.Default) {
                     DottedCover(

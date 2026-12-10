@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
@@ -47,7 +49,6 @@ import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
-import io.github.hazymorning.amsel.ui.theme.isShortWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -63,7 +64,7 @@ internal fun WidgetCssEditorRoute(navigator: Navigator) {
     WidgetCssEditorScreen(viewModel.text, state, viewModel::edit, viewModel::reset, navigator::back)
 }
 
-/** The widgets stay in sight while typing, unless the window is too short to keep room for the sheet. */
+/** The widgets stay in sight while typing, unless the room above the keyboard is too small for them and the sheet. */
 @Composable
 internal fun WidgetCssEditorScreen(
     /** Null until read. */
@@ -75,31 +76,33 @@ internal fun WidgetCssEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
-    val pinned = !isShortWindow()
     val title = stringResource(R.string.widget_css)
     MaterialScreen(modifier, narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
-        if (!pinned) ScrollEdges(scroll)
-        Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).imePadding()) {
-            if (pinned) Stage(state)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(scroll)
-                    .padding(bottom = insets.calculateBottomPadding() + Space.ListEnd),
-            ) {
-                if (!pinned) Stage(state)
-                PageHint(stringResource(R.string.widget_css_intro), Modifier.padding(top = Space.Group))
-                if (text != null) {
-                    SheetField(text, state.problems, onEdit)
-                    Problems(state.problems)
-                }
-                PageHint(stringResource(R.string.widget_css_parts), Modifier.padding(top = Space.Group))
-                if (text != null && text != WidgetCss.Amsel) {
-                    SecondaryButton(
-                        stringResource(R.string.widget_css_reset),
-                        onReset,
-                        Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth(),
-                    )
+        BoxWithConstraints(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).imePadding()) {
+            val pinned = maxHeight >= PinnedFrom
+            if (!pinned) ScrollEdges(scroll)
+            Column(Modifier.fillMaxSize()) {
+                if (pinned) Stage(state)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(scroll)
+                        .padding(bottom = insets.calculateBottomPadding() + Space.ListEnd),
+                ) {
+                    if (!pinned) Stage(state)
+                    PageHint(stringResource(R.string.widget_css_intro), Modifier.padding(top = Space.Group))
+                    if (text != null) {
+                        SheetField(text, state.problems, onEdit)
+                        Problems(state.problems)
+                    }
+                    PageHint(stringResource(R.string.widget_css_parts), Modifier.padding(top = Space.Group))
+                    if (text != null && text != WidgetCss.Amsel) {
+                        SecondaryButton(
+                            stringResource(R.string.widget_css_reset),
+                            onReset,
+                            Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -189,3 +192,6 @@ private data class ProblemLines(val lines: Set<Int>, val color: Color) : VisualT
 
 private const val SHOWN_PROBLEMS = 5
 private const val QUOTED = 40
+
+/** The widgets and about ten lines of the sheet. */
+private val PinnedFrom = 460.dp

@@ -52,22 +52,25 @@ internal data class WidgetInk(
                 style == WidgetStyle.Dots -> dots(scheme, pick, css)
                 else -> cover(scheme, pick)
             }
-            return if (style == WidgetStyle.Fade) ink.onCover() else ink
+            return if (style == WidgetStyle.Fade && scheme != null) ink.onCover() else ink
         }
 
         /** Material's content scheme: a container in the cover's colour, as Android's media controls lie on. */
         private fun cover(scheme: CoverScheme, pick: DayOrNight): WidgetInk {
-            val words = pick(scheme.neutral(10.0), scheme.neutral(95.0))
+            val day = scheme.neutral(10.0)
+            val night = scheme.neutral(95.0)
+            // Shaded by day or at night before the theme picks, so a theme Amsel fixes looks the same either way.
+            val cell = pick(faded(day, DAY_CELL), faded(night, NIGHT_CELL))
             return WidgetInk(
                 ground = pick(scheme.accent(90.0), scheme.accent(30.0)),
-                words = words,
+                words = pick(day, night),
                 quiet = pick(scheme.neutralVariant(30.0), scheme.neutralVariant(80.0)),
                 play = pick(scheme.accent(40.0), scheme.accent(90.0)),
                 playPressed = pick(scheme.accent(30.0), scheme.accent(80.0)),
                 onPlay = pick(scheme.neutral(99.0), scheme.neutral(10.0)),
-                cell = words.alpha(DAY_CELL, NIGHT_CELL),
-                cellPressed = words.alpha(DAY_PRESSED, NIGHT_PRESSED),
-                barePressed = words.alpha(DAY_CELL, NIGHT_CELL),
+                cell = cell,
+                cellPressed = pick(faded(day, DAY_PRESSED), faded(night, NIGHT_PRESSED)),
+                barePressed = cell,
             )
         }
 

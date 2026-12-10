@@ -15,10 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.testing.ScreenshotTest
 import io.github.hazymorning.amsel.testing.ShotVariant
 import io.github.hazymorning.amsel.ui.theme.isNight
@@ -225,11 +225,11 @@ class WidgetShots : ScreenshotTest() {
     @Composable
     private fun CssEditor() {
         val context = LocalContext.current
+        val title = stringResource(R.string.player_not_playing)
         val sheet = remember { WidgetCss.parse(OwnSheet) }
         val pictures = remember {
             // As the controller draws them: at rest, and as it plays with every button it holds.
-            val title = context.getString(R.string.player_not_playing)
-            val playing = WidgetContent(title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
+            val playing = WidgetContent().asPlaying(title)
             val theme = WidgetTheme(css = sheet)
             listOf(WidgetContent(), playing).map { look ->
                 WidgetSample.drawn(context, WidgetSetup(), look, WidgetKind.NowPlaying.start, theme = theme)

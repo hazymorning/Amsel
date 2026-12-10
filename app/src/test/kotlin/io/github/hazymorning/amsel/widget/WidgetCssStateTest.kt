@@ -1,12 +1,16 @@
 package io.github.hazymorning.amsel.widget
 
 import android.content.Context
+import android.widget.RemoteViews
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -61,16 +65,7 @@ class WidgetCssStateTest {
     }
 
     @Test fun thePageShowsAmselsSheetAndStoresNoneForIt() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val widgets = WidgetController(
-            context,
-            store,
-            ImageLoader(context),
-            backgroundScope,
-            hands = { error("No taps here") },
-            lastStarted = { null },
-            source = { error("No widget follows here") },
-        )
+        val widgets = controller()
         val page = WidgetCssEditorViewModel(widgets) { null }
         settle { page.text != null }
         assertEquals(WidgetCss.Amsel, page.text)
@@ -83,9 +78,40 @@ class WidgetCssStateTest {
         assertEquals("", widgets.css.current().text)
     }
 
+    @Test fun thePageDrawsAgainOnlyWhereAnEditChangesTheWidgets() = runTest {
+        val page = WidgetCssEditorViewModel(controller()) { null }
+        val drawn = mutableListOf<List<RemoteViews?>>()
+        backgroundScope.launch {
+            page.state.map { it.pictures }
+                .filter { pictures -> pictures.all { it != null } }
+                .distinctUntilChanged { shown, next -> shown === next }
+                .collect { drawn += it }
+        }
+        settle { drawn.size == 1 }
+        page.edit(".widget { color: red }")
+        settle { drawn.size == 2 }
+        page.edit(".widget { color: #f00 } /* the same red */")
+        // Time enough to draw, were it drawn.
+        settle(SETTLE_TRIES / 4) { drawn.size > 2 }
+        assertEquals(2, drawn.size)
+    }
+
+    private fun TestScope.controller(): WidgetController {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return WidgetController(
+            context,
+            store,
+            ImageLoader(context),
+            backgroundScope,
+            hands = { error("No taps here") },
+            lastStarted = { null },
+            source = { error("No widget follows here") },
+        )
+    }
+
     /** runCurrent, unlike advanceUntilIdle, also runs what waits in backgroundScope. */
-    private fun TestScope.settle(done: () -> Boolean) {
-        repeat(SETTLE_TRIES) {
+    private fun TestScope.settle(tries: Int = SETTLE_TRIES, done: () -> Boolean) {
+        repeat(tries) {
             testScheduler.runCurrent()
             if (done()) return
             Thread.sleep(SETTLE_STEP_MS)

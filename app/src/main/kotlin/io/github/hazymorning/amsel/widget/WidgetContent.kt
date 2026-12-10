@@ -55,6 +55,13 @@ data class WidgetContent(
     /** For stored content read after a restart: not playing, position unknown. */
     fun atRest(): WidgetContent = copy(playing = false, failure = null, clockMs = null, restMs = null)
 
+    /** As a page shows a widget while nothing plays: titled [title], with every button it holds. */
+    fun asPlaying(title: String): WidgetContent = if (!resting) {
+        this
+    } else {
+        copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
+    }
+
     /** Now Playing shows the speaker Amsel plays on ([amsels]): a tap opens it while that one plays this. */
     fun opensNowPlaying(followsAmsel: Boolean, amsels: String?): Boolean =
         playing && (followsAmsel || speakerId == amsels)
