@@ -37,8 +37,7 @@ owner's explicit wishes come first.
 - The owner's requests come first. Finish each one and make it visible on `main` before anything
   else, then say plainly what was done and what is still open.
 - One working branch per task, from `main`, ending in one pull request squash-merged into `main`
-  once its CI is green; then delete the branch. No other branch is left behind (`signing` holds the release key and
-  stays).
+  once its CI is green; then delete the branch. No other branch is left behind.
 - The repo stays clean: no files for helpers or their tools (their settings folders, hooks,
   prompts, task or work-queue files), no stray branches, nothing left half done.
 - Spend effort where a user would notice: a bug, a crash, lost data, a security hole, or what the

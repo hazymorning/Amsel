@@ -30,22 +30,18 @@ app's update check and Obtainium read the releases.
 Cleanup (https://github.com/hazymorning/Amsel/actions/workflows/cleanup.yml, Run workflow) keeps
 the newest published release and deletes the older ones with their tags (`keep` 0 clears them
 all, for a release published anew under its name; drafts stay), every tag no release keeps,
-every branch but `main` and `signing` (a branch with an open pull request stays), the Actions
-caches, and every workflow run but the newest of each workflow.
+every branch but `main` (a branch with an open pull request stays), the Actions caches, and every
+workflow run but the newest of each workflow.
 
 ## The signing key
 
-Set one repository secret
-(https://github.com/hazymorning/Amsel/settings/secrets/actions/new): `AMSEL_SIGNING_PASSWORD`, a
-long password from a password manager.
+Two repository secrets (https://github.com/hazymorning/Amsel/settings/secrets/actions) sign every
+release: `AMSEL_SIGNING_PASSWORD`, a long password from a password manager, and
+`AMSEL_SIGNING_KEY`, the release key (PKCS12, RSA 4096, alias `amsel`) encrypted with that password
+(AES-256-CBC, PBKDF2 with 600,000 iterations), in base64. keytool accepts only ASCII, so the
+keystore's own password is the SHA-256 hex of the secret. The release run decrypts the key on the
+runner, signs, and deletes the decrypted copy. Releases come from `main` only, by hand too.
 
-The key itself never leaves GitHub and never passes through anyone's hands: the first release
-run here generates it on the runner (PKCS12, RSA 4096, alias `amsel`; keytool accepts only ASCII,
-so the keystore's own password is the SHA-256 hex of the secret), encrypts it with that password
-(AES-256-CBC, PBKDF2 with 600,000 iterations) and pushes the encrypted file to the `signing`
-branch. Every later release decrypts the same key from there, signs, and deletes the decrypted
-copy; an existing `signing` branch refuses a second key, and once a release is out a run that
-cannot read the key stops rather than make a new one. Releases come from `main` only, by hand too. The password is the one thing to keep
-safe; never delete the `signing` branch. Losing either means users must uninstall to get later
-updates, as 2026.11.31 asked once: the key of the private repository's releases could not move,
-its password being lost.
+GitHub never shows a secret again: keep both in the password manager. Losing either means users
+must uninstall to get later updates, as 2026.11.31 asked once: the key of the private repository's
+releases could not move, its password being lost.

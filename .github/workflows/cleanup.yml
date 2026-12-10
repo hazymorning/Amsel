@@ -50,13 +50,12 @@ jobs:
             gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$tag"
             echo "Deleted tag $tag"
           done <<< "$tags"
-      - name: Branches but main and signing
+      - name: Branches but main
         run: |
           open=$(gh pr list --state open --limit 1000 --json headRefName --jq '.[].headRefName')
           branches=$(gh api --paginate "repos/$GH_REPO/branches" --jq '.[].name')
           while read -r branch; do
-            # signing holds the release key.
-            case "$branch" in ''|main|signing) continue ;; esac
+            case "$branch" in ''|main) continue ;; esac
             if grep -qxF -- "$branch" <<< "$open"; then
               echo "Kept $branch: its pull request is open"
               continue
