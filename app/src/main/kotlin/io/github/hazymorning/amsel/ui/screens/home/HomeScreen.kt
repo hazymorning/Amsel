@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.app.Tip
+import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.LocalAppActions
@@ -183,7 +184,10 @@ fun HomeRoute(navigator: Navigator, modifier: Modifier = Modifier, editOnly: Boo
             tips.seen(Tip.More)
             actions.more(ActionTarget.Media(it))
         },
-        onSeeAll = { section -> navigator.open(Route.SeeAll(section.option, section.title)) },
+        onSeeAll = { section ->
+            val pins = section.id.takeIf { section.option == SectionOption.Pinned }
+            navigator.open(Route.SeeAll(section.option, section.title, pins))
+        },
         onOpenWebUi = { actions.openWebUi() },
         editor = editor,
         onRetry = rememberRetry(),

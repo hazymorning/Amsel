@@ -47,7 +47,9 @@ sealed interface Route : NavKey {
 
     @Serializable data class SimilarSongs(val key: String, val title: String) : Route
 
-    @Serializable data class SeeAll(val option: SectionOption, val title: String? = null) : Route
+    /** [section]: the section of pins whose pins it lists. */
+    @Serializable
+    data class SeeAll(val option: SectionOption, val title: String? = null, val section: String? = null) : Route
 
     @Serializable data object Settings : Route
 

@@ -60,6 +60,7 @@ data class SectionItems(
     val speaker: String? = null,
 )
 
+/** [pinned]: what Pinned loads, each section's pins already cut to what it shows ([HomeLayout.pins]). */
 fun interface SectionLoader {
     suspend fun load(option: SectionOption, limit: Int, pinned: List<String>, previous: SectionItems?): SectionItems
 }
@@ -88,7 +89,7 @@ class ServerSectionLoader(
         pinned: List<String>,
         previous: SectionItems?,
     ): SectionItems = when (option) {
-        SectionOption.Pinned -> SectionItems(pins(pinned.take(limit), previous))
+        SectionOption.Pinned -> SectionItems(pins(pinned, previous))
         SectionOption.Everything -> recentOrAlbums(limit)
         SectionOption.PlayedHere -> playedHere(limit)
         SectionOption.ContinueListening -> SectionItems(continueListening(limit, previous))

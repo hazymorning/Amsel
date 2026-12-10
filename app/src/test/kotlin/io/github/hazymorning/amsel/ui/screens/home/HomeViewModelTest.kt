@@ -84,6 +84,7 @@ class HomeViewModelTest {
         uiMapper: UiMapper = mapper,
         libraryEmpty: Flow<Boolean> = MutableStateFlow(false),
         editOnly: Boolean = false,
+        messages: MessageController = MessageController(MutableStateFlow(true)),
     ) = HomeViewModel(
         SavedStateHandle(),
         home,
@@ -92,7 +93,7 @@ class HomeViewModelTest {
         MutableStateFlow(emptySet<MediaType>()),
         libraryEmpty,
         uiMapper,
-        MessageController(MutableStateFlow(true)),
+        messages,
         editOnly = editOnly,
     )
 
@@ -199,21 +200,50 @@ class HomeViewModelTest {
     }
 
     @Test fun anUnpinnedItemLeavesBeforeTheSectionReloads() {
-        val layout = classicLayout().pin("library://album/1").pin("library://album/2").unpin("library://album/1")
+        val layout = classicLayout().pin("library://album/1", "s1").pin("library://album/2", "s1")
+            .unpin("library://album/1")
         val cached = mapOf(SectionOption.Pinned to items(item("album", 2), item("album", 1)))
         assertEquals(listOf("library://album/2"), state(cached, layout).sections.first().items.map { it.key })
     }
 
     @Test fun movedPinsMoveBeforeTheSectionReloads() {
         val pins = listOf("library://album/1", "library://album/2", "library://album/3")
-        val layout = classicLayout().pin(pins[2]).pin(pins[1]).pin(pins[0]).arrangePins(pins.reversed())
+        val layout = classicLayout().pin(pins[2], "s1").pin(pins[1], "s1").pin(pins[0], "s1")
+            .arrangePins("s1", pins.reversed())
         val cached = mapOf(SectionOption.Pinned to items(item("album", 1), item("album", 2), item("album", 3)))
         assertEquals(pins.reversed(), state(cached, layout).sections.first().items.map { it.key })
     }
 
+    @Test fun eachSectionOfPinsShowsItsOwn() {
+        val layout = classicLayout().pin("library://album/1", "s1").pinToNew("library://playlist/2", "Mine")
+        val cached = mapOf(SectionOption.Pinned to items(item("album", 1), item("playlist", 2)))
+        val sections = state(cached, layout).sections
+        assertEquals(listOf("library://album/1"), sections[0].items.map { it.key })
+        assertEquals("Mine", sections[1].title)
+        assertEquals(listOf("library://playlist/2"), sections[1].items.map { it.key })
+        // An empty one is not loading: it shows nothing until something is pinned there.
+        val empty = state(cached, layout.unpin("library://playlist/2")).sections[1]
+        assertTrue(empty.isEmpty)
+    }
+
+    @Test fun aSectionRemovedWithItsPinsComesBackOnUndo() {
+        val home = FakeHome(classicLayout().pin("library://album/1", "s1").setTitle("s1", "Books"))
+        val messages = MessageController(MutableStateFlow(true))
+        val vm = viewModel(home, messages = messages)
+        vm.remove("s1")
+        assertFalse(home.layout.value!!.isPinned("library://album/1"))
+        val undo = messages.pending.value.single()
+        assertEquals(R.string.home_section_removed, undo.text)
+        undo.action!!.run()
+        assertEquals(classicLayout().pin("library://album/1", "s1").setTitle("s1", "Books"), home.layout.value)
+        // Without pins, nothing is lost and nothing is said.
+        vm.remove("s2")
+        assertEquals(1, messages.pending.value.size)
+    }
+
     @Test fun editModeShowsEveryPinSoEachCanBeMoved() {
         val pins = (1..10).map { "library://album/$it" }
-        val layout = pins.reversed().fold(classicLayout()) { home, pin -> home.pin(pin) }
+        val layout = pins.reversed().fold(classicLayout()) { home, pin -> home.pin(pin, "s1") }
         val cached = mapOf(SectionOption.Pinned to SectionItems(pins.map { HomeItem(it, "album", it) }))
         assertEquals(8, state(cached, layout).sections.first().items.size)
         assertEquals(pins, state(cached, layout, editing = true).sections.first().items.map { it.key })

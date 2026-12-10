@@ -83,7 +83,10 @@ enum class SectionLayout(val maxItems: Int) {
     }
 }
 
-/** A null [title] uses the option's own name; a null [titled] leaves the heading to the option ([showsTitle]). */
+/**
+ * A null [title] uses the option's own name; a null [titled] leaves the heading to the option ([showsTitle]).
+ * [pins]: a Pinned section's own, as uris, newest first; a section of any other option holds none.
+ */
 @Serializable
 data class HomeSection(
     val id: String,
@@ -91,22 +94,26 @@ data class HomeSection(
     val layout: SectionLayout,
     val title: String? = null,
     val titled: Boolean? = null,
+    val pins: List<String> = emptyList(),
 ) {
     val showsTitle: Boolean get() = titled ?: (option != SectionOption.Search)
 }
 
 /**
- * One server's Home; [pinned] holds uris, newest first. [listeningOffered] and [stationsWidened] are false only on
- * a Home stored before Continue listening or all stations were defaults, until it is migrated once.
+ * One server's Home, where a pin is in one section at most. [listeningOffered] and [stationsWidened] are false only
+ * on a Home stored before Continue listening or all stations were defaults, until it is migrated once.
  */
 @Serializable
 data class HomeLayout(
     val sections: List<HomeSection> = DEFAULT_SECTIONS,
-    val pinned: List<String> = emptyList(),
     val listeningOffered: Boolean = true,
     val stationsWidened: Boolean = true,
 ) {
-    fun isPinned(uri: String): Boolean = uri in pinned
+    fun isPinned(uri: String): Boolean = sections.any { uri in it.pins }
+
+    /** What Pinned loads: [section]'s first [limit] pins, or every section's when null; none shows more. */
+    fun pins(limit: Int, section: String? = null): List<String> =
+        sections.filter { section == null || it.id == section }.flatMap { it.pins.take(limit) }
 
     fun add(): HomeLayout {
         val used = sections.map { it.option }.toSet()
@@ -116,8 +123,29 @@ data class HomeLayout(
 
     fun remove(id: String): HomeLayout = copy(sections = sections.filterNot { it.id == id })
 
-    /** Pins are kept: the user chose each one. */
-    fun reset(): HomeLayout = copy(sections = DEFAULT_SECTIONS, listeningOffered = true)
+    /** Puts [section] back at [index] as it was, in place of one with its id; a pin put elsewhere since stays there. */
+    fun restore(section: HomeSection, index: Int): HomeLayout {
+        val others = sections.filterNot { it.id == section.id }
+        val back = section.copy(pins = section.pins.filterNot { uri -> others.any { uri in it.pins } })
+        return copy(sections = others.toMutableList().apply { add(index.coerceIn(0, size), back) })
+    }
+
+    /** The default sections again; those holding pins stay, in place of the default's, as each pin was chosen. */
+    fun reset(): HomeLayout {
+        val kept = sections.filter { it.pins.isNotEmpty() }
+        val taken = kept.map { it.id }.toSet()
+        val free = generateSequence(1) { it + 1 }.map { "s$it" }
+            .filter { id -> id !in taken && DEFAULT_SECTIONS.none { it.id == id } }
+            .iterator()
+        val defaults = DEFAULT_SECTIONS.flatMap {
+            when {
+                it.option == SectionOption.Pinned && kept.isNotEmpty() -> kept
+                it.id in taken -> listOf(it.copy(id = free.next()))
+                else -> listOf(it)
+            }
+        }
+        return copy(sections = defaults, listeningOffered = true)
+    }
 
     fun move(id: String, index: Int): HomeLayout {
         val from = sections.indexOfFirst { it.id == id }
@@ -132,33 +160,39 @@ data class HomeLayout(
 
     fun moveDown(id: String): HomeLayout = move(id, sections.indexOfFirst { it.id == id } + 1)
 
-    // Resets the title and heading: a name given to the old option would no longer fit.
+    // A new option resets the title and heading, as a name given to the old one would no longer fit, and lets go of the
+    // pins; the same option again changes nothing.
     fun setOption(id: String, option: SectionOption): HomeLayout = update(id) {
-        it.copy(option = option, title = null, titled = null)
+        if (it.option == option) it else it.copy(option = option, title = null, titled = null, pins = emptyList())
     }
 
     fun setTitled(id: String, titled: Boolean): HomeLayout = update(id) { it.copy(titled = titled) }
 
-    fun setTitle(id: String, title: String?): HomeLayout =
-        update(id) { it.copy(title = title?.trim()?.takeIf(String::isNotEmpty)?.take(MAX_TITLE)) }
+    fun setTitle(id: String, title: String?): HomeLayout = update(id) { it.copy(title = named(title)) }
 
     fun setLayout(id: String, layout: SectionLayout): HomeLayout = update(id) { it.copy(layout = layout) }
 
-    // Without a Pinned section, one is added at the top as a grid, so the new pin is visible at once.
-    fun pin(uri: String): HomeLayout {
-        val pins = listOf(uri) + (pinned - uri)
-        if (sections.any { it.option == SectionOption.Pinned }) return copy(pinned = pins)
-        val section = HomeSection(nextId(), SectionOption.Pinned, SectionLayout.Grid)
-        return copy(sections = listOf(section) + sections, pinned = pins)
+    /** Pins [uri] first in section [id], out of any other. */
+    fun pin(uri: String, id: String): HomeLayout {
+        if (sections.none { it.id == id && it.option == SectionOption.Pinned }) return this
+        return unpin(uri).update(id) { it.copy(pins = listOf(uri) + it.pins) }
     }
 
-    fun unpin(uri: String): HomeLayout = copy(pinned = pinned - uri)
+    // A grid after the last section of pins, or at the top without one, so the new pin shows at once.
+    fun pinToNew(uri: String, name: String): HomeLayout {
+        val section = HomeSection(nextId(), SectionOption.Pinned, SectionLayout.Grid, named(name), pins = listOf(uri))
+        val rest = unpin(uri).sections
+        val after = rest.indexOfLast { it.option == SectionOption.Pinned } + 1
+        return copy(sections = rest.toMutableList().apply { add(after, section) })
+    }
 
-    /** Reorders the pins in [order] among the places they hold; other pins keep theirs. */
-    fun arrangePins(order: List<String>): HomeLayout {
-        val moving = order.distinct().filter { it in pinned }
+    fun unpin(uri: String): HomeLayout = copy(sections = sections.map { it.without(uri) })
+
+    /** Reorders section [id]'s pins in [order] among the places they hold; its other pins keep theirs. */
+    fun arrangePins(id: String, order: List<String>): HomeLayout = update(id) { section ->
+        val moving = order.distinct().filter { it in section.pins }
         val next = moving.iterator()
-        return copy(pinned = pinned.map { if (it in moving) next.next() else it })
+        section.copy(pins = section.pins.map { if (it in moving) next.next() else it })
     }
 
     /** Adds Continue listening at the top of a Home stored before it existed, once; removed, it stays removed. */
@@ -173,6 +207,8 @@ data class HomeLayout(
 
     private fun update(id: String, change: (HomeSection) -> HomeSection) =
         copy(sections = sections.map { if (it.id == id) change(it) else it })
+
+    private fun HomeSection.without(uri: String) = if (uri in pins) copy(pins = pins - uri) else this
 
     private fun nextId(): String {
         val taken = sections.map { it.id }.toSet()
@@ -229,20 +265,29 @@ data class HomeLayout(
                     null
                 }
             } ?: return HomeLayout()
-            val pinned = (root["pinned"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            // Before sections held their own pins, every section of pins showed one list: the first now holds it.
+            val pinned = (root["pinned"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            val first = sections.indexOfFirst { it.option == SectionOption.Pinned }
+            val held = sections.mapIndexed { i, it -> if (i == first) it.copy(pins = pinned + it.pins) else it }
             val offered = (root["listeningOffered"] as? JsonPrimitive)?.booleanOrNull ?: false
             val widened = (root["stationsWidened"] as? JsonPrimitive)?.booleanOrNull ?: false
-            return HomeLayout(sections, pinned.orEmpty(), offered, widened).sanitized()
+            return HomeLayout(held, offered, widened).sanitized()
         }
+
+        private fun named(title: String?) = title?.trim()?.takeIf(String::isNotEmpty)?.take(MAX_TITLE)
     }
 
-    // Favourite stations chosen since the widening stay: the Home that chose them was stored widened.
-    private fun sanitized(): HomeLayout = HomeLayout(
-        sections = sections.distinctBy { it.id }.map {
-            val earlier = !stationsWidened && it == FAVOURITE_STATIONS_AS_THEY_CAME
-            if (earlier) it.copy(option = SectionOption.AllStations) else it
-        },
-        pinned = pinned.distinct(),
-        listeningOffered = listeningOffered,
-    )
+    // Favourite stations chosen since the widening stay: the Home that chose them was stored widened. A pin stays in
+    // the first section that holds it.
+    private fun sanitized(): HomeLayout {
+        val seen = HashSet<String>()
+        return HomeLayout(
+            sections = sections.distinctBy { it.id }.map {
+                val earlier = !stationsWidened && it == FAVOURITE_STATIONS_AS_THEY_CAME
+                val pins = if (it.option == SectionOption.Pinned) it.pins.filter(seen::add) else emptyList()
+                (if (earlier) it.copy(option = SectionOption.AllStations) else it).copy(pins = pins)
+            },
+            listeningOffered = listeningOffered,
+        )
+    }
 }

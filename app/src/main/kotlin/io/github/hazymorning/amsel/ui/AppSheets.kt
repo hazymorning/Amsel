@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.screens.downloads.AbsSignInRoute
 import io.github.hazymorning.amsel.ui.screens.downloads.RemoveDownloadRoute
+import io.github.hazymorning.amsel.ui.screens.home.PinRoute
 import io.github.hazymorning.amsel.ui.screens.player.BookmarksRoute
 import io.github.hazymorning.amsel.ui.screens.player.ChaptersRoute
 import io.github.hazymorning.amsel.ui.screens.player.DjRoute
@@ -29,6 +30,8 @@ sealed interface AppSheet {
     data class Bookmarks(val item: MediaUi) : AppSheet
 
     data class RemoveFromPlaylist(val target: ActionTarget.Track) : AppSheet
+
+    data class Pin(val item: MediaUi) : AppSheet
 
     data object PlayOn : AppSheet
 
@@ -65,6 +68,8 @@ internal fun AppSheets(sheet: MutableState<AppSheet?>, navigator: Navigator) {
                 is AppSheet.Bookmarks -> BookmarksRoute(shown.item, onClose = { close() })
 
                 is AppSheet.RemoveFromPlaylist -> RemoveFromPlaylistRoute(shown.target, navigator) { close() }
+
+                is AppSheet.Pin -> PinRoute(shown.item, onClose = { close(it) })
 
                 AppSheet.PlayOn -> PlayOnRoute(onDone = { close() })
 

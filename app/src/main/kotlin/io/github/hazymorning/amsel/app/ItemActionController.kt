@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.app
 
+import androidx.annotation.StringRes
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MaApi
@@ -147,6 +148,7 @@ class ItemActionController(
             ItemAction.SleepTimer,
             ItemAction.TransferPlayback,
             ItemAction.Dj,
+            ItemAction.PinToHome,
             -> Unit
 
             ItemAction.Download -> downloading.download(uri)
@@ -174,13 +176,17 @@ class ItemActionController(
                 _upNextEdits.tryEmit(UpNextEdit.Remove(id))
             }
 
-            ItemAction.PinToHome -> pin(uri, pinned = true)
-
-            ItemAction.UnpinFromHome -> pin(uri, pinned = false)
+            ItemAction.UnpinFromHome -> changePins(R.string.home_unpinned) { home.unpin(uri) }
 
             ItemAction.RemoveFromPlaylist -> (target as? ActionTarget.Track)?.let(playlists::remove)
         }
     }
+
+    /** Pins [uri] first in Home's section [section]. */
+    fun pin(uri: String, section: String) = changePins(R.string.home_pinned) { home.pin(uri, section) }
+
+    /** Pins [uri] in a new section of Home named [name]. */
+    fun pinToNew(uri: String, name: String) = changePins(R.string.home_pinned) { home.pinToNew(uri, name) }
 
     // In Up next the song is already queued: Play next moves it, as dragging does, instead of adding it again.
     private fun playNext(target: ActionTarget, uri: String) {
@@ -218,13 +224,13 @@ class ItemActionController(
         )?.cancel()
     }
 
-    private fun pin(uri: String, pinned: Boolean) {
+    private fun changePins(@StringRes done: Int, change: suspend () -> Unit) {
         scope.launch {
             try {
-                if (pinned) home.pin(uri) else home.unpin(uri)
-                messages.show(if (pinned) R.string.home_pinned else R.string.home_unpinned)
+                change()
+                messages.show(done)
             } catch (e: IOException) {
-                messages.show(R.string.home_edit_failed, retry = { pin(uri, pinned) })
+                messages.show(R.string.home_edit_failed, retry = { changePins(done, change) })
             }
         }
     }

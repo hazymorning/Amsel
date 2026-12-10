@@ -2,6 +2,8 @@ package io.github.hazymorning.amsel.ui.screens.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import io.github.hazymorning.amsel.app.Tip
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
@@ -39,6 +41,12 @@ class HomeShots : ScreenshotTest() {
 
     @Test fun whatSheet() = snapScreen("home_what") { OverEditing { What(SectionOption.Everything) } }
 
+    @Test fun pinSheet() = snapScreen("home_pin", listOf(Light, Dark)) { OverHome { Pin() } }
+
+    // Create waits for a name.
+    @Test fun pinToANewSection() =
+        snapScreen("home_pin_new", before = { onNodeWithText("New section").performClick() }) { OverHome { Pin() } }
+
     @Test fun sectionMore() = snapScreen("home_edit_more") {
         OverEditing {
             SectionActionsSheetContent(
@@ -54,6 +62,15 @@ class HomeShots : ScreenshotTest() {
 @Composable
 private fun Home(state: HomeUiState, tip: Tip? = null) =
     HomeScreen(state, onOpen = {}, onMore = {}, onSeeAll = {}, onOpenWebUi = {}, tip = tip)
+
+@Composable
+private fun OverHome(sheet: @Composable () -> Unit) {
+    Home(HomeSample.grid)
+    AmselSheet(onDismiss = {}) { sheet() }
+}
+
+@Composable
+private fun Pin() = PinSheetContent(HomeSample.pinSections, onPick = {}, onCreate = {})
 
 @Composable
 private fun OverEditing(sheet: @Composable () -> Unit) {

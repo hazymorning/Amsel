@@ -48,7 +48,8 @@ interface HomeSource {
     suspend fun reloadFailed()
 }
 
-// The snapshot is keyed by option, not by section, so a section whose layout changes redraws at once.
+// The snapshot is keyed by option, not by section, so a section whose layout changes redraws at once. Pinned holds
+// every section's pins, and each section shows its own.
 class HomeRepository(
     private val sources: SectionLoader,
     private val layouts: HomeLayoutStore,
@@ -155,8 +156,12 @@ class HomeRepository(
         load(current, current.sections.map { it.option }.filter { it.readsIndex }.toSet(), reshuffle = false)
     }
 
-    /** An option removed from Home loses its items: brought back, it loads afresh instead of showing old ones. */
+    /**
+     * An option removed from Home loses its items: brought back, it loads afresh instead of showing old ones. Pins
+     * brought back by Undo load too, as a reload since may have dropped their items.
+     */
     override suspend fun edit(change: (HomeLayout) -> HomeLayout) {
+        val before = layout.value?.pins(SNAPSHOT_ITEMS).orEmpty().toSet()
         val next = changeLayout(change) ?: return
         val shown = next.sections.map { it.option }.toSet()
         val left = _items.value.orEmpty().keys - shown
@@ -164,7 +169,8 @@ class HomeRepository(
             _items.update { it?.minus(left) }
             serverIds.first()?.let { save(it) }
         }
-        load(next, shown - _items.value.orEmpty().keys, reshuffle = false)
+        val pinsBack = if (next.pins(SNAPSHOT_ITEMS).any { it !in before }) setOf(SectionOption.Pinned) else emptySet()
+        load(next, shown - _items.value.orEmpty().keys + pinsBack, reshuffle = false)
     }
 
     private suspend fun changeLayout(change: (HomeLayout) -> HomeLayout): HomeLayout? = layoutEdits.withLock {
@@ -200,13 +206,15 @@ class HomeRepository(
         load(next, setOf(SectionOption.ContinueListening), reshuffle = false)
     }
 
-    suspend fun pin(uri: String) = editPins { it.pin(uri) }
+    suspend fun pin(uri: String, section: String) = editPins { it.pin(uri, section) }
+
+    suspend fun pinToNew(uri: String, name: String) = editPins { it.pinToNew(uri, name) }
 
     suspend fun unpin(uri: String) = editPins { it.unpin(uri) }
 
-    /** For See all; not cached. */
-    suspend fun all(option: SectionOption, limit: Int): SectionItems =
-        sources.load(option, limit, layout.value?.pinned.orEmpty(), _items.value?.get(option))
+    /** For See all; not cached. [section]: the section of pins whose pins Pinned lists. */
+    suspend fun all(option: SectionOption, limit: Int, section: String? = null): SectionItems =
+        sources.load(option, limit, layout.value?.pins(limit, section).orEmpty(), _items.value?.get(option))
 
     /** Layouts stay, so signing back in finds the same Home. */
     suspend fun clear() = withContext(Dispatchers.IO) {
@@ -242,7 +250,7 @@ class HomeRepository(
         // New random albums do not go on from the old ones.
         val from = previous.takeUnless { option == SectionOption.RandomAlbums }
         val (loaded, failure) = try {
-            sources.load(option, SNAPSHOT_ITEMS, layout.pinned, from) to null
+            sources.load(option, SNAPSHOT_ITEMS, layout.pins(SNAPSHOT_ITEMS), from) to null
         } catch (e: MaException) {
             // A first load that fails shows the section as empty rather than loading for ever.
             (previous ?: SectionItems()) to e

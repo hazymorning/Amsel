@@ -81,8 +81,13 @@ abstract class ScreenshotTest {
         name: String,
         variants: List<ShotVariant> = listOf(ShotVariant.Light),
         qualifiers: String = "",
+        before: SemanticsNodeInteractionsProvider.() -> Unit = {},
         content: @Composable () -> Unit,
-    ) = record(name, variants, qualifiers, content) { captureScreenRoboImage(it, roborazziOptions = options) }
+    ) = record(name, variants, qualifiers, content) {
+        before()
+        waitForIdle()
+        captureScreenRoboImage(it, roborazziOptions = options)
+    }
 
     private fun record(
         name: String,

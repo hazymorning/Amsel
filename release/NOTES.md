@@ -1,14 +1,13 @@
-# Fresh plumage
+# Twig by twig
 
 ## New
 
-- Your own widget colours in CSS, your phone's colours among them, under Appearance, Widget style.
+- Pin to sections of your own: make one as you pin, and each shows on Home under its name.
 
 ## Better
 
-- Artists without a picture show one of their covers on Home.
+- A section removed with its pins comes back with Undo.
 
 ## Fixed
 
-- A widget opens Now Playing only while its speaker plays.
-- Sheet titles keep the dots of Ä, Ö and Ü.
+- Choosing what a section already shows keeps its name.

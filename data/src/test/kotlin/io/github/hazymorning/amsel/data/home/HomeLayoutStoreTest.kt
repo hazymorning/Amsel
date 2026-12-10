@@ -12,6 +12,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -36,22 +38,22 @@ class HomeLayoutStoreTest {
     }
 
     @Test fun editsAreKeptAcrossLaunches() {
-        val edited = HomeLayout().setLayout("s3", SectionLayout.List).pin("library://album/1")
+        val edited = HomeLayout().setLayout("s3", SectionLayout.List).pin("library://album/1", "s1")
         withStore { store -> HomeLayoutStore(store).save("server-a", edited) }
         val read = withStore { store -> HomeLayoutStore(store).layout("server-a") }
         assertEquals(edited, read)
         assertEquals(SectionLayout.List, read.sections.single { it.id == "s3" }.layout)
-        assertEquals(listOf("library://album/1"), read.pinned)
+        assertEquals(listOf("library://album/1"), read.sections.single { it.id == "s1" }.pins)
     }
 
     @Test fun eachServerHasItsOwnHome() = withStore { store ->
         val layouts = HomeLayoutStore(store)
         layouts.save("server-a", HomeLayout().remove("s4"))
-        layouts.save("server-b", HomeLayout().pin("library://album/9"))
+        layouts.save("server-b", HomeLayout().pin("library://album/9", "s1"))
         assertEquals(HomeLayout().sections.size - 1, layouts.layout("server-a").sections.size)
-        assertEquals(emptyList<String>(), layouts.layout("server-a").pinned)
+        assertFalse(layouts.layout("server-a").isPinned("library://album/9"))
         assertEquals(HomeLayout().sections.size, layouts.layout("server-b").sections.size)
-        assertEquals(listOf("library://album/9"), layouts.layout("server-b").pinned)
+        assertTrue(layouts.layout("server-b").isPinned("library://album/9"))
     }
 
     @Test fun anUnreadableStoredLayoutFallsBackToTheDefaults() = withStore { store ->
