@@ -2,7 +2,9 @@ package io.github.hazymorning.amsel.widget
 
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -188,5 +190,19 @@ internal class WallpaperColorsListener(private val context: Context, changed: ()
         } catch (e: RuntimeException) {
             // No wallpaper service: a Clear widget picks up wallpaper changes at its next draw.
         }
+    }
+}
+
+/** From Android 12 a new palette, taken from the wallpaper or picked, reaches an app as a configuration change. */
+internal class ConfigurationListener(private val context: Context, changed: () -> Unit) {
+    private val callbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) = changed()
+
+        @Deprecated("Deprecated in Android; there is nothing to free here.")
+        override fun onLowMemory() = Unit
+    }
+
+    fun listen(on: Boolean) {
+        if (on) context.registerComponentCallbacks(callbacks) else context.unregisterComponentCallbacks(callbacks)
     }
 }

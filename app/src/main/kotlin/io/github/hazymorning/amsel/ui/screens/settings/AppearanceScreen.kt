@@ -150,7 +150,7 @@ fun AppearanceRoute(navigator: Navigator) {
     val held by graph.data.library.heldTypes.collectAsStateWithLifecycle(emptySet())
     val home by graph.data.home.layout.collectAsStateWithLifecycle()
     val downloaded by graph.downloading.rows.collectAsStateWithLifecycle(emptyList())
-    val widgetCss by graph.widgets.css.sheets.collectAsStateWithLifecycle(null)
+    val widgetCss by graph.widgets.css.texts.collectAsStateWithLifecycle(null)
     AppearanceScreen(
         theme = state.theme,
         onThemeChange = viewModel::onThemeChange,
@@ -168,7 +168,7 @@ fun AppearanceRoute(navigator: Navigator) {
         onDock = { navigator.open(Route.Dock) },
         bar = BarItem.of(prefs?.barPlaces),
         onBar = { navigator.open(Route.Bar) },
-        ownWidgetCss = widgetCss?.text?.isNotEmpty() == true,
+        ownWidgetCss = widgetCss?.isNotEmpty() == true,
         onWidgetCss = { navigator.open(Route.WidgetCssEditor) },
     )
 }

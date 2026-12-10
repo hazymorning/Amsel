@@ -64,7 +64,9 @@ a WebView: a small part of CSS into colour roles (`InkRole`), corners and the bl
 `url()`) or run. Reading is linear in its length, capped at 10,000 characters: `CssCascade` works
 each custom property out once, at most 32 deep and none on a circle of `var()`; fallbacks nest at
 most 8 deep and a value grows to at most 256 characters. What it leaves out is told by line on its
-page.
+page. The phone's colours come before the sheet's own as custom properties on `:root` (`SystemTokens`,
+Material's roles as `--sys-…`, dynamic from Android 12); a sheet that names them is read again when
+they change, which Android tells as a configuration change.
 
 ## Token and plain http
 

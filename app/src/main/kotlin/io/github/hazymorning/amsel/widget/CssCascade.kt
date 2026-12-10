@@ -10,6 +10,8 @@ internal class CssCascade(
     declarations: List<CssDeclaration>,
     scheme: CssScheme,
     private val problems: MutableSet<CssProblem>,
+    /** The phone's custom properties ([SystemTokens]) for [scheme]. */
+    tokens: Map<String, String> = emptyMap(),
 ) {
     private val held = HashMap<Pair<String, String>, CssDeclaration>()
 
@@ -17,6 +19,8 @@ internal class CssCascade(
     private val customs = HashMap<Pair<String, String>, String>()
 
     init {
+        // Held before the sheet's own, so any the sheet declares replaces the phone's.
+        for ((name, value) in tokens) held[ROOT to name] = CssDeclaration(ROOT, name, value, false, CssScheme.Both, 0)
         for (declaration in declarations) {
             if (declaration.scheme != CssScheme.Both && declaration.scheme != scheme) continue
             val key = declaration.selector to declaration.property

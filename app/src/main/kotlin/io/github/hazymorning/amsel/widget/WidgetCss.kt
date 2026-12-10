@@ -1,6 +1,5 @@
 package io.github.hazymorning.amsel.widget
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import io.github.hazymorning.amsel.ui.theme.Day
 import io.github.hazymorning.amsel.ui.theme.Night
@@ -64,19 +63,19 @@ internal class WidgetCss private constructor(
         /** Amsel's own colours, written as a sheet: the style page shows it until another is written. */
         val Amsel: String = """
             |.widget {
-            |  background: ${hex(Day.Background)};
-            |  color: ${hex(Day.Ink)};
+            |  background: ${cssHex(Day.Background.toArgb())};
+            |  color: ${cssHex(Day.Ink.toArgb())};
             |}
             |.secondary {
-            |  color: ${hex(Day.Secondary)};
+            |  color: ${cssHex(Day.Secondary.toArgb())};
             |}
             |@media (prefers-color-scheme: dark) {
             |  .widget {
-            |    background: ${hex(Night.Background)};
-            |    color: ${hex(Night.Ink)};
+            |    background: ${cssHex(Night.Background.toArgb())};
+            |    color: ${cssHex(Night.Ink.toArgb())};
             |  }
             |  .secondary {
-            |    color: ${hex(Night.Secondary)};
+            |    color: ${cssHex(Night.Secondary.toArgb())};
             |  }
             |}
             |
@@ -84,15 +83,16 @@ internal class WidgetCss private constructor(
 
         /**
          * Reads as CSS does where it can: a declaration it cannot read is dropped while reading, so an earlier one
-         * holds; one whose var() has no value once looked up leaves its property to Amsel.
+         * holds; one whose var() has no value once looked up leaves its property to Amsel. The phone's [tokens] are
+         * custom properties on :root, which the sheet's own replace.
          */
-        fun parse(text: String): WidgetCss {
+        fun parse(text: String, tokens: SystemTokens = SystemTokens.None): WidgetCss {
             val written = text.take(MAX_LENGTH)
             val reader = CssReader(written)
             val problems = reader.problems.toMutableSet()
             val read = reader.declarations.filter { it.readable(problems) }
-            val day = CssCascade(read, CssScheme.Light, problems)
-            val night = CssCascade(read, CssScheme.Dark, problems)
+            val day = CssCascade(read, CssScheme.Light, problems, tokens.day)
+            val night = CssCascade(read, CssScheme.Dark, problems, tokens.night)
             val byDay = day.colors()
             val atNight = night.colors()
             val radius = day.shape(WIDGET, RADIUS, night, ::cssLength)
@@ -143,8 +143,6 @@ private fun shown(value: String): Boolean? = when (value.trim().lowercase()) {
 /** CSS-wide keywords, which leave a property as it would be without the sheet: Amsel's. */
 internal fun isCssWide(value: String) = value.trim().lowercase() in CssWide
 
-private fun hex(color: Color): String = "#" + Integer.toHexString(color.toArgb() and RGB).padStart(6, '0')
-
 internal const val BACKGROUND = "background"
 private const val COLOR = "color"
 private const val RADIUS = "border-radius"
@@ -155,4 +153,3 @@ private const val BIRD = ".bird"
 private val Shapes = setOf(RADIUS, DISPLAY)
 private val CssWide = setOf("initial", "inherit", "unset", "revert", "revert-layer")
 private const val TRANSPARENT = 0
-private const val RGB = 0xFFFFFF

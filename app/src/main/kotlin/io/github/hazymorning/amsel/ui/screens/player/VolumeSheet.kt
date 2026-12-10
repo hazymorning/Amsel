@@ -2,11 +2,6 @@ package io.github.hazymorning.amsel.ui.screens.player
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
@@ -58,13 +53,13 @@ import io.github.hazymorning.amsel.ui.components.EndValue
 import io.github.hazymorning.amsel.ui.components.GroupLabel
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
+import io.github.hazymorning.amsel.ui.components.SheetSteps
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.label
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.theme.DISABLED_ALPHA
 import io.github.hazymorning.amsel.ui.theme.Keyline
-import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlin.math.roundToInt
@@ -88,12 +83,7 @@ fun VolumeSheetContent(
     var asking by remember { mutableStateOf<OverLimitRequest?>(null) }
     val allowed = remember { mutableStateListOf<String>() }
     BackHandler(enabled = asking != null) { asking = null }
-    AnimatedContent(
-        targetState = asking,
-        transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effects()) using SizeTransform() },
-        modifier = modifier.fillMaxWidth(),
-        label = "volume",
-    ) { ask ->
+    SheetSteps(asking, label = "volume", modifier = modifier) { ask ->
         if (ask != null) {
             val wanted = stringResource(R.string.player_volume_percent, ask.wanted)
             val stay = stringResource(R.string.player_volume_percent, limit)
@@ -111,7 +101,7 @@ fun VolumeSheetContent(
                 secondary = stringResource(R.string.player_volume_ask_stay, stay),
                 onSecondary = { asking = null },
             )
-            return@AnimatedContent
+            return@SheetSteps
         }
         Column(Modifier.fillMaxWidth().padding(bottom = Space.SheetEdge)) {
             SheetHeader(stringResource(R.string.player_volume))

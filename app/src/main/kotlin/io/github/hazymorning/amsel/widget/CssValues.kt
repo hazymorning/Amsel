@@ -3,14 +3,20 @@ package io.github.hazymorning.amsel.widget
 import kotlin.math.PI
 import kotlin.math.roundToInt
 
-/** A CSS colour as ARGB: #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla() or a basic name. */
-internal fun cssColor(value: String): Int? {
-    val written = value.trim().lowercase()
-    return when {
-        written.startsWith('#') -> hexColor(written.substring(1))
-        written.endsWith(')') -> functionColor(written)
-        else -> NamedColors[written]
-    }
+/** A CSS colour as ARGB: #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla(), color-mix() or a basic name. */
+internal fun cssColor(value: String): Int? = color(value.trim().lowercase(), depth = 1)
+
+/** #rrggbb, or #rrggbbaa where [argb] is see-through. */
+internal fun cssHex(argb: Int): String {
+    val rgb = Integer.toHexString(argb and RGB).padStart(RGB_DIGITS, '0')
+    val alpha = argb ushr ALPHA
+    return if (alpha == BYTE) "#$rgb" else "#$rgb" + Integer.toHexString(alpha).padStart(2, '0')
+}
+
+private fun color(written: String, depth: Int): Int? = when {
+    written.startsWith('#') -> hexColor(written.substring(1))
+    written.endsWith(')') -> functionColor(written, depth)
+    else -> NamedColors[written]
 }
 
 /** A length in dp: 0, or a number of px (a CSS px is about a dp) or of dp; never negative. */
@@ -59,12 +65,15 @@ private fun hexColor(digits: String): Int? {
     return (((value and LAST_BYTE) shl ALPHA) or (value ushr 8)).toInt()
 }
 
-private fun functionColor(written: String): Int? {
+private fun functionColor(written: String, depth: Int): Int? {
     val open = written.indexOf('(')
     if (open < 0) return null
-    val parts = arguments(written.substring(open + 1, written.length - 1)) ?: return null
+    val name = written.substring(0, open).trim()
+    val inside = written.substring(open + 1, written.length - 1)
+    if (name == "color-mix") return if (depth <= MAX_NESTING) mix(inside, depth) else null
+    val parts = arguments(inside) ?: return null
     val alpha = if (parts.size == 4) share(parts[3], whole = 1f) ?: return null else 1f
-    return when (written.substring(0, open).trim()) {
+    return when (name) {
         "rgb", "rgba" -> argb(
             alpha,
             channel(parts[0]) ?: return null,
@@ -88,7 +97,7 @@ private fun arguments(inside: String): List<String>? {
     if (',' in inside) return inside.split(',').map { it.trim() }.takeIf { parts -> parts.size in 3..4 }
     val halves = inside.split('/')
     if (halves.size > 2) return null
-    val three = halves[0].split(' ', '\t', '\n', '\r', '\u000c').filter { it.isNotEmpty() }
+    val three = halves[0].split(*Spaces).filter { it.isNotEmpty() }
     val alpha = halves.getOrNull(1)?.trim()
     return if (three.size != 3 || alpha?.isEmpty() == true) null else three + listOfNotNull(alpha)
 }
@@ -130,7 +139,75 @@ private fun hsl(hue: Float, saturation: Float, lightness: Float, alpha: Float): 
 }
 
 private fun argb(alpha: Float, red: Int, green: Int, blue: Int): Int =
-    (alpha * BYTE).roundToInt() shl ALPHA or (red shl 16) or (green shl 8) or blue
+    (alpha * BYTE).roundToInt() shl ALPHA or (red shl RED) or (green shl GREEN) or blue
+
+/**
+ * color-mix(in srgb, a [p%], b [q%]) as CSS Color 5 mixes: premultiplied, so a transparent colour fades the other
+ * without darkening it, and shares that add up to less than 100% leave the mix that much more transparent.
+ */
+private fun mix(inside: String, depth: Int): Int? {
+    val parts = topLevel(inside) { it == ',' } ?: return null
+    if (parts.size != 3 || words(parts[0]) != listOf("in", "srgb")) return null
+    val (first, firstShare) = mixed(parts[1], depth) ?: return null
+    val (second, secondShare) = mixed(parts[2], depth) ?: return null
+    val a = firstShare ?: secondShare?.let { PERCENT - it } ?: PERCENT / 2
+    val b = secondShare ?: firstShare?.let { PERCENT - it } ?: PERCENT / 2
+    val sum = a + b
+    if (sum <= 0f) return null
+    return blend(first, second, a / sum, keep = minOf(sum, PERCENT) / PERCENT)
+}
+
+/** A colour in a mix and its share in percent, written before or after it. */
+private fun mixed(part: String, depth: Int): Pair<Int, Float?>? {
+    val words = words(part) ?: return null
+    val (written, share) = when (words.size) {
+        1 -> words[0] to null
+        2 -> if (words[0].endsWith('%')) words[1] to words[0] else words[0] to words[1]
+        else -> return null
+    }
+    val color = color(written, depth + 1) ?: return null
+    if (share == null) return color to null
+    // CSS reads no share outside 0% to 100%.
+    val percent = share.takeIf { it.endsWith('%') }?.let { cssNumber(it.dropLast(1)) }?.takeIf { it in 0f..PERCENT }
+    return percent?.let { color to it }
+}
+
+/** [first] at [share] and [second] at the rest, then at [keep] of the opacity that gives. */
+private fun blend(first: Int, second: Int, share: Float, keep: Float): Int {
+    val firstAlpha = (first ushr ALPHA) / BYTE.toFloat() * share
+    val secondAlpha = (second ushr ALPHA) / BYTE.toFloat() * (1 - share)
+    val alpha = firstAlpha + secondAlpha
+    fun channel(shift: Int): Int {
+        if (alpha == 0f) return 0
+        val premultiplied = (first ushr shift and BYTE) * firstAlpha + (second ushr shift and BYTE) * secondAlpha
+        return (premultiplied / alpha).roundToInt().coerceIn(0, BYTE)
+    }
+    return argb(alpha * keep, channel(RED), channel(GREEN), channel(0))
+}
+
+/** [text] split by white space outside parentheses, empty parts left out. */
+private fun words(text: String): List<String>? = topLevel(text) { it in Spaces }?.filter { it.isNotEmpty() }
+
+/** [text] cut at each character [cut] takes outside parentheses; null where those do not pair. */
+private fun topLevel(text: String, cut: (Char) -> Boolean): List<String>? {
+    val parts = mutableListOf<String>()
+    var depth = 0
+    var start = 0
+    for ((at, char) in text.withIndex()) {
+        when {
+            char == '(' -> depth++
+
+            char == ')' -> if (--depth < 0) return null
+
+            depth == 0 && cut(char) -> {
+                parts += text.substring(start, at)
+                start = at + 1
+            }
+        }
+    }
+    if (depth != 0) return null
+    return parts + text.substring(start)
+}
 
 /** A var() as written in a value: where it starts and ends, the custom property it names, and its fallback. */
 internal class VarCall(val start: Int, val end: Int, val name: String, val fallback: String?)
@@ -210,12 +287,17 @@ private val NamedColors: Map<String, Int> = mapOf(
     "cyan" to 0x00FFFF,
 ).mapValues { (_, rgb) -> (OPAQUE or rgb.toLong()).toInt() } + ("transparent" to 0)
 
+private val Spaces = charArrayOf(' ', '\t', '\n', '\r', '\u000c')
+
 private const val HEX = 16
 private const val RGB_DIGITS = 6
 private const val OPAQUE = 0xFF000000L
 private const val LAST_BYTE = 0xFFL
+private const val RGB = 0xFFFFFF
 private const val BYTE = 0xFF
 private const val ALPHA = 24
+private const val RED = 16
+private const val GREEN = 8
 private const val PERCENT = 100f
 private const val TURN = 360f
 private const val GRADIANS = 400f
@@ -224,5 +306,5 @@ private const val HUE_STEPS = 12f
 internal const val VAR = "var("
 private const val ASCII = 0x7F
 
-/** Far deeper than a fallback needs; it bounds the work of reading one. */
+/** Far deeper than a fallback or a mix needs; it bounds the work of reading one. */
 private const val MAX_NESTING = 8

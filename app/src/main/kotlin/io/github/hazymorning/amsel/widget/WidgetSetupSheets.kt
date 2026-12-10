@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,6 +18,7 @@ import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.sheetEnd
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.theme.Space
 
 sealed interface WidgetSheet : java.io.Serializable {
@@ -49,7 +48,7 @@ internal fun ButtonChoices(slot: Int, current: WidgetSlot?, volumeLimit: Int, on
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .sheetScroll()
             .padding(bottom = sheetEnd(RowLead.Glyph, twoLines = true)),
     ) {
         SheetHeader(stringResource(SlotNames[slot.coerceIn(SlotNames.indices)]))
@@ -77,7 +76,7 @@ internal fun SpeakerChoices(current: String?, speakers: List<WidgetSpeaker>, onC
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .sheetScroll()
             .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
     ) {
         SheetHeader(stringResource(R.string.widget_speaker))
@@ -144,7 +143,7 @@ private fun <T> DescribedChoices(
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .sheetScroll()
             .padding(bottom = sheetEnd(RowLead.None, twoLines = true)),
     ) {
         SheetHeader(title)

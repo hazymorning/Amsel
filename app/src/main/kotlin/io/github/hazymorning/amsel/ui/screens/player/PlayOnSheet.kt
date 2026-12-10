@@ -1,19 +1,12 @@
 package io.github.hazymorning.amsel.ui.screens.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -43,14 +36,15 @@ import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SecondaryButton
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
+import io.github.hazymorning.amsel.ui.components.SheetSteps
 import io.github.hazymorning.amsel.ui.components.label
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.sheetEnd
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.glyph
 import io.github.hazymorning.amsel.ui.theme.Keyline
-import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -81,12 +75,7 @@ fun PlayOnSheetContent(
 
         else -> PlayOnStep.List
     }
-    AnimatedContent(
-        targetState = step,
-        transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effects()) using SizeTransform() },
-        modifier = modifier.fillMaxWidth(),
-        label = "play-on",
-    ) { shown ->
+    SheetSteps(step, label = "play-on", modifier = modifier) { shown ->
         when (shown) {
             PlayOnStep.List -> SpeakerList(
                 state,
@@ -152,7 +141,7 @@ private fun SpeakerList(
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .sheetScroll()
             .selectableGroup()
             .padding(bottom = if (buttons) Space.SheetEdge else rowsEnd),
     ) {
@@ -196,7 +185,7 @@ private fun SpeakerList(
 @Composable
 fun TransferSheetContent(speakers: List<SpeakerUi>, onTransfer: (SpeakerUi) -> Unit, modifier: Modifier = Modifier) {
     val end = sheetEnd(RowLead.Glyph, twoLines = true)
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = end)) {
+    Column(modifier.fillMaxWidth().sheetScroll().padding(bottom = end)) {
         SheetHeader(stringResource(R.string.player_transfer))
         Spacer(Modifier.height(Space.HeaderToRows))
         speakers.forEach { speaker ->

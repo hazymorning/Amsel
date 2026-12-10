@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +40,7 @@ import io.github.hazymorning.amsel.ui.components.SheetQuestion
 import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.capToBaseline
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.rememberLocalNetworkGate
@@ -186,7 +185,7 @@ fun AbsSignInRoute(then: MediaUi, onDone: () -> Unit) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val prefs by graph.data.prefs.prefs.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Space.SheetEdge)) {
+    Column(Modifier.fillMaxWidth().sheetScroll().padding(bottom = Space.SheetEdge)) {
         SheetHeader(stringResource(R.string.download))
         Spacer(Modifier.height(Space.HeaderToContent))
         AbsIntro()
