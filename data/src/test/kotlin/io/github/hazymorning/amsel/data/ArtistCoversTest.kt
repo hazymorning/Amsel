@@ -45,11 +45,12 @@ class ArtistCoversTest {
         assertNull(dao.get("library://artist/b")?.albumCovers)
     }
 
-    @Test fun `covers follow the albums when they change`() = runTest {
+    @Test fun `covers follow the albums when they change, in the same transaction`() = runTest {
         dao.upsert(listOf(artist("a"), album("1", "a", "c1", year = 2000)))
         dao.coverArtists()
         dao.replaceType("album", listOf(album("2", "a", "c2", year = 2001)))
-        dao.coverArtists()
+        assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
+        dao.replaceType("artist", listOf(artist("a")))
         assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
     }
 

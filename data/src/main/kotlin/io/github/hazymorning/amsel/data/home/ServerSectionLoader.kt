@@ -1,10 +1,13 @@
 package io.github.hazymorning.amsel.data.home
 
+import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.MediaItemImage
 import io.github.hazymorning.amsel.api.MediaType
+import io.github.hazymorning.amsel.api.artistAlbums
+import io.github.hazymorning.amsel.api.artistTracks
 import io.github.hazymorning.amsel.api.itemByUri
 import io.github.hazymorning.amsel.api.latestEpisodes
 import io.github.hazymorning.amsel.api.libraryItems
@@ -12,11 +15,15 @@ import io.github.hazymorning.amsel.api.mostPlayed
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.recentlyPlayed
 import io.github.hazymorning.amsel.api.started
+import io.github.hazymorning.amsel.data.library.ALBUM_COVERS
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.data.library.LibraryRepository
+import io.github.hazymorning.amsel.data.library.artistCovers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -70,6 +77,16 @@ class ServerSectionLoader(
         limit: Int,
         pinned: List<String>,
         previous: SectionItems?,
+    ): SectionItems {
+        val loaded = items(option, limit, pinned, previous)
+        return loaded.copy(items = withCovers(loaded.items, previous))
+    }
+
+    private suspend fun items(
+        option: SectionOption,
+        limit: Int,
+        pinned: List<String>,
+        previous: SectionItems?,
     ): SectionItems = when (option) {
         SectionOption.Pinned -> SectionItems(pins(pinned.take(limit), previous))
         SectionOption.Everything -> recentOrAlbums(limit)
@@ -96,6 +113,32 @@ class ServerSectionLoader(
     }
 
     private fun index(rows: List<LibraryItemEntity>) = SectionItems(rows.map { it.toHomeItem() })
+
+    // The index covers album artists only. Another one without a picture, such as a guest on someone's song,
+    // wears what its page shows, asked once and then kept with the section.
+    private suspend fun withCovers(items: List<HomeItem>, previous: SectionItems?): List<HomeItem> {
+        val bare = items.filter { it.mediaType == MediaType.Artist.api && it.image == null && it.covers.isEmpty() }
+        if (bare.isEmpty()) return items
+        val held = library().rows(bare.map { it.uri }).keys
+        val before = previous?.items.orEmpty().associateBy({ it.uri }, { it.covers })
+        val calls = Semaphore(COVER_CALLS)
+        val found = coroutineScope {
+            bare.map { it.uri }.filter { it !in held }.distinct().map { uri ->
+                async { uri to before[uri].orEmpty().ifEmpty { calls.withPermit { pageCovers(uri) } } }
+            }.awaitAll().toMap()
+        }
+        return items.map { item -> found[item.uri]?.takeIf { it.isNotEmpty() }?.let { item.copy(covers = it) } ?: item }
+    }
+
+    // A library artist's listings are database reads; a music service's would each be a round trip to it.
+    private suspend fun pageCovers(uri: String): List<String> {
+        val artist = ItemUri.parse(uri)?.takeIf { it.isLibraryItem } ?: return emptyList()
+        return orNullOnFailure {
+            val albums = api.artistAlbums(artist.itemId, artist.provider)
+            artistCovers(albums, emptyList()).takeIf { it.size == ALBUM_COVERS }
+                ?: artistCovers(albums, api.artistTracks(artist.itemId, artist.provider))
+        }.orEmpty()
+    }
 
     // Starts with [shown], so See all begins with the albums Home showed.
     private suspend fun randomAlbums(limit: Int, shown: SectionItems?): SectionItems {
@@ -176,6 +219,9 @@ val SectionOption.indexKind: MediaType?
             SectionSource.Pinned, SectionSource.Search -> null
         }
     }
+
+// See all can list hundreds of artists: their covers are asked a few at a time.
+private const val COVER_CALLS = 4
 
 private val FROM_SERVER = setOf(
     SectionOption.Search,
