@@ -235,7 +235,17 @@ class WidgetShots : ScreenshotTest() {
                 WidgetSample.drawn(context, WidgetSetup(), look, WidgetKind.NowPlaying.start, theme = theme)
             }
         }
-        WidgetCssEditorScreen(OwnSheet, WidgetCssEditorUiState(sheet.problems, pictures, Wallpaper), {}, {}, {})
+        // Typed, not yet applied: Apply is the one filled button.
+        WidgetCssEditorScreen(
+            OwnSheet,
+            WidgetCssEditorUiState(sheet.problems, pictures, Wallpaper),
+            changed = true,
+            resettable = true,
+            onEdit = {},
+            onApply = {},
+            onReset = {},
+            onBack = {},
+        )
     }
 
     private companion object {

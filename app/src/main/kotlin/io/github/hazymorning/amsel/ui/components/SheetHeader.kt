@@ -1,11 +1,20 @@
 package io.github.hazymorning.amsel.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.theme.Keyline
+import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Space
 
 /**
@@ -58,6 +68,30 @@ fun SheetHeader(
 }
 
 private const val TITLE_LINES = 2
+
+/**
+ * Scrolls a sheet that starts with a [SheetHeader]. The header is laid out from its cap top, so the clip
+ * starts higher, where its accents and ascenders draw ("Ä", "l").
+ */
+@Composable
+fun Modifier.sheetScroll(state: ScrollState = rememberScrollState()): Modifier {
+    val rise = aboveCap(MaterialTheme.typography.titleLarge)
+    return overhang(top = rise).verticalScroll(state).padding(top = rise)
+}
+
+/** A sheet's steps, each starting with a [SheetHeader], faded into one another and clipped as [sheetScroll]. */
+@Composable
+fun <T> SheetSteps(step: T, label: String, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val rise = aboveCap(MaterialTheme.typography.titleLarge)
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effects()) using SizeTransform() },
+        modifier = modifier.fillMaxWidth().overhang(top = rise),
+        label = label,
+    ) { shown ->
+        Box(Modifier.padding(top = rise)) { content(shown) }
+    }
+}
 
 /**
  * Bottom padding that puts a last row's visible bottom [Space.SheetEdge] above the sheet's edge.

@@ -54,6 +54,77 @@ class WidgetCssTest {
         for (value in listOf("12", "-4px", "12 px", "1em", "50%", "px", "")) assertNull(value, cssLength(value))
     }
 
+    @Test fun mixesAsCssDoesInSrgb() {
+        val mixed = mapOf(
+            "color-mix(in srgb, red, blue)" to 0xFF800080,
+            "color-mix(in srgb, red 25%, blue)" to 0xFF4000BF,
+            "color-mix(in srgb, 25% red, blue)" to 0xFF4000BF,
+            "color-mix(in srgb, red, blue 75%)" to 0xFF4000BF,
+            "COLOR-MIX(IN SRGB, RED, BLUE)" to 0xFF800080,
+            // Transparent fades the other without darkening it.
+            "color-mix(in srgb, white 80%, transparent)" to 0xCCFFFFFF,
+            "color-mix(in srgb,rgb(0 0 255 / 50%) 50%,transparent)" to 0x400000FF,
+            // Short of 100% the mix is that much more transparent; beyond, the shares are scaled down.
+            "color-mix(in srgb, red 30%, blue 30%)" to 0x99800080,
+            "color-mix(in srgb, red 80%, blue 80%)" to 0xFF800080,
+            "color-mix(in srgb, color-mix(in srgb, white, black) 50%, white)" to 0xFFC0C0C0,
+        )
+        for ((value, argb) in mixed) assertEquals(value, argb.toInt(), cssColor(value))
+    }
+
+    @Test fun leavesAMixCssCannotRead() {
+        fun nested(depth: Int) = "color-mix(in srgb, ".repeat(depth) + "red" + ", blue)".repeat(depth)
+        assertEquals(0xFF800080.toInt(), cssColor(nested(1)))
+        assertTrue(cssColor(nested(8)) != null)
+        val written = listOf(
+            "color-mix(in oklab, red, blue)",
+            "color-mix(srgb, red, blue)",
+            "color-mix(red, blue)",
+            "color-mix(in srgb, red)",
+            "color-mix(in srgb, red, blue, green)",
+            "color-mix(in srgb, red 0%, blue 0%)",
+            "color-mix(in srgb, red 101%, blue)",
+            "color-mix(in srgb, red -1%, blue)",
+            "color-mix(in srgb, red 50, blue)",
+            "color-mix(in srgb, red 50% 50%, blue)",
+            "color-mix(in srgb, 50% 50%, blue)",
+            "color-mix(in srgb, (red, blue)",
+            "color-mix(in srgb, bluish, blue)",
+            nested(9),
+        )
+        for (value in written) assertNull(value, cssColor(value))
+    }
+
+    @Test fun thePhonesColoursAreCustomPropertiesOnTheRoot() {
+        val css = WidgetCss.parse(
+            """
+            .widget {
+              background: color-mix(in srgb, var(--sys-surface-container-low) 80%, transparent);
+              color: var(--sys-on-surface);
+            }
+            .secondary { color: var(--sys-unknown, gray) }
+            """.trimIndent(),
+            Phone,
+        )
+        assertEquals(0xCCF3F4F0.toInt(), css.day(InkRole.Ground))
+        assertEquals(0xCC1B1C1B.toInt(), css.night(InkRole.Ground))
+        assertEquals(0xFF1B1C1B.toInt(), css.day(InkRole.Words))
+        assertEquals(0xFFE3E2E0.toInt(), css.night(InkRole.Words))
+        assertEquals(GRAY, css.day(InkRole.Quiet))
+        assertEquals(emptyList<CssProblem>(), css.problems)
+    }
+
+    @Test fun theSheetsOwnCustomPropertiesReplaceThePhones() {
+        val onRoot = WidgetCss.parse(":root { --sys-on-surface: red }\n.widget { color: var(--sys-on-surface) }", Phone)
+        assertEquals(RED, onRoot.day(InkRole.Words))
+        assertEquals(RED, onRoot.night(InkRole.Words))
+        val onPart = WidgetCss.parse(".play { --sys-on-surface: blue; color: var(--sys-on-surface) }", Phone)
+        assertEquals(BLUE, onPart.day(InkRole.OnPlay))
+        val without = WidgetCss.parse(".widget { color: var(--sys-on-surface) }")
+        assertNull(without.day(InkRole.Words))
+        assertEquals(listOf(CssProblem(1, Kind.Unset, "var(--sys-on-surface)")), without.problems)
+    }
+
     @Test fun amselsOwnSheetHoldsAmselsColours() {
         val css = WidgetCss.parse(WidgetCss.Amsel)
         assertEquals(emptyList<CssProblem>(), css.problems)
@@ -295,7 +366,7 @@ class WidgetCssTest {
         val random = Random(SEED)
         repeat(FUZZED) {
             val sheet = random.sheet()
-            val css = WidgetCss.parse(sheet)
+            val css = WidgetCss.parse(sheet, Phone)
             val lines = sheet.count { it == '\n' } + 1
             for (problem in css.problems) assertTrue(sheet, problem.line in 1..lines)
         }
@@ -333,12 +404,23 @@ class WidgetCssTest {
         }
     }
 
-    private fun Random.value(depth: Int): String = when (nextInt(if (depth > 2) 4 else 5)) {
+    private fun Random.value(depth: Int): String = when (nextInt(if (depth > 2) 4 else 6)) {
         0 -> listOf("rgb", "rgba").random(this) + arguments("", "%")
         1 -> listOf("hsl", "hsla").random(this) + arguments("deg", "grad", "rad", "turn", "")
         2 -> "#" + List(nextInt(10)) { "0123456789abcdefg".random(this) }.joinToString("")
         3 -> number() + listOf("", "px", "dp", "%").random(this)
-        else -> "var(--" + "abc".random(this) + (if (nextBoolean()) ", " + value(depth + 1) else "") + ")"
+        4 -> "color-mix(" + FuzzedSpaces.random(this) + ", " + share(depth) + ", " + share(depth) + ")"
+        else -> "var(--" + FuzzedNames.random(this) + (if (nextBoolean()) ", " + value(depth + 1) else "") + ")"
+    }
+
+    /** A colour in a mix, perhaps with a share before or after it. */
+    private fun Random.share(depth: Int): String {
+        val share = number() + "%"
+        return when (nextInt(3)) {
+            0 -> value(depth + 1)
+            1 -> share + " " + value(depth + 1)
+            else -> value(depth + 1) + " " + share
+        }
     }
 
     /** Three arguments and perhaps an alpha, the first in one of [units], written either way CSS writes them. */
@@ -359,8 +441,15 @@ class WidgetCssTest {
     private companion object {
         const val SEED = 7L
         const val FUZZED = 4_000
+        val Phone = SystemTokens(
+            day = mapOf("--sys-surface-container-low" to "#f3f4f0", "--sys-on-surface" to "#1b1c1b"),
+            night = mapOf("--sys-surface-container-low" to "#1b1c1b", "--sys-on-surface" to "#e3e2e0"),
+        )
         val FuzzedParts = listOf(".widget", ".play", ".button", ":root", ".bird", ".title", ".widget, .play")
-        val FuzzedProperties = listOf("background", "color", "border-radius", "display", "--a", "--b")
+        val FuzzedProperties =
+            listOf("background", "color", "border-radius", "display", "--a", "--b", "--sys-on-surface")
+        val FuzzedNames = listOf("a", "b", "c", "sys-on-surface")
+        val FuzzedSpaces = listOf("in srgb", "in oklab", "")
         const val GREEN = 0xFF008000.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
         const val BLACK = 0xFF000000.toInt()

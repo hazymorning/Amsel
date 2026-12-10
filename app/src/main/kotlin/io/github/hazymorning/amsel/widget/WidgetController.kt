@@ -65,8 +65,8 @@ class WidgetController(
 
     val views: WidgetViews get() = render.views
 
-    /** The style sheet for Amsel's own colours; the widgets follow an edit once typing pauses. */
-    internal val css = WidgetCssState(store, scope, ::restyle)
+    /** The style sheet for Amsel's own colours, read with the phone's colours as they are at each draw. */
+    internal val css = WidgetCssState(store, scope, { SystemTokens.of(context) }, ::restyle)
 
     private val setups = MutableStateFlow<Map<Int, WidgetSetup>>(emptyMap())
     private val _contents = MutableStateFlow<Map<String, WidgetContent>?>(null)
@@ -116,6 +116,7 @@ class WidgetController(
                 }
         }
         wallpaper.listen(true)
+        palette.listen(true)
     }
 
     /** From [WidgetRefreshJobService]: reads the speakers unless the socket is open, and waits for the redraw. */
@@ -157,6 +158,11 @@ class WidgetController(
         if (setups.value.values.any { it.style == WidgetStyle.Clear }) restyle()
     }
 
+    /** A sheet that reads the phone's colours follows them: Android changes them with the configuration. */
+    private val palette = ConfigurationListener(context) {
+        scope.launch { if (css.recoloured()) restyle() }
+    }
+
     /** Draws what shows again, as after Amsel's theme or the wallpaper changed. */
     fun restyle() {
         scope.launch { drawing.withLock { _contents.value?.let { drawLocked(it) } } }
@@ -194,6 +200,7 @@ class WidgetController(
         following = null
         plan.cancelAll()
         wallpaper.listen(false)
+        palette.listen(false)
     }
 
     /** Before the first draw in this process, draws stored content as not playing ([WidgetContent.atRest]). */

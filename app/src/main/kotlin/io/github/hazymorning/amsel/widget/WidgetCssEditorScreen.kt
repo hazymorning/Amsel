@@ -1,14 +1,20 @@
 package io.github.hazymorning.amsel.widget
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,7 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -41,10 +50,13 @@ import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.components.FieldNote
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
+import io.github.hazymorning.amsel.ui.components.PrimaryButton
 import io.github.hazymorning.amsel.ui.components.ScrollEdges
-import io.github.hazymorning.amsel.ui.components.SecondaryButton
+import io.github.hazymorning.amsel.ui.components.SheetQuestion
+import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.screens.settings.PageHint
+import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -58,19 +70,56 @@ internal fun WidgetCssEditorRoute(navigator: Navigator) {
     val graph = context.graph
     val app = context.applicationContext
     val viewModel = viewModel {
-        WidgetCssEditorViewModel(graph.widgets) { withContext(Dispatchers.IO) { wallpaperColor(app)?.let(::Color) } }
+        WidgetCssEditorViewModel(graph.widgets, graph.messages) {
+            withContext(Dispatchers.IO) { wallpaperColor(app)?.let(::Color) }
+        }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    WidgetCssEditorScreen(viewModel.text, state, viewModel::edit, viewModel::reset, navigator::back)
+    var leaving by remember { mutableStateOf(false) }
+    val changed = viewModel.changed
+    BackHandler(changed) { leaving = true }
+    WidgetCssEditorScreen(
+        viewModel.text,
+        state,
+        changed = changed,
+        resettable = viewModel.resettable,
+        onEdit = viewModel::edit,
+        onApply = viewModel::apply,
+        onReset = viewModel::reset,
+        onBack = { if (changed) leaving = true else navigator.back() },
+    )
+    if (!leaving) return
+    AmselSheet(onDismiss = { leaving = false }) {
+        SheetQuestion(
+            title = stringResource(R.string.widget_css_leave),
+            question = stringResource(R.string.widget_css_leave_question),
+            primary = stringResource(R.string.widget_css_apply),
+            onPrimary = {
+                close {
+                    viewModel.apply()
+                    navigator.back()
+                }
+            },
+            secondary = stringResource(R.string.widget_css_discard),
+            onSecondary = { close(navigator::back) },
+        )
+    }
 }
 
-/** The widgets stay in sight while typing, unless the room above the keyboard is too small for them and the sheet. */
+/**
+ * The widgets stay in sight while typing, unless the room above the keyboard is too small for them and the sheet.
+ * Only Apply changes the widgets on the home screen.
+ */
 @Composable
 internal fun WidgetCssEditorScreen(
     /** Null until read. */
     text: String?,
     state: WidgetCssEditorUiState,
+    /** The page's sheet differs from the widgets'. */
+    changed: Boolean,
+    resettable: Boolean,
     onEdit: (String) -> Unit,
+    onApply: () -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -78,35 +127,50 @@ internal fun WidgetCssEditorScreen(
     val scroll = rememberScrollState()
     val title = stringResource(R.string.widget_css)
     MaterialScreen(modifier, narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).imePadding()) {
-            val pinned = maxHeight >= PinnedFrom
-            if (!pinned) ScrollEdges(scroll)
-            Column(Modifier.fillMaxSize()) {
-                if (pinned) Stage(state)
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(scroll)
-                        .padding(bottom = insets.calculateBottomPadding() + Space.ListEnd),
-                ) {
-                    if (!pinned) Stage(state)
-                    PageHint(stringResource(R.string.widget_css_intro), Modifier.padding(top = Space.Group))
-                    if (text != null) {
-                        SheetField(text, state.problems, onEdit)
-                        Problems(state.problems)
-                    }
-                    PageHint(stringResource(R.string.widget_css_parts), Modifier.padding(top = Space.Group))
-                    if (text != null && text != WidgetCss.Amsel) {
-                        SecondaryButton(
-                            stringResource(R.string.widget_css_reset),
-                            onReset,
-                            Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth(),
-                        )
+        // Apply stands above the dock, or above the keyboard where that covers the dock.
+        val foot = WindowInsets.ime.union(WindowInsets(bottom = insets.calculateBottomPadding()))
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = insets.calculateTopPadding())
+                .windowInsetsPadding(foot.only(WindowInsetsSides.Bottom)),
+        ) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val pinned = maxHeight >= PinnedFrom
+                if (!pinned) ScrollEdges(scroll)
+                Column(Modifier.fillMaxSize()) {
+                    if (pinned) Stage(state)
+                    Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = Space.Group)) {
+                        if (!pinned) Stage(state)
+                        PageHint(stringResource(R.string.widget_css_intro), Modifier.padding(top = Space.Group))
+                        if (text != null) {
+                            SheetField(text, state.problems, onEdit)
+                            Problems(state.problems)
+                        }
+                        PageHint(stringResource(R.string.widget_css_parts), Modifier.padding(top = Space.Group))
+                        if (resettable) ResetAction(onReset)
                     }
                 }
             }
+            PrimaryButton(
+                stringResource(R.string.widget_css_apply),
+                onClick = onApply,
+                enabled = changed,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Keyline.Margin, vertical = Space.S4),
+            )
         }
     }
+}
+
+/** Quiet, as Home's reset: it is seldom wanted, and Undo brings back what it replaced. */
+@Composable
+private fun ResetAction(onReset: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    TextAction(
+        stringResource(R.string.widget_css_reset),
+        onReset,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
@@ -193,5 +257,5 @@ private data class ProblemLines(val lines: Set<Int>, val color: Color) : VisualT
 private const val SHOWN_PROBLEMS = 5
 private const val QUOTED = 40
 
-/** The widgets and about ten lines of the sheet. */
-private val PinnedFrom = 460.dp
+/** The widgets and about seven lines of the sheet. */
+private val PinnedFrom = 400.dp

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_name_button">Taste</string>
     <string name="widget_name_buttons">Tastenreihe</string>
     <string name="widget_name_now_playing">Läuft gerade</string>
@@ -77,8 +77,14 @@
     <string name="widget_css_own">Eigenes CSS</string>
     <string name="widget_css_intro">Die Farben deiner Widgets in CSS, solange nichts spielt, und im Aussehen Punkte auch, während Musik läuft. Farben des Handys und Transparent behalten ihre. Ecken und die Amsel gelten für jedes Aussehen.</string>
     <string name="widget_css_field">Stylesheet</string>
-    <string name="widget_css_parts">.widget: background, color, border-radius (bis 32px, ab Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nNachts: @media (prefers-color-scheme: dark)</string>
-    <string name="widget_css_reset">Amsels Farben verwenden</string>
+    <string name="widget_css_parts" formatted="false" tools:ignore="TypographyDashes">.widget: background, color, border-radius (bis 32px, ab Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nNachts: @media (prefers-color-scheme: dark)\nDie Farben deines Handys: var(--sys-…) mit den Namen von Material, etwa var(--sys-on-surface)\nGemischt: color-mix(in srgb, a 80%, b)</string>
+    <string name="widget_css_apply">Anwenden</string>
+    <string name="widget_css_applied">Widget-Stil angewendet</string>
+    <string name="widget_css_reset">Widget-Stil zurücksetzen</string>
+    <string name="widget_css_reset_done">Widget-Stil zurückgesetzt</string>
+    <string name="widget_css_leave">Änderungen anwenden?</string>
+    <string name="widget_css_leave_question">Deine Widgets zeigen noch den bisherigen Stil.</string>
+    <string name="widget_css_discard">Verwerfen</string>
     <string name="widget_css_part">Zeile %1$d: „%2$s“ ist kein Teil des Widgets.</string>
     <string name="widget_css_property">Zeile %1$d: „%2$s“ wirkt hier nicht.</string>
     <string name="widget_css_value">Zeile %1$d: Amsel kann „%2$s“ nicht lesen.</string>

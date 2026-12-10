@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_name_button">Button</string>
     <string name="widget_name_buttons">Buttons</string>
     <string name="widget_name_now_playing">Now playing</string>
@@ -77,8 +77,14 @@
     <string name="widget_css_own">Your own CSS</string>
     <string name="widget_css_intro">Your widgets\' colours in CSS while nothing plays, and in the Dots look while music plays. Phone colours and Clear keep theirs. Corners and the blackbird apply to every look.</string>
     <string name="widget_css_field">Style sheet</string>
-    <string name="widget_css_parts">.widget: background, color, border-radius (up to 32px, from Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nAt night: @media (prefers-color-scheme: dark)</string>
-    <string name="widget_css_reset">Use Amsel\'s colours</string>
+    <string name="widget_css_parts" formatted="false" tools:ignore="TypographyDashes">.widget: background, color, border-radius (up to 32px, from Android 12)\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nAt night: @media (prefers-color-scheme: dark)\nYour phone\'s colours: var(--sys-…) with Material\'s names, such as var(--sys-on-surface)\nMixed: color-mix(in srgb, a 80%, b)</string>
+    <string name="widget_css_apply">Apply</string>
+    <string name="widget_css_applied">Widget style applied</string>
+    <string name="widget_css_reset">Reset widget style</string>
+    <string name="widget_css_reset_done">Widget style reset</string>
+    <string name="widget_css_leave">Apply your changes?</string>
+    <string name="widget_css_leave_question">Your widgets still show the style from before.</string>
+    <string name="widget_css_discard">Discard</string>
     <string name="widget_css_part">Line %1$d: “%2$s” is not a part of the widget.</string>
     <string name="widget_css_property">Line %1$d: “%2$s” does nothing here.</string>
     <string name="widget_css_value">Line %1$d: Amsel can\'t read “%2$s”.</string>

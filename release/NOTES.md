@@ -2,7 +2,7 @@
 
 ## New
 
-- Your own widget colours in CSS, under Appearance, Widget style.
+- Your own widget colours in CSS, your phone's colours among them, under Appearance, Widget style.
 
 ## Better
 
@@ -11,3 +11,4 @@
 ## Fixed
 
 - A widget opens Now Playing only while its speaker plays.
+- Sheet titles keep the dots of Ä, Ö and Ü.

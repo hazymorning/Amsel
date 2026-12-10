@@ -175,6 +175,16 @@ fun Modifier.capToBaseline(style: TextStyle, top: Boolean = true, bottom: Boolea
         layout(placeable.width, end - trim) { placeable.place(0, -trim) }
     }
 
+/** What [capToBaseline] trims above the first line's cap top; accents and ascenders ("Ä", "l") draw there. */
+@Composable
+fun aboveCap(style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(style, density) {
+        with(density) { measurer.measure("H", style).firstBaseline.toDp() - capHeight(style) }
+    }
+}
+
 /** One-line text laid out from its highest glyph to its lowest, for text without capitals ("or"). */
 @Composable
 fun Modifier.trimToGlyphHeight(text: String, style: TextStyle): Modifier {

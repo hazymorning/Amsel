@@ -30,6 +30,7 @@ import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.sheetEnd
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Keyline
@@ -131,7 +132,7 @@ private fun LicenceText(part: ThirdParty) {
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .sheetScroll()
             .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
     ) {
         SheetHeader(stringResource(part.licence))

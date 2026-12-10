@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -27,6 +27,7 @@ import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
 import io.github.hazymorning.amsel.ui.components.sheetEnd
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.SpokenWord
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Space
@@ -39,9 +40,12 @@ import kotlinx.coroutines.flow.first
 internal fun WhatSheetContent(current: SectionOption, spoken: SpokenWord, onSelect: (SectionOption) -> Unit) {
     val scroll = rememberScrollState()
     val chosenMiddle = remember { mutableIntStateOf(UNPLACED) }
+    // The sheet's own height: the scroll reaches above it for the title's accents.
+    val shown = remember { mutableIntStateOf(UNPLACED) }
     LaunchedEffect(Unit) {
-        val middle = snapshotFlow { chosenMiddle.intValue }.first { it != UNPLACED }
-        scroll.scrollTo(middle - scroll.viewportSize / 2)
+        val (middle, height) = snapshotFlow { chosenMiddle.intValue to shown.intValue }
+            .first { (middle, height) -> middle != UNPLACED && height != UNPLACED }
+        scroll.scrollTo(middle - height / 2)
     }
     val between = with(LocalDensity.current) { spaced(Space.Group) }
     val groups = remember(current, spoken) {
@@ -50,7 +54,8 @@ internal fun WhatSheetContent(current: SectionOption, spoken: SpokenWord, onSele
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(scroll)
+            .onSizeChanged { shown.intValue = it.height }
+            .sheetScroll(scroll)
             .selectableGroup()
             .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
     ) {
