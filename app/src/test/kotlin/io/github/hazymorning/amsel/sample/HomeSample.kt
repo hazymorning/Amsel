@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.SpokenWord
 import io.github.hazymorning.amsel.ui.screens.home.HomeUiState
+import io.github.hazymorning.amsel.ui.screens.home.PinSectionUi
 import io.github.hazymorning.amsel.ui.screens.home.SectionUi
 
 object HomeSample {
@@ -118,6 +119,21 @@ object HomeSample {
     )
 
     val nothingShown = HomeUiState(listOf(noPins), libraryEmpty = false)
+
+    // Four pins show as four covers two by two, one as its own cover, none as the pin.
+    val pinSections = listOf(
+        pins.items.take(4).let { first ->
+            val covers = first.mapNotNull { it.art }
+            PinSectionUi("s1", null, first.map { it.title }, covers.first().copy(quarters = covers))
+        },
+        PinSectionUi(
+            "s9",
+            "Books",
+            listOf(SpokenSample.mobyDick.title, SpokenSample.annaKarenina.title),
+            SpokenSample.mobyDick.art,
+        ),
+        PinSectionUi("s10", "For the kids", emptyList(), null),
+    )
 
     val noSections = HomeUiState()
 

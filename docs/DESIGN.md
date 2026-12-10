@@ -204,8 +204,13 @@ press on a section's title, or on any free spot (as on the phone's home screen; 
 own long press), opens Edit Home, as Settings' Home row does as a page of its own. A section whose
 title is hidden stands 32 under the one before, not a heading's room. Edit Home names itself in a slim bar with Done. There a section is its title, its sentence and ⋯
 (Remove): a tap on the title renames it, a held press on the title or the sentence picks the section
-up, and in Pinned a held press on a pin picks the pin up, the others making way; TalkBack moves both
-through their actions. Pinned shows every pin there, so each can be put in its place. Search
+up, and in a section of pins a held press on a pin picks the pin up, the others making way; TalkBack
+moves both through their actions. A section of pins shows every pin there, so each can be put in its
+place. Pin to Home asks where: each section of pins, by its title, its first pins' names and their
+covers two by two, then New section, which takes a name and adds a grid after the last section of
+pins. Each section holds its own pins, a pin one section at most; Unpin takes it from where it is. A
+section that goes with its pins, removed or given another choice, says so with Undo; Reset keeps the
+sections that hold pins. Search
 is a section too: Search's field at rest between the margins, with no heading; a tap opens Search,
 the keyboard up. Home ends 48 above the dock, a section's distance, as if the dock were the next
 section.

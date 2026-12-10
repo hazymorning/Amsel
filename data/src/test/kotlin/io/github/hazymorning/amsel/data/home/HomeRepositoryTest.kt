@@ -1,6 +1,8 @@
 package io.github.hazymorning.amsel.data.home
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import io.github.hazymorning.amsel.api.MaConnectionException
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -53,7 +55,12 @@ class HomeRepositoryTest {
         }
     }
 
-    private class Env(val repo: HomeRepository, val loader: FakeLoader, val serverId: MutableStateFlow<String?>)
+    private class Env(
+        val repo: HomeRepository,
+        val loader: FakeLoader,
+        val serverId: MutableStateFlow<String?>,
+        val store: DataStore<Preferences>,
+    )
 
     private fun withRepo(
         server: String? = "server-a",
@@ -68,7 +75,7 @@ class HomeRepositoryTest {
             }
             val ids = MutableStateFlow(server)
             val repo = HomeRepository(loader, HomeLayoutStore(store), snapshotFile, ids, scope, speakers)
-            withTimeout(10_000) { block(Env(repo, loader, ids)) }
+            withTimeout(10_000) { block(Env(repo, loader, ids, store)) }
         } finally {
             scope.coroutineContext[Job]!!.cancelAndJoin()
         }
@@ -226,23 +233,46 @@ class HomeRepositoryTest {
         assertEquals("library://album/${option.name}/1", env.repo.items.value!!.getValue(option).items.single().uri)
     }
 
-    @Test fun pinningShowsThePinAndStoresIt() = withRepo { env ->
+    @Test fun pinningShowsThePinInItsSectionAndStoresIt() = withRepo { env ->
         env.repo.load()
         env.repo.edit { it.remove("s1") }
-        env.repo.pin("library://album/7")
-        val layout = env.repo.layout.first { it?.pinned?.isNotEmpty() == true }!!
-        assertEquals(SectionOption.Pinned, layout.sections.first().option)
+        env.repo.pinToNew("library://album/7", "Mine")
+        val made = env.repo.layout.value!!.sections.first()
+        assertEquals(SectionOption.Pinned, made.option)
+        assertEquals("Mine", made.title)
         assertTrue(env.repo.isPinned("library://album/7"))
-        assertEquals(
-            listOf("library://album/7"),
-            env.repo.items.value!!.getValue(SectionOption.Pinned).items.map {
-                it.uri
-            },
-        )
+        assertEquals(listOf("library://album/7"), env.repo.pinsShown())
+        env.repo.pin("library://album/8", made.id)
+        assertEquals(listOf("library://album/8", "library://album/7"), env.repo.pinsShown())
         env.repo.unpin("library://album/7")
-        assertFalse(env.repo.layout.first { it?.pinned?.isEmpty() == true }!!.isPinned("library://album/7"))
-        assertTrue(env.repo.items.value!!.getValue(SectionOption.Pinned).items.isEmpty())
+        assertFalse(env.repo.isPinned("library://album/7"))
+        assertEquals(listOf("library://album/8"), env.repo.pinsShown())
+        assertEquals(listOf("library://album/8"), HomeLayoutStore(env.store).layout("server-a").sections.first().pins)
     }
+
+    @Test fun seeAllListsTheSectionsOwnPins() = withRepo { env ->
+        env.repo.load()
+        env.repo.pin("library://album/1", "s1")
+        env.repo.pinToNew("library://album/2", "Mine")
+        val mine = env.repo.layout.value!!.sections.single { it.title == "Mine" }.id
+        assertEquals(listOf("library://album/2"), env.repo.all(SectionOption.Pinned, 500, mine).items.map { it.uri })
+        assertEquals(listOf("library://album/1"), env.repo.all(SectionOption.Pinned, 500, "s1").items.map { it.uri })
+    }
+
+    @Test fun aSectionOfPinsBroughtBackShowsItsPinsAfterAReload() = withRepo { env ->
+        env.repo.load()
+        env.repo.pinToNew("library://album/1", "Mine")
+        env.repo.pin("library://album/2", "s1")
+        val mine = env.repo.layout.value!!.sections.indexOfFirst { it.title == "Mine" }
+        val section = env.repo.layout.value!!.sections[mine]
+        env.repo.edit { it.remove(section.id) }
+        env.repo.refresh()
+        assertEquals(listOf("library://album/2"), env.repo.pinsShown())
+        env.repo.edit { it.restore(section, mine) }
+        assertEquals(setOf("library://album/1", "library://album/2"), env.repo.pinsShown().toSet())
+    }
+
+    private fun HomeRepository.pinsShown() = items.value!!.getValue(SectionOption.Pinned).items.map { it.uri }
 
     @Test fun seeAllAsksForMoreWithoutTouchingTheSnapshot() = withRepo { env ->
         env.repo.load()

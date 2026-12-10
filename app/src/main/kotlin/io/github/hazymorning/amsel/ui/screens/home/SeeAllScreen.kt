@@ -141,11 +141,18 @@ private fun SeeAllSkeleton(albums: Boolean, insets: PaddingValues, modifier: Mod
 
 private const val PLACEHOLDERS = 12
 
+/** [section]: the section of pins whose pins it lists. */
 @Composable
-fun SeeAllRoute(navigator: Navigator, option: SectionOption, modifier: Modifier = Modifier, title: String? = null) {
+fun SeeAllRoute(
+    navigator: Navigator,
+    option: SectionOption,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    section: String? = null,
+) {
     val graph = LocalContext.current.graph
     val viewModel = viewModel {
-        SeeAllViewModel(option, graph.data.home, { graph.data.home.all(it, SEE_ALL) }, graph.mapper::media)
+        SeeAllViewModel(option, graph.data.home, { graph.data.home.all(it, SEE_ALL, section) }, graph.mapper::media)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current

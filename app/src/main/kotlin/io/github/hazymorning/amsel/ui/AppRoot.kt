@@ -293,7 +293,7 @@ private fun RouteContent(route: Route, navigator: Navigator) {
         is Route.Audiobook -> AudiobookRoute(navigator, route.key)
         is Route.Podcast -> PodcastRoute(navigator, route.key)
         is Route.SimilarSongs -> SimilarSongsRoute(navigator, route.key, route.title)
-        is Route.SeeAll -> SeeAllRoute(navigator, route.option, title = route.title)
+        is Route.SeeAll -> SeeAllRoute(navigator, route.option, title = route.title, section = route.section)
         Route.Settings -> SettingsRoute(navigator)
         Route.SettingsPlace -> SettingsRoute(navigator, asPlace = true)
         Route.Bar -> BarRoute(navigator)

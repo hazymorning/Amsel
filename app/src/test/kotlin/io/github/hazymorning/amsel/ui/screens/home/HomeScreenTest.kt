@@ -66,8 +66,8 @@ class HomeScreenTest {
             calls += "move $id $index"
         }
 
-        override fun arrangePins(order: List<String>) {
-            calls += "arrange " + order.joinToString(" ") { it.removePrefix("library://") }
+        override fun arrangePins(id: String, order: List<String>) {
+            calls += "arrange $id " + order.joinToString(" ") { it.removePrefix("library://") }
         }
 
         override fun setTitle(id: String, title: String?) {
@@ -284,7 +284,7 @@ class HomeScreenTest {
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf("arrange album/3 playlist/1 radio/1 artist/2 album/1 album/2"), editor.calls)
+        assertEquals(listOf("arrange s1 album/3 playlist/1 radio/1 artist/2 album/1 album/2"), editor.calls)
     }
 
     @Test fun talkBackMovesAPin() {

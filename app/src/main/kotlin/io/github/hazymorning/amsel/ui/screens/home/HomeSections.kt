@@ -136,7 +136,7 @@ internal fun Sections(
                     onSearch = if (state.editing) ({}) else onSearch,
                     onMoveUp = { editor.moveUp(section.id) }.takeIf { i > 0 },
                     onMoveDown = { editor.moveDown(section.id) }.takeIf { i < sections.lastIndex },
-                    onArrange = editor::arrangePins,
+                    onArrange = { editor.arrangePins(section.id, it) },
                 ),
                 reorder = reorder,
                 modifier = placement,

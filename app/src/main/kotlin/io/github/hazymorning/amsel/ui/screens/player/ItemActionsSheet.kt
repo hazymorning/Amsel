@@ -192,6 +192,7 @@ fun ItemActionsRoute(target: ActionTarget, navigator: Navigator, onClose: (next:
                 ItemAction.TransferPlayback -> AppSheet.Transfer
                 ItemAction.Dj -> AppSheet.Dj
                 ItemAction.RemoveFromPlaylist -> (target as? ActionTarget.Track)?.let(AppSheet::RemoveFromPlaylist)
+                ItemAction.PinToHome -> (target as? ActionTarget.Media)?.let { AppSheet.Pin(it.item) }
                 ItemAction.RemoveDownload -> (target as? ActionTarget.Media)?.let { AppSheet.RemoveDownload(it.item) }
                 ItemAction.Download -> (target as? ActionTarget.Media)?.let { app.beforeDownload(it.item) }
                 else -> null

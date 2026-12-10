@@ -79,6 +79,11 @@
     <string name="home_action_unpin">Von der Startseite lösen</string>
     <string name="home_pinned">An die Startseite angeheftet</string>
     <string name="home_unpinned">Von der Startseite gelöst</string>
+    <string name="home_pin_new">Neuer Abschnitt</string>
+    <string name="home_pin_create">Erstellen</string>
+    <string name="home_pin_none">Noch nichts angeheftet</string>
+    <string name="home_section_removed">Abschnitt entfernt</string>
+    <string name="home_pins_removed">Angeheftetes entfernt</string>
 
     <string name="home_edit_failed">Die Startseite konnte nicht geändert werden</string>
     <string name="home_edit_rename">Name des Abschnitts</string>

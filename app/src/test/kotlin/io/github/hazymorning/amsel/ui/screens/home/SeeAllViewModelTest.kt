@@ -93,11 +93,11 @@ class SeeAllViewModelTest {
     }
 
     @Test fun aPinTakenBackLeavesThePage() {
-        home.layout.value = HomeLayout(pinned = listOf("library://album/A", "library://album/B"))
+        home.layout.value = HomeLayout().pin("library://album/B", "s1").pin("library://album/A", "s1")
         var asks = 0
         val vm = viewModel(SectionOption.Pinned) {
             asks++
-            SectionItems(home.layout.value!!.pinned.map { item("album", it.substringAfterLast('/')) })
+            SectionItems(home.layout.value!!.pins(500, "s1").map { item("album", it.substringAfterLast('/')) })
         }
         assertEquals(listOf("A", "B"), vm.state.value.items.map { it.title })
         home.layout.value = home.layout.value!!.unpin("library://album/A")

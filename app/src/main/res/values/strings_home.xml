@@ -79,6 +79,11 @@
     <string name="home_action_unpin">Unpin from Home</string>
     <string name="home_pinned">Pinned to Home</string>
     <string name="home_unpinned">Unpinned from Home</string>
+    <string name="home_pin_new">New section</string>
+    <string name="home_pin_create">Create</string>
+    <string name="home_pin_none">Nothing pinned yet</string>
+    <string name="home_section_removed">Section removed</string>
+    <string name="home_pins_removed">Pins removed</string>
 
     <string name="home_edit_failed">Couldn’t change Home</string>
     <string name="home_edit_rename">Section name</string>
