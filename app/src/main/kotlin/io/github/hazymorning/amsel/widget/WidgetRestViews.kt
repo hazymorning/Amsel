@@ -19,6 +19,8 @@ internal class WidgetRestViews(
     private val tone: WidgetColors,
     private val ink: WidgetInk?,
     private val words: WidgetWordsViews,
+    /** The style sheet can leave the bird out ([WidgetCss.showsBird]). */
+    private val showsBird: Boolean,
     private val px: (Float) -> Int,
 ) {
     private val reason = restLine(context, look)
@@ -30,7 +32,7 @@ internal class WidgetRestViews(
         val across = if (row) inner - GAP - LEAST * RATIO else inner
         val said = if (fit.words == WidgetWords.None) null else said(fit, across, row)
         val wide = said?.let { wide(it, across).coerceAtMost(inner) } ?: 0f
-        val bird = bird(fit, inner, row, said, wide)
+        val bird = if (showsBird) bird(fit, inner, row, said, wide) else 0f
         val end = if (row && bird > 0f) PADDING + bird * RATIO + GAP else PADDING
         // As a card's and a line's words: the visible edge, not the box, meets the frame (WidgetDrawing.column).
         val top = if (row) PADDING - LEAD / 2 else PADDING - LEAD
@@ -47,7 +49,7 @@ internal class WidgetRestViews(
         }
         shows(R.id.widget_bird, bird > 0f)
         setInt(R.id.widget_bird, "setMaxHeight", px(bird))
-        glyphColor(context, R.id.widget_bird, tone.quiet, ink?.quiet)
+        glyphColor(context, R.id.widget_bird, tone.quiet, ink?.bird)
     }
 
     /** "Amsel" at [size] and [lines] of the reason under it. */

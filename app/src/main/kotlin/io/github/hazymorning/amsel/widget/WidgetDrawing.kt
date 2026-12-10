@@ -8,7 +8,6 @@ import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.navigation.DeepLink
-import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.WidgetSizes.ART_TO_WORDS
 import io.github.hazymorning.amsel.widget.WidgetSizes.BAR_CELL
 import io.github.hazymorning.amsel.widget.WidgetSizes.CELL_HEIGHT
@@ -32,22 +31,24 @@ internal class WidgetDrawing(
     clearInk: Boolean,
     private val taps: Boolean,
     private val nowPlaying: Boolean,
-    theme: ThemeMode,
+    theme: WidgetTheme,
 ) {
     private val playing = !look.resting
     private val configuration = context.resources.configuration
     private val pick = DayOrNight(
-        theme,
+        theme.mode,
         nightNow = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
     )
-    private val ground = WidgetBackground.of(setup.style, pictures.scheme.takeIf { playing }, clearInk, theme, pick)
+    private val scheme = pictures.scheme.takeIf { playing }
+    private val ground = WidgetBackground.of(setup.style, scheme, clearInk, theme.mode, pick, theme.css)
     private val tone = ground.tone
     private val ink = ground.ink
+    private val radius = theme.css.radius
     private val density = context.resources.displayMetrics.density
     private val rtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val cells = WidgetCellsViews(context, text, slots, id, setup, look, pictures, tone, ink, taps, ::px)
     private val words = WidgetWordsViews(context, text, look, tone, ink, ::px)
-    private val rest = WidgetRestViews(context, text, look, tone, ink, words, ::px)
+    private val rest = WidgetRestViews(context, text, look, tone, ink, words, theme.css.showsBird, ::px)
     private val backdrop =
         WidgetBackdropViews(context, pictures, tone, ink, pick, playing, fades = setup.style == WidgetStyle.Fade)
 
@@ -60,12 +61,12 @@ internal class WidgetDrawing(
         WidgetForm.Line, WidgetForm.Card, WidgetForm.Poster -> column(fit)
         WidgetForm.Bar -> bar(fit)
         WidgetForm.Player -> player(fit)
-        WidgetForm.Rest -> grounded(R.layout.widget_rest).apply { rest.fill(this, fit) }
+        WidgetForm.Rest -> grounded(R.layout.widget_rest, fit).apply { rest.fill(this, fit) }
     }
 
     private fun after(shown: List<IndexedSlot>) = setup.words == WidgetWordsPosition.After && shown.isNotEmpty()
 
-    private fun column(fit: WidgetFit) = grounded(R.layout.widget_column).apply {
+    private fun column(fit: WidgetFit) = grounded(R.layout.widget_column, fit).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
         val poster = fit.form == WidgetForm.Poster
@@ -101,7 +102,7 @@ internal class WidgetDrawing(
     private fun fade(wordsAtEnd: Boolean = false, wordsBelow: Boolean = false) =
         WidgetFade(fromRight = rtl != wordsAtEnd, fromBottom = wordsBelow)
 
-    private fun player(fit: WidgetFit) = grounded(R.layout.widget_player).apply {
+    private fun player(fit: WidgetFit) = grounded(R.layout.widget_player, fit).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
         backdrop(fade = null)
@@ -112,7 +113,7 @@ internal class WidgetDrawing(
         cellRows(shown, after, fit)
     }
 
-    private fun bar(fit: WidgetFit) = grounded(R.layout.widget_bar).apply {
+    private fun bar(fit: WidgetFit) = grounded(R.layout.widget_bar, fit).apply {
         val shown = cells.shown(fit)
         val after = after(shown)
         art(fit, cap = false)
@@ -136,7 +137,7 @@ internal class WidgetDrawing(
         cells.row(this, row, shown, R.layout.widget_cell_bar, inset = px((target - cell) / 2), cellSizePx(fit))
     }
 
-    private fun pad(fit: WidgetFit) = grounded(R.layout.widget_pad).apply {
+    private fun pad(fit: WidgetFit) = grounded(R.layout.widget_pad, fit).apply {
         val shown = cells.shown(fit)
         val rows = ceil(shown.size.toFloat() / fit.columns).toInt()
         val target = target(fit.cell, fit.height)
@@ -147,12 +148,20 @@ internal class WidgetDrawing(
         cells.pad(this, R.id.widget_pad, shown, fit.columns, inset = px((target - fit.cell) / 2), cellSizePx(fit))
     }
 
-    private fun grounded(@LayoutRes layout: Int) = RemoteViews(context.packageName, layout).apply { ground() }
+    private fun grounded(@LayoutRes layout: Int, fit: WidgetFit) =
+        RemoteViews(context.packageName, layout).apply { ground(fit) }
 
-    private fun RemoteViews.ground(clear: Boolean = false) {
-        val background = if (clear) R.drawable.widget_background_clear else ground.background
+    private fun RemoteViews.ground(fit: WidgetFit, clear: Boolean = false) {
+        // The style sheet's corners round the outline, which needs a square background to show them.
+        val corners = radius?.let { minOf(it, MOST_RADIUS, minOf(fit.width, fit.height) * ROUNDEST) }
+        val background = when {
+            clear -> R.drawable.widget_background_clear
+            corners != null -> ground.square
+            else -> ground.background
+        }
         setInt(android.R.id.background, "setBackgroundResource", background)
         paper(android.R.id.background, ink?.ground.takeUnless { clear })
+        corners(android.R.id.background, corners)
         setContentDescription(android.R.id.background, slots.summary(look))
         if (taps) setOnClickPendingIntent(android.R.id.background, opens())
     }
@@ -241,7 +250,7 @@ internal class WidgetDrawing(
         // A dotted cover lies on the look's ground, which shows between its dots.
         val dotted = pictures.dots[side]?.takeIf { slot == null && playing }
         val night = pictures.blanks[side]?.takeIf { face != null }
-        ground(clear = face != null)
+        ground(fit, clear = face != null)
         backdrop(fade(), hidden = face != null || dotted != null)
         shows(R.id.widget_face, face != null || dotted != null)
         shows(R.id.widget_face_night, night != null)
@@ -274,6 +283,12 @@ internal class WidgetDrawing(
     private fun px(dp: Float): Int = (dp * density).roundToInt().coerceAtLeast(0)
 
     private companion object {
+        /** About the roundest launcher's corners. */
+        const val MOST_RADIUS = 32f
+
+        /** Of the shorter side: never a circle, nor a cover clipped to one. */
+        const val ROUNDEST = 0.4f
+
         const val LARGE_GLYPH_FROM = 128f
         const val LARGE_GLYPH = 32f
 

@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.ColorRes
@@ -71,6 +72,19 @@ internal fun RemoteViews.paper(id: Int, ground: DayNightColor?) {
         setColorStateList(id, "setBackgroundTintList", null)
     } else {
         setColorStateList(id, "setBackgroundTintList", states(ground.day), states(ground.night))
+    }
+}
+
+/**
+ * From Android 12, the outline [id] clips to: [radius] in dp, or else the launcher's. Set on every draw, as a
+ * launcher can reapply onto a view that keeps an earlier outline.
+ */
+internal fun RemoteViews.corners(id: Int, radius: Float?) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (radius == null) {
+        setViewOutlinePreferredRadiusDimen(id, R.dimen.widget_radius)
+    } else {
+        setViewOutlinePreferredRadius(id, radius, TypedValue.COMPLEX_UNIT_DIP)
     }
 }
 

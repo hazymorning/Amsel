@@ -72,6 +72,7 @@ import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.ui.theme.applyNightMode
 import io.github.hazymorning.amsel.ui.theme.isNight
+import io.github.hazymorning.amsel.widget.WidgetCssEditorRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -302,6 +303,7 @@ private fun RouteContent(route: Route, navigator: Navigator) {
         Route.LibraryKinds -> LibraryKindsRoute(navigator)
         Route.HomeEdit -> HomeRoute(navigator, editOnly = true)
         Route.Appearance -> AppearanceRoute(navigator)
+        Route.WidgetCssEditor -> WidgetCssEditorRoute(navigator)
         Route.SleepTimer -> SleepTimerRoute(navigator)
         Route.Licences -> LicencesRoute(navigator)
         is Route.Again -> RouteContent(route.route, navigator)

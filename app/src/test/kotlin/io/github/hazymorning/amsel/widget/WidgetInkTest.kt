@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import androidx.core.graphics.ColorUtils
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +59,48 @@ class WidgetInkTest {
         }
     }
 
+    @Test fun amselsOwnSheetDrawsAsNoSheet() {
+        val amsels = WidgetCss.parse(WidgetCss.Amsel)
+        for (style in WidgetStyle.entries.filter { it.coverColours }) {
+            for (scheme in listOf(null, schemes.first())) {
+                assertEquals("$style", WidgetInk.of(style, scheme, both), WidgetInk.of(style, scheme, both, amsels))
+            }
+        }
+    }
+
+    /** What the sheet leaves out follows from what it sets, as Amsel's own colours follow from its paper and ink. */
+    @Test fun aSheetSetsAmselsOwnColoursAndTheRestFollows() {
+        val sheet = WidgetCss.parse(".widget { background: #203040; color: #f0e8d8 }")
+        val ink = WidgetInk.of(WidgetStyle.Colour, null, both, sheet)
+        assertEquals(DayNightColor(INK_GROUND, INK_GROUND), ink.ground)
+        assertEquals(DayNightColor(INK_WORDS, INK_WORDS), ink.words)
+        assertEquals(DayNightColor(QUIET_WORDS, QUIET_WORDS), ink.quiet)
+        assertEquals(ink.words, ink.glyph)
+        assertEquals(ink.words, ink.play)
+        assertEquals(ink.ground, ink.onPlay)
+        assertEquals(ink.quiet, ink.bird)
+        // The cover's colours stay the cover's.
+        val cover = schemes.first()
+        val covered = WidgetInk.of(WidgetStyle.Colour, cover, both, sheet)
+        assertEquals(WidgetInk.of(WidgetStyle.Colour, cover, both), covered)
+    }
+
+    @Test fun dotsKeepTheCoversAccentOnTheSheetsPaper() {
+        val sheet = WidgetCss.parse(".widget { background: #203040; color: #f0e8d8 }\n.play { background: red }")
+        val scheme = schemes.first()
+        val ink = WidgetInk.of(WidgetStyle.Dots, scheme, both, sheet)
+        assertEquals(INK_GROUND, ink.ground.day)
+        assertEquals(INK_WORDS, ink.words.night)
+        assertEquals(WidgetInk.of(WidgetStyle.Dots, scheme, both).play, ink.play)
+        assertEquals(RED, WidgetInk.of(WidgetStyle.Dots, null, both, sheet).play.day)
+    }
+
+    @Test fun theGlyphItWorksOutReadsOnTheSheetsPlayCell() {
+        val sheet = WidgetCss.parse(".widget { background: #fffbe6; color: #3a2e00 }\n.play { background: #e0b000 }")
+        val ink = WidgetInk.of(WidgetStyle.Colour, null, both, sheet)
+        reads("on play", ink.onPlay.day, ink.play.day, GLYPH)
+    }
+
     private fun withAlpha(colour: Int, along: Float) =
         ColorUtils.setAlphaComponent(colour, (WidgetFade.alpha(along) * 255).toInt())
 
@@ -68,5 +111,11 @@ class WidgetInkTest {
         /** Fade's words start within this share of its diagonal. */
         const val WORDS_START = 0.4f
         const val GLYPH = 3.0
+        const val INK_GROUND = 0xFF203040.toInt()
+        const val INK_WORDS = 0xFFF0E8D8.toInt()
+
+        /** The words at 64% of their opacity, as Amsel's secondary stands to its ink. */
+        const val QUIET_WORDS = 0xA3F0E8D8.toInt()
+        const val RED = 0xFFFF0000.toInt()
     }
 }

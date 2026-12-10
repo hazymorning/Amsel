@@ -7,24 +7,16 @@ import android.os.Build
 import android.util.LruCache
 import android.util.SizeF
 import android.widget.RemoteViews
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.os.BundleCompat
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import io.github.hazymorning.amsel.ui.theme.Day
-import io.github.hazymorning.amsel.ui.theme.Night
-import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal class WidgetRenderer(
-    private val context: Context,
-    private val images: ImageLoader,
-    private val theme: () -> ThemeMode = { ThemeMode.System },
-) {
+internal class WidgetRenderer(private val context: Context, private val images: ImageLoader) {
     val views = WidgetViews(context)
     private val manager = AppWidgetManager.getInstance(context)
     private val density get() = context.resources.displayMetrics.density
@@ -77,11 +69,12 @@ internal class WidgetRenderer(
         taps: Boolean = true,
         nowPlaying: Boolean = false,
         clearInk: Boolean? = null,
+        theme: WidgetTheme = WidgetTheme(),
     ): RemoteViews {
         val fits = sizes.map { views.fit(it.width, it.height, kind, setup, look) }
-        val pictures = pictures(setup, look, fits, faces(setup, fits))
+        val pictures = pictures(setup, look, fits, faces(setup, fits), theme.css)
         val ink = setup.style == WidgetStyle.Clear && (clearInk ?: wallpaperWantsDarkText(context))
-        return views.build(id, setup, look, fits, pictures, ink, taps, nowPlaying, theme())
+        return views.build(id, setup, look, fits, pictures, ink, taps, nowPlaying, theme)
     }
 
     private suspend fun pictures(
@@ -89,6 +82,7 @@ internal class WidgetRenderer(
         look: WidgetContent,
         fits: List<WidgetFit>,
         faces: Map<String, Bitmap>,
+        css: WidgetCss,
     ): WidgetBitmaps {
         val playing = !look.resting
         val style = setup.style
@@ -98,7 +92,7 @@ internal class WidgetRenderer(
         val large = look.artLarge ?: look.art
         val sides = (covered + bare).distinct()
         val art = if (!playing || style == WidgetStyle.Dots) emptyMap() else pictured(large, sides)
-        val dotted = if (playing && style == WidgetStyle.Dots) dotted(large, sides) else emptyMap()
+        val dotted = if (playing && style == WidgetStyle.Dots) dotted(large, sides, css) else emptyMap()
         val item = setup.shown(look, 1).firstOrNull()?.value
             ?.takeIf { it.button == WidgetButton.PlayItem }?.item?.art
         val buttoned = tiles.filter { it.buttons > 0 }.map { views.px(minOf(it.width, it.height)) }
@@ -153,15 +147,18 @@ internal class WidgetRenderer(
         return made
     }
 
-    private suspend fun dotted(url: String?, sides: List<Int>): Map<Int, DottedCover> {
+    /** In the words' colour of Amsel's own, by day and at night, as the style sheet may set them. */
+    private suspend fun dotted(url: String?, sides: List<Int>, css: WidgetCss): Map<Int, DottedCover> {
         if (url == null) return emptyMap()
+        val day = OwnColors(css, night = false)
+        val night = OwnColors(css, night = true)
         return sides.mapNotNull { side ->
-            val key = "dots:" + faceKey(url, side, side)
+            val key = "dots:${day.words}:${night.words}:" + faceKey(url, side, side)
             val made = dots.get(key) ?: load(url, maxOf(side, MIN_SOURCE_PX))?.let { source ->
                 withContext(Dispatchers.Default) {
                     DottedCover(
-                        WidgetArt.dotted(source, side, density, Day.Ink.toArgb(), dark = true),
-                        WidgetArt.dotted(source, side, density, Night.Ink.toArgb(), dark = false),
+                        WidgetArt.dotted(source, side, density, day.words, dark = day.darkInk),
+                        WidgetArt.dotted(source, side, density, night.words, dark = night.darkInk),
                     )
                 }
             }?.also { dots.put(key, it) }

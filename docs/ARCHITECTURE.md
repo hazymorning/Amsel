@@ -56,6 +56,14 @@ Opening the socket replaces a long-lived token with under 30 days left. While th
 `WidgetRefreshJobService` runs every 30 min (with a network, battery not low) and reads the speakers
 over a socket of its own (`Session.readOnOwnSocket`).
 
+## Widget style sheet
+
+The person's style sheet for the widgets (`files/widget/style.css`) is read by `WidgetCss`, never by
+a WebView: a small part of CSS into colour roles (`InkRole`), corners and the blackbird, which
+`WidgetInk` and `WidgetDrawing` draw with. It is only read: nothing in it is fetched (`@import`,
+`url()`) or run; reading is linear in its length, capped at 10,000 characters, and `var()` replaces
+at most 64 values per property. What it leaves out is told by line on its page.
+
 ## Token and plain http
 
 - Only a long-lived token is kept, sealed with an AES-GCM Keystore key (`KeystoreTokenCipher`),

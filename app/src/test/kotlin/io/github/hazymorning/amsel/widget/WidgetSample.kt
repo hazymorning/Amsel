@@ -75,16 +75,17 @@ object WidgetSample {
     fun cover(name: String): Bitmap =
         checkNotNull(javaClass.classLoader?.getResourceAsStream("covers/$name.jpg")?.use(BitmapFactory::decodeStream))
 
-    fun drawn(
+    internal fun drawn(
         context: Context,
         setup: WidgetSetup,
         look: WidgetContent,
         size: SizeF,
         clearInk: Boolean = false,
         kind: WidgetKind = WidgetKind.NowPlaying,
+        theme: WidgetTheme = WidgetTheme(),
     ): RemoteViews = runBlocking {
         WidgetRenderer(context, SingletonImageLoader.get(context))
-            .draw(1, kind, setup, look, listOf(size), taps = false, clearInk = clearInk)
+            .draw(1, kind, setup, look, listOf(size), taps = false, clearInk = clearInk, theme = theme)
     }
 
     /** Without cover images (blank shapes instead), for tests of the views alone. */

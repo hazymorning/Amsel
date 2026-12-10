@@ -112,6 +112,8 @@ internal enum class WidgetColors(
 internal class WidgetBackground(
     val tone: WidgetColors,
     @DrawableRes val background: Int,
+    /** As [background] with square corners, for the outline the style sheet rounds ([WidgetCss.radius]). */
+    @DrawableRes val square: Int = background,
     /** The looks in the cover's colours ([WidgetStyle.coverColours]); the others keep their resources. */
     val ink: WidgetInk? = null,
 ) {
@@ -123,8 +125,13 @@ internal class WidgetBackground(
             clearInk: Boolean,
             theme: ThemeMode,
             pick: DayOrNight = DayOrNight(theme, nightNow = false),
+            css: WidgetCss = WidgetCss.None,
         ): WidgetBackground = when (style) {
-            WidgetStyle.Phone -> WidgetBackground(WidgetColors.Plain, R.drawable.widget_background_plain)
+            WidgetStyle.Phone -> WidgetBackground(
+                WidgetColors.Plain,
+                R.drawable.widget_background_plain,
+                R.drawable.widget_background_plain_square,
+            )
 
             WidgetStyle.Clear -> WidgetBackground(
                 if (clearInk) WidgetColors.ClearInk else WidgetColors.ClearPaper,
@@ -139,7 +146,8 @@ internal class WidgetBackground(
                     ThemeMode.Dark -> WidgetColors.Dark
                 },
                 R.drawable.widget_background_cover,
-                WidgetInk.of(style, scheme, pick),
+                R.drawable.widget_background_cover_square,
+                WidgetInk.of(style, scheme, pick, css),
             )
         }
     }

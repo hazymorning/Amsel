@@ -72,4 +72,22 @@
         <item quantity="other">Only %d buttons fit at this size: play, and the last ones. Drag the ones you need most down.</item>
     </plurals>
     <string name="widget_fits_none">No button fits at this size.</string>
+    <string name="widget_css">Widget style</string>
+    <string name="widget_css_amsel">Amsel\'s colours</string>
+    <string name="widget_css_own">Your own CSS</string>
+    <string name="widget_css_intro">Your widgets\' colours in CSS: while nothing plays, and in the Dots look as music plays. Corners and the blackbird apply to every look.</string>
+    <string name="widget_css_field">Style sheet</string>
+    <string name="widget_css_parts">.widget: background, color, border-radius\n.secondary: color\n.button, .play: background, color\n.bird: color, display\nAt night: @media (prefers-color-scheme: dark)</string>
+    <string name="widget_css_reset">Use Amsel\'s colours</string>
+    <string name="widget_css_part">Line %1$d: “%2$s” is not a part of the widget.</string>
+    <string name="widget_css_property">Line %1$d: “%2$s” does nothing here.</string>
+    <string name="widget_css_value">Line %1$d: Amsel can\'t read “%2$s”.</string>
+    <string name="widget_css_unset">Line %1$d: “%2$s” has no value.</string>
+    <string name="widget_css_at_rule">Line %1$d: Only @media (prefers-color-scheme) is read.</string>
+    <string name="widget_css_shape">Line %1$d: Corners and the blackbird stay the same by day and at night.</string>
+    <string name="widget_css_brace">Line %1$d: A { or } is missing or one too many.</string>
+    <plurals name="widget_css_more">
+        <item quantity="one">And one more.</item>
+        <item quantity="other">And %d more.</item>
+    </plurals>
 </resources>

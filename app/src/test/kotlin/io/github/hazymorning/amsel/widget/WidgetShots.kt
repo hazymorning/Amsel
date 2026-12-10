@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.testing.ScreenshotTest
 import io.github.hazymorning.amsel.testing.ShotVariant
 import io.github.hazymorning.amsel.ui.theme.isNight
@@ -45,6 +46,8 @@ class WidgetShots : ScreenshotTest() {
     @Test fun parts() = snap("widget_parts") { HomeScreen { Parts() } }
 
     @Test fun setup() = snap("widget_setup") { Setup() }
+
+    @Test fun css() = snap("widget_css", Days, qualifiers = "h1150dp") { CssEditor() }
 
     @Composable
     private fun Forms() {
@@ -219,6 +222,22 @@ class WidgetShots : ScreenshotTest() {
         )
     }
 
+    @Composable
+    private fun CssEditor() {
+        val context = LocalContext.current
+        val sheet = remember { WidgetCss.parse(OwnSheet) }
+        val pictures = remember {
+            // As the controller draws them: at rest, and as it plays with every button it holds.
+            val title = context.getString(R.string.player_not_playing)
+            val playing = WidgetContent(title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
+            val theme = WidgetTheme(css = sheet)
+            listOf(WidgetContent(), playing).map { look ->
+                WidgetSample.drawn(context, WidgetSetup(), look, WidgetKind.NowPlaying.start, theme = theme)
+            }
+        }
+        WidgetCssEditorScreen(OwnSheet, WidgetCssEditorUiState(sheet.problems, pictures, Wallpaper), {}, {}, {})
+    }
+
     private companion object {
         /** Four cells 92 dp apart on a 411 dp phone; a widget is 12 dp smaller than its cells. */
         val Margin = 27.5.dp
@@ -230,6 +249,33 @@ class WidgetShots : ScreenshotTest() {
         val NightWallpaper = listOf(Color(0xFF283029), Color(0xFF141714))
 
         val Wallpaper = Color(0xFFC9D2C5)
+
+        val OwnSheet = """
+            |:root {
+            |  --leaf: #33402f;
+            |}
+            |.widget {
+            |  background: rgb(240 244 236 / 0.92);
+            |  color: var(--leaf);
+            |  border-radius: 16px;
+            |}
+            |.play {
+            |  background: #55704c;
+            |}
+            |.bird {
+            |  color: #55704c;
+            |}
+            |.title {
+            |  color: red;
+            |}
+            |@media (prefers-color-scheme: dark) {
+            |  .widget {
+            |    background: #1e251c;
+            |    color: #dbe5d4;
+            |  }
+            |}
+            |
+        """.trimMargin()
 
         val Rooms = listOf(WidgetSpeaker("kitchen", "Kitchen"), WidgetSpeaker("living", "Living room"))
 
