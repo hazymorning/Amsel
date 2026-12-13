@@ -24,6 +24,7 @@
     <string name="home_option_your_podcasts">Deine Podcasts</string>
     <string name="home_option_played_here_choice">Zuletzt hier gehört</string>
     <string name="home_option_search">Suche</string>
+    <string name="home_option_recommendations">Aus deinen Musikdiensten</string>
 
     <string name="home_layout_grid">Raster</string>
     <string name="home_layout_small">Kleine Cover</string>
@@ -63,6 +64,7 @@
     <string name="home_sentence_option_new_episodes">neue Folgen</string>
     <string name="home_sentence_option_your_podcasts">deine Podcasts</string>
     <string name="home_sentence_option_search">das Suchfeld</string>
+    <string name="home_sentence_option_recommendations">eine Reihe eines Musikdienstes</string>
     <string name="home_sentence_layout_grid">Raster</string>
     <string name="home_sentence_layout_small">kleine Cover</string>
     <string name="home_sentence_layout_row">Reihe</string>

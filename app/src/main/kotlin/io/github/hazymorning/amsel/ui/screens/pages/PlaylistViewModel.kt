@@ -46,13 +46,18 @@ class PlaylistViewModel(
     private val page = MutableStateFlow(PlaylistUiState(loading = true))
     private var loading: Job? = null
 
-    val state: StateFlow<PlaylistUiState> = combine(page, source.row(key), playing) { page, row, uri ->
-        shown(page, row, uri)
+    // [pageCovers] of the first songs: the cached page's until the server's.
+    private val covers = MutableStateFlow<ArtRef?>(null)
+
+    val state: StateFlow<PlaylistUiState> = combine(page, source.row(key), playing, covers) { page, row, uri, covers ->
+        shown(page, row, uri, covers)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistUiState(loading = true))
 
-    // The index row gives the header until the server answers, and the favourite as changed anywhere.
-    private fun shown(page: PlaylistUiState, row: LibraryItemEntity?, uri: String?): PlaylistUiState {
-        val playlist = page.playlist ?: row?.let(mapper::playlistHeader)
+    // The index row gives the header until the server answers, and the favourite as changed anywhere. A playlist
+    // without a picture wears the row's covers, else the [covers], as the server makes none for a dynamic one.
+    private fun shown(page: PlaylistUiState, row: LibraryItemEntity?, uri: String?, covers: ArtRef?): PlaylistUiState {
+        val fromRow = row?.let(mapper::playlistHeader)
+        val playlist = (page.playlist ?: fromRow)?.let { it.copy(art = it.art ?: fromRow?.art ?: covers) }
         return page.copy(
             playlist = row?.let {
                 playlist?.copy(favorite = it.favorite)
@@ -101,6 +106,7 @@ class PlaylistViewModel(
             if (playlist != null) page.update { it.copy(playlist = mapper.playlistHeader(playlist)) }
             var rows = firstPage.await()
             val firstRows = rows
+            firstRows?.let { covers.value = mapper.pageCovers(emptyList(), it.items) }
             if (playlist != null &&
                 firstRows != null
             ) {
@@ -127,7 +133,7 @@ class PlaylistViewModel(
                     } ?: shown.copy(unavailable = true)
                 }
             }
-            messages.loadFailed(load, shown(page.value, source.row(key).first(), null).showUnavailable, retryLoad)
+            messages.loadFailed(load, shown(page.value, source.row(key).first(), null, null).showUnavailable, retryLoad)
             source.againOnceConnected(load, ::retry)
         }
     }
@@ -135,6 +141,7 @@ class PlaylistViewModel(
     // Cached rows are not complete, so no removal uses a position that may have moved since.
     private suspend fun paint(last: CachedPage) {
         val rows = withContext(worker) { rows(last.rows, offset = 0, complete = false, next = 0) }
+        covers.value = mapper.pageCovers(emptyList(), last.rows)
         page.update {
             if (it.tracks.isNotEmpty()) {
                 it

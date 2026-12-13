@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.data.home
 
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.SectionLayout.Big
 import io.github.hazymorning.amsel.data.home.SectionLayout.Grid
 import io.github.hazymorning.amsel.data.home.SectionLayout.List
@@ -343,6 +344,29 @@ class HomeLayoutTest {
     @Test fun aFavoriteSectionStoredUnderItsFirstNameStillReads() {
         val json = """{"sections": [{"id": "s1", "option": "FavouriteAlbums", "layout": "Row"}]}"""
         assertEquals(SectionOption.FavoriteAlbums, HomeLayout.decode(json).sections.single().option)
+    }
+
+    @Test fun aRowIsChosenAsAnOptionIs() {
+        val mixes = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
+        val named = home.pin("library://album/1", "s1").setTitle("s1", "Mine").setRow("s1", mixes)
+        val section = named.sections.first()
+        assertEquals(SectionOption.Recommendations, section.option)
+        assertEquals(mixes, section.row)
+        assertEquals(null, section.title)
+        assertEquals(emptyList<String>(), section.pins)
+        assertEquals(named, named.setRow("s1", mixes))
+        assertEquals(listOf(mixes), named.setRow("s2", mixes).rows())
+        assertEquals(listOf(mixes), named.rows("s1"))
+        assertEquals(emptyList<RecommendationRow>(), named.rows("s2"))
+        assertEquals(null, named.setOption("s1", Pinned).sections.first().row)
+    }
+
+    @Test fun aRowStoredStaysAndASectionOfRowsWithoutOneIsDropped() {
+        val mixes = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
+        val stored = HomeLayout.decode(home.setRow("s2", mixes).encode())
+        assertEquals(mixes, stored.sections.single { it.id == "s2" }.row)
+        val json = """{"sections": [{"id": "s1", "option": "Recommendations", "layout": "Row"}]}"""
+        assertEquals(emptyList<HomeSection>(), HomeLayout.decode(json).sections)
     }
 
     @Test fun aLongStoredHomeReadsWholeWithEachIdOnce() {

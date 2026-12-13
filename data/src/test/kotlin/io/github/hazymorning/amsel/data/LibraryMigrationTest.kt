@@ -45,6 +45,30 @@ class LibraryMigrationTest {
         }
     }
 
+    @Test fun `version 11 gives its albums without a picture their artist's and syncs its playlists again`() = runTest {
+        context.openOrCreateDatabase("library.db", Context.MODE_PRIVATE, null).use { old ->
+            VERSION_10.forEach(old::execSQL)
+            old.execSQL("ALTER TABLE items ADD COLUMN albumArtists TEXT")
+            old.execSQL(
+                "INSERT INTO items (uri, mediaType, name, sortName, imageProxyId, favorite, addedRank, isEditable, " +
+                    "artistUri, isSmart, smartPlugin, isDynamic, compilation) VALUES " +
+                    "('$AURORA', 'artist', 'Aurora Tone', 'aurora tone', 'aurora', 0, 0, 0, NULL, 0, 0, 0, 0), " +
+                    "('$SECOND_WIND', 'album', 'Second Wind', 'second wind', NULL, 0, 0, 0, '$AURORA', 0, 0, 0, 0)",
+            )
+            old.execSQL("INSERT INTO sync_state VALUES ('album', 'server', 99), ('playlist', 'server', 99)")
+            old.version = 11
+        }
+        val db = openLibraryDb(context)
+        try {
+            val dao = db.dao()
+            assertEquals("aurora", dao.get(SECOND_WIND)?.albumCovers)
+            assertNull(dao.syncState("playlist"))
+            assertEquals(SyncStateEntity("album", "server", 99), dao.syncState("album"))
+        } finally {
+            db.close()
+        }
+    }
+
     private companion object {
         const val CIRRUS = "library://artist/1"
         const val AURORA = "library://artist/3"

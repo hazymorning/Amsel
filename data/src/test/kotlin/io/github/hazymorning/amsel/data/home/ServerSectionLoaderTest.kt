@@ -4,11 +4,13 @@ import androidx.room.Room
 import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaJson
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.data.library.LibraryDb
 import io.github.hazymorning.amsel.data.library.LibraryRepository
 import io.github.hazymorning.amsel.data.withRecordedServer
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,6 +50,32 @@ class ServerSectionLoaderTest {
 
     private suspend fun ServerSectionLoader.names(option: SectionOption, limit: Int = 13) =
         load(option, limit, emptyList(), null).items.map { it.name }
+
+    @Test fun aMusicServicesRowListsItsItemsAndKeepsThemWhenTheServerAnswersNoneOrFails() {
+        val answer = AtomicReference(FakeMaServer.recorded("2.11", "music_albums_library_items"))
+        withLibrary(
+            overrides = { command, _ -> if (command == "music/recommendations/items") listOf(answer.get()) else null },
+        ) { sources, fake ->
+            val row = RecommendationRow("tidal--Hx7kQ2", "albums_for_you", "Albums for you")
+            val two = sources.load(SectionOption.Recommendations, 2, emptyList(), null, listOf(row))
+            assertEquals(2, two.rows[row.key]?.size)
+            val first = sources.load(SectionOption.Recommendations, 13, emptyList(), null, listOf(row))
+            assertEquals(4, first.rows.getValue(row.key).size)
+            assertTrue(first.items.isEmpty())
+            val args = fake.args("music/recommendations/items")
+            assertEquals("tidal--Hx7kQ2", args["provider"]!!.jsonPrimitive.content)
+            assertEquals("albums_for_you", args["item_id"]!!.jsonPrimitive.content)
+            // The server answers `[]` when the music service fails or is slow.
+            answer.set(FakeMaServer.result(JsonArray(emptyList())))
+            val again = sources.load(SectionOption.Recommendations, 13, emptyList(), first, listOf(row))
+            assertEquals(first.rows, again.rows)
+            answer.set(FakeMaServer.error(999, "Tidal did not answer"))
+            val failed = sources.load(SectionOption.Recommendations, 13, emptyList(), first, listOf(row))
+            assertEquals(first.rows, failed.rows)
+            val new = sources.load(SectionOption.Recommendations, 13, emptyList(), null, listOf(row))
+            assertEquals(mapOf(row.key to emptyList<HomeItem>()), new.rows)
+        }
+    }
 
     @Test fun smartPlaylistsAreMusicAssistantsOwnFromTheIndex() = withLibrary { sources, _ ->
         val smart = sources.names(SectionOption.SmartPlaylists)

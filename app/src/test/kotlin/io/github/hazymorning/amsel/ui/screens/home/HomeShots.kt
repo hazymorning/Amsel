@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.app.Tip
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
@@ -40,6 +41,18 @@ class HomeShots : ScreenshotTest() {
     }
 
     @Test fun whatSheet() = snapScreen("home_what") { OverEditing { What(SectionOption.Everything) } }
+
+    // A music service's rows follow Home's own choices, a group for each service.
+    @Test fun whatSheetWithRows() = snapScreen("home_what_rows") {
+        OverEditing {
+            WhatSheetContent(
+                SectionOption.Recommendations,
+                SpokenWord(books = true, podcasts = true, newEpisodes = true),
+                TidalRows,
+                TidalRows[1],
+            ) {}
+        }
+    }
 
     @Test fun pinSheet() = snapScreen("home_pin", listOf(Light, Dark)) { OverHome { Pin() } }
 
@@ -82,6 +95,10 @@ private fun OverEditing(sheet: @Composable () -> Unit) {
 @Composable
 private fun What(current: SectionOption) =
     WhatSheetContent(current, SpokenWord(books = true, podcasts = true, newEpisodes = true)) {}
+
+// As the Tidal provider names its rows for an account.
+private val TidalRows = listOf("Custom mixes", "Radio stations for you", "Recommended new tracks", "Popular playlists")
+    .map { RecommendationRow("tidal--Hx7kQ2", it.lowercase().replace(' ', '_'), it) }
 
 // A long custom name, and the longest choices and layouts.
 private val longNames = HomeSample.editing.sections.let { sections ->

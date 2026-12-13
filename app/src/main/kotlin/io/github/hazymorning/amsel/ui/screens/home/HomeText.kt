@@ -32,6 +32,7 @@ internal val SectionOption.title: Int
         SectionOption.NewAudiobooks -> R.string.home_option_new_audiobooks
         SectionOption.NewEpisodes -> R.string.home_option_new_episodes
         SectionOption.YourPodcasts -> R.string.home_option_your_podcasts
+        SectionOption.Recommendations -> R.string.home_option_recommendations
         SectionOption.Search -> R.string.home_option_search
     }
 
@@ -56,7 +57,7 @@ internal fun sectionTitle(option: SectionOption, fallback: Boolean): Int =
     }
 
 // The first chip's words after "Show" ("Show your pins", "Zeigt Angeheftetes"): a sentence needs
-// other words than a heading or a sheet's name.
+// other words than a heading or a sheet's name. A row's section says the row's name instead.
 @get:StringRes
 internal val SectionOption.inSentence: Int
     get() = when (this) {
@@ -81,6 +82,7 @@ internal val SectionOption.inSentence: Int
         SectionOption.NewAudiobooks -> R.string.home_sentence_option_new_audiobooks
         SectionOption.NewEpisodes -> R.string.home_sentence_option_new_episodes
         SectionOption.YourPodcasts -> R.string.home_sentence_option_your_podcasts
+        SectionOption.Recommendations -> R.string.home_sentence_option_recommendations
         SectionOption.Search -> R.string.home_sentence_option_search
     }
 

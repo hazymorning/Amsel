@@ -42,9 +42,11 @@ class AlbumViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumUiState(loading = true))
 
-    // The index row gives the header until the server answers, and the favourite as changed anywhere.
+    // The index row gives the header until the server answers, the favourite as changed anywhere and, for an
+    // album without a picture, its covers.
     private fun shown(page: AlbumUiState, row: LibraryItemEntity?, uri: String?): AlbumUiState {
-        val album = page.album ?: row?.let(mapper::albumHeader)
+        val fromRow = row?.let(mapper::albumHeader)
+        val album = (page.album ?: fromRow)?.let { it.copy(art = it.art ?: fromRow?.art) }
         return page.copy(album = row?.let { album?.copy(favorite = it.favorite) } ?: album, currentTrackKey = uri)
     }
 
@@ -94,7 +96,8 @@ class AlbumViewModel(
     private suspend fun moreByArtist(artistKey: String?) {
         if (artistKey == null) return
         val albums = orNullOnFailure { source.artistAlbums(artistKey) } ?: return
-        page.update { it.copy(moreByArtist = mapper.newestFirst(albums, except = key)) }
+        val shown = mapper.covered(mapper.newestFirst(albums, except = key), source)
+        page.update { it.copy(moreByArtist = shown) }
     }
 }
 

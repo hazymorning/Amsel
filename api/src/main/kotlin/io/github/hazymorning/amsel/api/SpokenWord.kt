@@ -60,13 +60,6 @@ public suspend fun MaApi.started(limit: Int): List<InProgressItem> = coroutineSc
     inProgress(limit).map { item -> async { InProgressItem(item, orNullOnFailure { itemByUri(item.uri) }) } }.awaitAll()
 }.filterNot { it.fresh?.fullyPlayed == true }
 
-/** Refreshed by the server every six hours, so empty for a while after its first start; 2.10 answers `[]`. */
-public suspend fun MaApi.latestEpisodes(): List<MediaItem> =
-    list("music/recommendations/items", MediaItem.serializer()) {
-        put("provider", "recommendations")
-        put("item_id", "latest_episodes")
-    }
-
 /**
  * [played] false clears the progress. The item goes as an object: a uri is refused (error 999).
  * Needs the library.write scope.

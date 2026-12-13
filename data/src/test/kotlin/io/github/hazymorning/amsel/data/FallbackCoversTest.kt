@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
-class ArtistCoversTest {
+class FallbackCoversTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LibraryDb::class.java)
         .allowMainThreadQueries()
         .build()
@@ -97,6 +97,27 @@ class ArtistCoversTest {
         val asked = unknown + listOf("library://artist/b", "library://artist/c", "library://artist/a")
         assertEquals(mapOf("library://artist/a" to listOf("c1")), dao.coversOf(asked))
         assertEquals(emptyMap<String, List<String>>(), dao.coversOf(emptyList()))
+    }
+
+    @Test fun `an album without a picture wears its artist's, and follows it`() = runTest {
+        dao.upsert(
+            listOf(artist("a", picture = "pa"), album("1", "a", null, year = 2001), album("2", "a", "c2", year = 2000)),
+        )
+        dao.coverArtistsAndAlbums()
+        assertEquals("pa", dao.get("library://album/1")?.albumCovers)
+        assertNull(dao.get("library://album/2")?.albumCovers)
+        dao.replaceType("artist", listOf(artist("a", picture = "pb")))
+        assertEquals("pb", dao.get("library://album/1")?.albumCovers)
+        dao.replaceType("artist", listOf(artist("a")))
+        assertNull(dao.get("library://album/1")?.albumCovers)
+        assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
+    }
+
+    @Test fun `an album whose artist has no row or no picture wears nothing`() = runTest {
+        dao.upsert(listOf(artist("a"), album("1", "a", null, year = 2001), album("2", "gone", null, year = 2002)))
+        dao.coverArtistsAndAlbums()
+        assertNull(dao.get("library://album/1")?.albumCovers)
+        assertNull(dao.get("library://album/2")?.albumCovers)
     }
 
     private fun artist(id: String, picture: String? = null) = entity("library://artist/$id", "artist", picture)

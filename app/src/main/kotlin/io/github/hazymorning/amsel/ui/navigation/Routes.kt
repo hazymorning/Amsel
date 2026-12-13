@@ -47,7 +47,7 @@ sealed interface Route : NavKey {
 
     @Serializable data class SimilarSongs(val key: String, val title: String) : Route
 
-    /** [section]: the section of pins whose pins it lists. */
+    /** [section]: the section of pins whose pins it lists, or the section whose row it lists. */
     @Serializable
     data class SeeAll(val option: SectionOption, val title: String? = null, val section: String? = null) : Route
 
@@ -173,9 +173,9 @@ fun rememberResume(asks: Boolean = false): (MediaUi) -> Unit {
 }
 
 /**
- * A station plays and an episode resumes on tap; anything else goes to [openMedia]. [asks] is for covers
- * on Home, where a tap is expected to open a page: there a station or an episode is first offered in a
- * bar over the dock and plays from its button or a second tap.
+ * A station or a song plays and an episode resumes on tap; anything else goes to [openMedia]. [asks] is
+ * for covers on Home, where a tap is expected to open a page: there a station, a song or an episode is
+ * first offered in a bar over the dock and plays from its button or a second tap.
  */
 @Composable
 fun rememberOpenItem(navigator: Navigator, asks: Boolean = false): (MediaUi) -> Unit {
@@ -191,7 +191,7 @@ fun rememberOpenItem(navigator: Navigator, asks: Boolean = false): (MediaUi) -> 
                     resume(item)
                 }
 
-                MediaKind.Radio -> {
+                MediaKind.Radio, MediaKind.Track -> {
                     val play = { graph.playback.play(listOf(item.key), title = item.title) }
                     when {
                         !asks -> {

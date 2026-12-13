@@ -199,10 +199,10 @@ private fun Modifier.fieldCapToBaseline(style: TextStyle): Modifier {
 @Composable
 internal fun SectionSentence(section: SectionUi, onWhat: () -> Unit, onHow: () -> Unit) {
     val sentence = Sentence.of(stringResource(R.string.home_edit_sentence))
-    val what = stringResource(section.option.inSentence)
+    val what = section.row?.name ?: stringResource(section.option.inSentence)
     val how = stringResource(section.layout.inSentence)
     // TalkBack names the choice as its sheet does: "What to show: Pinned".
-    val whatName = stringResource(section.option.choice)
+    val whatName = section.row?.name ?: stringResource(section.option.choice)
     val howName = stringResource(section.layout.label)
     val style = MaterialTheme.typography.bodyLarge
     val lead = max(textGlyphWidth(sentence.before, style), textGlyphWidth(sentence.between, style))

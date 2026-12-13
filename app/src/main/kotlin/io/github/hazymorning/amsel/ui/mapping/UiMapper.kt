@@ -31,7 +31,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
 
     fun artFromProxyId(proxyId: String?): ArtRef? = proxyId?.let { art(MediaItemImage(proxyId = it)) }
 
-    /** For an artist without a picture, which the server has no stand-in for; see docs/API-NOTES.md, "Images". */
+    /** For an item without a picture, which the server sends no fallback for; see docs/API-NOTES.md, "Images". */
     fun albumsArt(covers: List<String>): ArtRef? {
         val parts = covers.distinct().take(ALBUM_COVERS).mapNotNull(::artFromProxyId)
         return parts.firstOrNull()?.copy(quarters = parts.takeIf { it.size == ALBUM_COVERS }.orEmpty())

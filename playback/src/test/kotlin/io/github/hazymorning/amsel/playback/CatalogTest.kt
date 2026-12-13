@@ -28,7 +28,6 @@ import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,7 +57,7 @@ class CatalogTest {
                 listOf(
                     played(AURORA, "Aurora Tone", "artist"),
                     played("library://artist/1", "Cirrus", "artist", image = "own"),
-                    played("library://playlist/9", "Amsel Mix", "playlist"),
+                    played(MIX, "Amsel Mix", "playlist"),
                 ),
             ),
         )
@@ -85,7 +84,7 @@ class CatalogTest {
                 client.state.filterIsInstance<ConnectionState.Connected>().first()
                 val covers = { uris: List<String> ->
                     askedCovers += uris
-                    mapOf(AURORA to "c0ffee").filterKeys { it in uris }
+                    mapOf(AURORA to "c0ffee", MIX to "m1x").filterKeys { it in uris }
                 }
                 block(DataCatalog(MaApi(client), wake = {}, indexed = { it == MediaType.Audiobook }, covers = covers))
             }
@@ -126,12 +125,12 @@ class CatalogTest {
         assertEquals(listOf(listOf(AURORA)), askedCovers)
     }
 
-    @Test fun recentlyPlayedArtistsWithoutAPictureShowACoverAndNothingElseChanges() = withCatalog { catalog ->
+    @Test fun recentlyPlayedItemsWithoutAPictureShowACoverFromTheIndex() = withCatalog { catalog ->
         val (aurora, cirrus, mix) = catalog.recent(10)
         assertEquals("c0ffee", aurora.cover?.proxyId)
         assertEquals("own", cirrus.cover?.proxyId)
-        assertNull(mix.cover)
-        assertEquals(listOf(listOf(AURORA)), askedCovers)
+        assertEquals("m1x", mix.cover?.proxyId)
+        assertEquals(listOf(listOf(AURORA, MIX)), askedCovers)
     }
 
     @Test fun aSpokenNameFindsWhatIsNamedSoBeforeTheClosestSong() {
@@ -180,5 +179,6 @@ class CatalogTest {
 
     private companion object {
         const val AURORA = "library://artist/3"
+        const val MIX = "library://playlist/9"
     }
 }

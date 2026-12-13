@@ -8,11 +8,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
@@ -65,9 +68,25 @@ class HomeEditSheetsTest {
     @Test fun everyLineUnderTheTitleIsAChoice() {
         show(SectionOption.Everything)
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-            .assertCountEquals(SectionOption.entries.size)
+            .assertCountEquals(SectionOption.entries.size - 1)
         compose.onAllNodes(isHeading()).assertCountEquals(1)
         compose.onNodeWithText("New albums").assertExists()
+    }
+
+    @Test fun theMusicServicesRowsFollowAndTheChosenStaysWhenNoLongerOffered() {
+        val mixes = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
+        val flow = RecommendationRow("deezer--Lp3", "flow", "Flow")
+        compose.setContent {
+            AmselTheme {
+                Box(Modifier.height(SHEET)) {
+                    WhatSheetContent(SectionOption.Recommendations, SpokenWord(), listOf(mixes), flow) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Flow").assertIsSelected().assertIsDisplayed()
+        compose.onNodeWithText("Custom mixes").assertIsNotSelected()
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertCountEquals(WhatGroups.flatten().count { it.isOffered(SpokenWord()) } + 2)
     }
 }
 

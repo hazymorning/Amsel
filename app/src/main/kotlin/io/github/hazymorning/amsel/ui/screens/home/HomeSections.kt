@@ -154,7 +154,7 @@ internal fun Sections(
             }
         }
     }
-    EditSheets(sheet, sections, editor, onClose = { sheet = null }, spoken = state.spoken)
+    EditSheets(sheet, sections, editor, onClose = { sheet = null }, spoken = state.spoken, rows = state.rows)
 }
 
 @Composable

@@ -42,6 +42,12 @@ class LiveServerTest {
         assertTrue(ImageUrls(ServerAddress.parse(liveUrl!!)!!).url(album.cover) != null)
     }
 
+    // A library of local files offers no music service's rows, and a service that is not there lists nothing.
+    @Test fun `music service rows`() = live { api, _ ->
+        assertTrue(api.recommendationRows().isEmpty())
+        assertTrue(api.recommendationItems("amsel-no-such-service", "mixes").isEmpty())
+    }
+
     @Test fun `recently played can be asked of one speaker`() = live { api, _ ->
         val kitchen = waitForSpeakers(api).first { it.shownName == "Kitchen" }
         assertTrue(api.recentlyPlayed(13, queueId = "amsel-no-such-speaker").isEmpty())

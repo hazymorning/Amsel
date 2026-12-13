@@ -142,6 +142,21 @@ class SearchResultsTest {
         assertEquals("$IMAGES/own", auroral.art?.base)
     }
 
+    @Test fun anAlbumOrPlaylistWithoutAPictureWearsTheIndexsArt() {
+        val held = mapOf(
+            "library://album/1" to ArtRef("artist picture"),
+            "library://playlist/2" to ArtRef("quarters", quarters = covers.map(::ArtRef)),
+        )
+        val raw = SearchResults(
+            albums = listOf(item("album", 1, "First Light"), item("album", 3, "Second Wind").pictured("own")),
+            playlists = listOf(item("playlist", 2, "Indie Mix"), item("playlist", 4, "Amsel Mix")),
+        )
+        val results = searchResults("mix", raw, drawn, held)
+        assertEquals(held["library://album/1"], (results.top as TopResult.Item).item.art)
+        assertEquals(listOf(ArtRef("$IMAGES/own")), results.albums.map { it.art })
+        assertEquals(listOf(held["library://playlist/2"], null), results.playlists.map { it.art })
+    }
+
     @Test fun aGuestTheIndexDoesNotHoldWearsTheCoversOfItsAlbumsAndSongsInTheAnswer() {
         val guest = ItemMapping("Mira Lune", "spotify://artist/7")
         fun by(type: String, n: Int, cover: String) =

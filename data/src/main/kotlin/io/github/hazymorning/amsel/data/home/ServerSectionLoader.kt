@@ -4,8 +4,8 @@ import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MediaItem
-import io.github.hazymorning.amsel.api.MediaItemImage
 import io.github.hazymorning.amsel.api.MediaType
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.artistAlbums
 import io.github.hazymorning.amsel.api.artistTracks
 import io.github.hazymorning.amsel.api.itemByUri
@@ -14,56 +14,19 @@ import io.github.hazymorning.amsel.api.libraryItems
 import io.github.hazymorning.amsel.api.mostPlayed
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.recentlyPlayed
+import io.github.hazymorning.amsel.api.recommendationItems
+import io.github.hazymorning.amsel.api.recommendationRows
 import io.github.hazymorning.amsel.api.started
 import io.github.hazymorning.amsel.data.library.ALBUM_COVERS
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.data.library.LibraryRepository
-import io.github.hazymorning.amsel.data.library.artistCovers
+import io.github.hazymorning.amsel.data.library.fallbackCovers
+import io.github.hazymorning.amsel.data.library.playlistCovers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class HomeItem(
-    val uri: String,
-    @SerialName("kind") val mediaType: String,
-    val name: String,
-    val subtitle: String? = null,
-    val image: MediaItemImage? = null,
-    val favorite: Boolean = false,
-    val artistUri: String? = null,
-    val durationSec: Int? = null,
-    val resumeMs: Long? = null,
-    val fullyPlayed: Boolean = false,
-    /** An episode's podcast. */
-    val parentUri: String? = null,
-    /** A smart playlist, whose cover Music Assistant draws as a grid of album covers. */
-    val smart: Boolean = false,
-    /** A playlist the server fills anew each time it plays. */
-    val dynamic: Boolean = false,
-    /** For an artist without a picture: its albums' covers from the index. */
-    val covers: List<String> = emptyList(),
-)
-
-/**
- * [fallback]: nothing has been played yet, so Recently played shows the library's albums ("Your albums").
- * [speaker]: whose plays Played here shows; null when it shows the whole history, as nothing played there.
- */
-@Serializable
-data class SectionItems(
-    val items: List<HomeItem> = emptyList(),
-    val fallback: Boolean = false,
-    val speaker: String? = null,
-)
-
-/** [pinned]: what Pinned loads, each section's pins already cut to what it shows ([HomeLayout.pins]). */
-fun interface SectionLoader {
-    suspend fun load(option: SectionOption, limit: Int, pinned: List<String>, previous: SectionItems?): SectionItems
-}
 
 // The library index where it can answer, the server for what changes with every play.
 // See docs/API-NOTES.md, "Home sections".
@@ -78,15 +41,22 @@ class ServerSectionLoader(
         limit: Int,
         pinned: List<String>,
         previous: SectionItems?,
+        rows: List<RecommendationRow>,
     ): SectionItems {
-        val loaded = items(option, limit, pinned, previous)
-        return loaded.copy(items = withCovers(loaded.items, previous))
+        val loaded = items(option, limit, pinned, rows, previous)
+        val found = covers(loaded.items + loaded.rows.values.flatten(), previous)
+        if (found.isEmpty()) return loaded
+        fun List<HomeItem>.covered() = map { item -> found[item.uri]?.let { item.copy(covers = it) } ?: item }
+        return loaded.copy(items = loaded.items.covered(), rows = loaded.rows.mapValues { it.value.covered() })
     }
+
+    override suspend fun rows(): List<RecommendationRow> = api.recommendationRows()
 
     private suspend fun items(
         option: SectionOption,
         limit: Int,
         pinned: List<String>,
+        rows: List<RecommendationRow>,
         previous: SectionItems?,
     ): SectionItems = when (option) {
         SectionOption.Pinned -> SectionItems(pins(pinned, previous))
@@ -110,34 +80,54 @@ class ServerSectionLoader(
         SectionOption.NewAudiobooks -> index(library().firstRows(MediaType.Audiobook, LibrarySort.RecentlyAdded, limit))
         SectionOption.NewEpisodes -> server(api.latestEpisodes().take(limit))
         SectionOption.YourPodcasts -> index(library().firstRows(MediaType.Podcast, LibrarySort.RecentlyPlayed, limit))
+        SectionOption.Recommendations -> SectionItems(rows = recommendations(rows, limit, previous))
         SectionOption.Search -> SectionItems()
     }
 
     private fun index(rows: List<LibraryItemEntity>) = SectionItems(rows.map { it.toHomeItem() })
 
-    // The index covers album artists only. Another one without a picture, such as a guest on someone's song,
-    // wears what its page shows, asked once and then kept with the section.
-    private suspend fun withCovers(items: List<HomeItem>, previous: SectionItems?): List<HomeItem> {
-        val bare = items.filter { it.mediaType == MediaType.Artist.api && it.image == null && it.covers.isEmpty() }
-        if (bare.isEmpty()) return items
-        val held = library().rows(bare.map { it.uri }).keys
-        val before = previous?.items.orEmpty().associateBy({ it.uri }, { it.covers })
-        val calls = Semaphore(COVER_CALLS)
-        val found = coroutineScope {
-            bare.map { it.uri }.filter { it !in held }.distinct().map { uri ->
-                async { uri to before[uri].orEmpty().ifEmpty { calls.withPermit { pageCovers(uri) } } }
-            }.awaitAll().toMap()
-        }
-        return items.map { item -> found[item.uri]?.takeIf { it.isNotEmpty() }?.let { item.copy(covers = it) } ?: item }
+    // The server answers `[]` for a row whose music service failed or was slow, and a row it cannot answer at all
+    // fares the same: it keeps what it showed, or is empty rather than loading for ever.
+    private suspend fun recommendations(
+        rows: List<RecommendationRow>,
+        limit: Int,
+        previous: SectionItems?,
+    ): Map<String, List<HomeItem>> = coroutineScope {
+        val before = previous?.rows.orEmpty()
+        rows.map { row ->
+            async {
+                val items = orNullOnFailure { api.recommendationItems(row.provider, row.itemId) }.orEmpty()
+                row.key to server(items.take(limit)).items.ifEmpty { before[row.key].orEmpty() }
+            }
+        }.awaitAll().toMap()
     }
 
-    // A library artist's listings are database reads; a music service's would each be a round trip to it.
+    // The index covers album artists and library playlists. Another artist or playlist without a picture, such as
+    // a guest on someone's song, wears what its page shows, asked once and then kept with the section.
+    private suspend fun covers(items: List<HomeItem>, previous: SectionItems?): Map<String, List<String>> {
+        val bare = items.filter { it.mediaType in PAGE_COVERED && it.image == null && it.covers.isEmpty() }
+        if (bare.isEmpty()) return emptyMap()
+        val held = library().rows(bare.map { it.uri }).keys
+        val before = (previous?.items.orEmpty() + previous?.rows?.values?.flatten().orEmpty())
+            .associateBy({ it.uri }, { it.covers })
+        val calls = Semaphore(COVER_CALLS)
+        return coroutineScope {
+            bare.map { it.uri }.filter { it !in held }.distinct().map { uri ->
+                async { uri to before[uri].orEmpty().ifEmpty { calls.withPermit { pageCovers(uri) } } }
+            }.awaitAll().toMap().filterValues { it.isNotEmpty() }
+        }
+    }
+
+    // A library artist's listings are database reads; a music service's would each be a round trip to it. A
+    // playlist without a picture is rare enough to be asked for wherever it comes from.
     private suspend fun pageCovers(uri: String): List<String> {
-        val artist = ItemUri.parse(uri)?.takeIf { it.isLibraryItem } ?: return emptyList()
+        val item = ItemUri.parse(uri) ?: return emptyList()
+        if (item.mediaType == MediaType.Playlist.api) return playlistCovers(api, item)
+        val artist = item.takeIf { it.isLibraryItem } ?: return emptyList()
         return orNullOnFailure {
             val albums = api.artistAlbums(artist.itemId, artist.provider)
-            artistCovers(albums, emptyList()).takeIf { it.size == ALBUM_COVERS }
-                ?: artistCovers(albums, api.artistTracks(artist.itemId, artist.provider))
+            fallbackCovers(albums, emptyList()).takeIf { it.size == ALBUM_COVERS }
+                ?: fallbackCovers(albums, api.artistTracks(artist.itemId, artist.provider))
         }.orEmpty()
     }
 
@@ -217,15 +207,18 @@ val SectionOption.indexKind: MediaType?
             SectionSource.Radio -> MediaType.Radio
             SectionSource.Audiobooks -> MediaType.Audiobook
             SectionSource.Podcasts -> MediaType.Podcast
-            SectionSource.Pinned, SectionSource.Search -> null
+            SectionSource.Pinned, SectionSource.Recommendations, SectionSource.Search -> null
         }
     }
 
 // See all can list hundreds of artists: their covers are asked a few at a time.
 private const val COVER_CALLS = 4
 
+private val PAGE_COVERED = setOf(MediaType.Artist.api, MediaType.Playlist.api)
+
 private val FROM_SERVER = setOf(
     SectionOption.Search,
+    SectionOption.Recommendations,
     SectionOption.ContinueListening,
     SectionOption.NewEpisodes,
     SectionOption.RecentPlaylists,
@@ -233,36 +226,4 @@ private val FROM_SERVER = setOf(
     SectionOption.TopArtists,
     SectionOption.RecentArtists,
     SectionOption.RecentStations,
-)
-
-internal fun LibraryItemEntity.toHomeItem() = HomeItem(
-    uri = uri,
-    mediaType = mediaType,
-    name = name,
-    subtitle = subtitle,
-    image = imageProxyId?.let { MediaItemImage(proxyId = it) },
-    favorite = favorite,
-    artistUri = artistUri,
-    durationSec = durationSec,
-    resumeMs = resumeMs,
-    fullyPlayed = fullyPlayed == true,
-    smart = isSmart,
-    dynamic = isDynamic,
-    covers = albumCovers?.lines().orEmpty(),
-)
-
-internal fun MediaItem.toHomeItem() = HomeItem(
-    uri = uri,
-    mediaType = mediaType,
-    name = name,
-    subtitle = subtitle,
-    image = cover,
-    favorite = favorite == true,
-    artistUri = artistUri,
-    durationSec = duration?.takeIf { isSpokenWord && it > 0 },
-    resumeMs = resumePositionMs,
-    fullyPlayed = fullyPlayed == true,
-    parentUri = podcast?.uri,
-    smart = isSmartPlaylist,
-    dynamic = isDynamic,
 )

@@ -95,7 +95,8 @@ class ArtistViewModel(
             }
             val discography = launch {
                 albums.await()?.let { list ->
-                    page.update { it.copy(artist = it.artist ?: namedIn(list), albums = mapper.newestFirst(list)) }
+                    val shown = mapper.covered(mapper.newestFirst(list), source)
+                    page.update { it.copy(artist = it.artist ?: namedIn(list), albums = shown) }
                 }
             }
             val served = item.await()
@@ -142,26 +143,22 @@ class ArtistViewModel(
     private suspend fun paintShown(last: CachedPage) {
         val artist = artistOf(last.item)
         covers.value = mapper.pageCovers(last.shelf, last.rows)
+        val shelf = mapper.covered(mapper.newestFirst(last.shelf), source)
         page.update {
             it.copy(
                 artist = it.artist ?: artist,
                 popular = it.popular.ifEmpty { last.rows.map(mapper::track) },
-                albums = it.albums.ifEmpty { mapper.newestFirst(last.shelf) },
+                albums = it.albums.ifEmpty { shelf },
             )
         }
     }
 
     // Optional: a failure leaves the shelf out without a message. Waits until the server offers similar
-    // artists, which right after a connect is not known yet. Those without a picture get their albums'
-    // covers from the index.
+    // artists, which right after a connect is not known yet.
     private suspend fun similarArtists(artist: Deferred<MediaItem?>) {
         if (similarOffered.firstOrNull { it } != true) return
         val found = orNullOnFailure { source.similarArtists(key) } ?: return
-        val similar = found.similarTo(key, artist.await()).map(mapper::media)
-        val covers = source.albumCovers(similar.filter { it.art == null }.map { it.key })
-        val shown = similar.map { artist ->
-            artist.takeIf { it.art != null } ?: artist.copy(art = mapper.albumsArt(covers[artist.key].orEmpty()))
-        }
+        val shown = mapper.covered(found.similarTo(key, artist.await()).map(mapper::media), source)
         page.update { it.copy(similar = shown) }
     }
 

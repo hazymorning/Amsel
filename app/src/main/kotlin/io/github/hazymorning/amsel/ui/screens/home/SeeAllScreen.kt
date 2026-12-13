@@ -105,7 +105,7 @@ private enum class SeeAllSlot { Item, Placeholder }
 private val SectionSource.glyph: Int
     get() = when (this) {
         SectionSource.Pinned -> R.drawable.ic_pin
-        SectionSource.RecentlyPlayed, SectionSource.Albums -> R.drawable.ic_album
+        SectionSource.RecentlyPlayed, SectionSource.Albums, SectionSource.Recommendations -> R.drawable.ic_album
         SectionSource.Playlists -> R.drawable.ic_playlist
         SectionSource.Artists -> R.drawable.ic_artist
         SectionSource.Radio -> R.drawable.ic_radio
@@ -141,7 +141,7 @@ private fun SeeAllSkeleton(albums: Boolean, insets: PaddingValues, modifier: Mod
 
 private const val PLACEHOLDERS = 12
 
-/** [section]: the section of pins whose pins it lists. */
+/** [section]: the section of pins whose pins it lists, or the section whose row it lists. */
 @Composable
 fun SeeAllRoute(
     navigator: Navigator,
