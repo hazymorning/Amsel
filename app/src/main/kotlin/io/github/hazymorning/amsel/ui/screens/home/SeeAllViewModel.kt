@@ -11,6 +11,7 @@ import io.github.hazymorning.amsel.data.home.SectionItems
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.data.home.SectionSource
 import io.github.hazymorning.amsel.playback.failureText
+import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -86,5 +87,8 @@ data class SeeAllUiState(
     /** Recently played found nothing and lists the library's albums ("Your albums"). */
     val fallback: Boolean = false,
 ) {
-    val grid: Boolean get() = option.source == SectionSource.Albums
+    // A music service's row of albums lists as albums do; a row of other kinds or of several, as rows.
+    val grid: Boolean
+        get() = option.source == SectionSource.Albums ||
+            (option == SectionOption.Recommendations && items.isNotEmpty() && items.all { it.kind == MediaKind.Album })
 }

@@ -185,8 +185,8 @@ fun HomeRoute(navigator: Navigator, modifier: Modifier = Modifier, editOnly: Boo
             actions.more(ActionTarget.Media(it))
         },
         onSeeAll = { section ->
-            val pins = section.id.takeIf { section.option == SectionOption.Pinned }
-            navigator.open(Route.SeeAll(section.option, section.title, pins))
+            val own = section.id.takeIf { section.option == SectionOption.Pinned || section.row != null }
+            navigator.open(Route.SeeAll(section.option, section.title ?: section.row?.name, own))
         },
         onOpenWebUi = { actions.openWebUi() },
         editor = editor,

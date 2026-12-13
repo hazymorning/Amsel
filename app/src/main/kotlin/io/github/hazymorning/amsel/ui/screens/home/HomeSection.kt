@@ -186,6 +186,6 @@ private object SectionRowShape : Shape {
 
 @Composable
 internal fun SectionUi.heading(): String {
-    val words = title ?: stringResource(sectionTitle(option, fallback))
+    val words = title ?: row?.name ?: stringResource(sectionTitle(option, fallback))
     return heardOn?.takeIf { title == null }?.let { words + DOT_SEPARATOR + it.displayName() } ?: words
 }

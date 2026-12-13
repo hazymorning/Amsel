@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import io.github.hazymorning.amsel.api.MaConnectionException
+import io.github.hazymorning.amsel.api.RecommendationRow
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -38,21 +39,30 @@ class HomeRepositoryTest {
         var failing = emptySet<SectionOption>()
         var round = 0
 
+        var offered = emptyList<RecommendationRow>()
+
         override suspend fun load(
             option: SectionOption,
             limit: Int,
             pinned: List<String>,
             previous: SectionItems?,
+            rows: List<RecommendationRow>,
         ): SectionItems {
             asked += option
             if (option in failing) throw MaConnectionException("offline")
             if (option == SectionOption.Pinned) return SectionItems(pinned.map { HomeItem(it, "album", it) })
+            if (option == SectionOption.Recommendations) {
+                val mix = { row: RecommendationRow -> HomeItem("tidal://playlist/${row.itemId}", "playlist", row.name) }
+                return SectionItems(rows = rows.associate { it.key to listOf(mix(it)) })
+            }
             val here = speaker().takeIf { option == SectionOption.PlayedHere }
             return SectionItems(
                 listOf(HomeItem("library://album/${option.name}/$round", "album", option.name)),
                 speaker = here,
             )
         }
+
+        override suspend fun rows() = offered
     }
 
     private class Env(
@@ -303,6 +313,30 @@ class HomeRepositoryTest {
         }
     }
 
+    @Test fun aRowChosenLoadsAtOnceAndSeeAllListsItsItems() = withRepo { env ->
+        env.repo.load()
+        env.repo.refresh()
+        env.loader.asked.clear()
+        env.repo.edit { it.setRow("s4", MIXES) }
+        assertEquals(listOf(SectionOption.Recommendations), env.loader.asked.toList())
+        env.loader.asked.clear()
+        env.repo.edit { it.setRow("s3", RADIO) }
+        assertEquals(listOf(SectionOption.Recommendations), env.loader.asked.toList())
+        val rows = env.repo.items.value!!.getValue(SectionOption.Recommendations).rows
+        assertEquals(setOf(MIXES.key, RADIO.key), rows.keys)
+        val seeAll = env.repo.all(SectionOption.Recommendations, 500, "s4")
+        assertEquals(listOf("Custom mixes"), seeAll.items.map { it.name })
+        assertEquals(listOf("TopArtists"), env.repo.all(SectionOption.TopArtists, 500).items.map { it.name })
+    }
+
+    @Test fun theRowsOfferedAreForgottenWithTheirServer() = withRepo { env ->
+        env.loader.offered = listOf(MIXES, RADIO)
+        env.repo.loadRows()
+        assertEquals(listOf(MIXES, RADIO), env.repo.rows.value)
+        env.serverId.value = "server-b"
+        env.repo.rows.first { it.isEmpty() }
+    }
+
     @Test fun theOldFixedHomeSnapshotIsIgnored() {
         snapshotFile.writeText("""{"jumpBackIn": [], "playlists": [], "recentlyAdded": []}""")
         withRepo { env ->
@@ -311,3 +345,6 @@ class HomeRepositoryTest {
         }
     }
 }
+
+private val MIXES = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
+private val RADIO = RecommendationRow("tidal--Hx7kQ2", "radio_for_you", "Radio stations for you")

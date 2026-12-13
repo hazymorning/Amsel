@@ -1,10 +1,9 @@
 package io.github.hazymorning.amsel.ui.screens.search
 
 import io.github.hazymorning.amsel.ui.model.ArtRef
-import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 
-/** [covers]: the index's artist covers by uri, for a server result sent without a picture. */
+/** [covers]: the index's art by uri, for a server result sent without a picture. */
 internal class SearchIndex private constructor(
     private val items: List<Pair<List<String>, MediaUi>>,
     val covers: Map<String, ArtRef>,
@@ -20,7 +19,7 @@ internal class SearchIndex private constructor(
         /** Reuses [last]'s words by title: progress and likes rewrite the index without changing names. */
         fun of(library: List<MediaUi>, last: SearchIndex?): SearchIndex {
             val split = last?.items?.associate { (words, item) -> item.title to words }.orEmpty()
-            val covers = library.filter { it.kind == MediaKind.Artist }.mapNotNull { a -> a.art?.let { a.key to it } }
+            val covers = library.mapNotNull { item -> item.art?.let { item.key to it } }
             return SearchIndex(library.map { (split[it.title] ?: FuzzyMatcher.words(it.title)) to it }, covers.toMap())
         }
     }

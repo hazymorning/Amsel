@@ -44,7 +44,7 @@ internal fun MediaItem.toEntityOver(existing: LibraryItemEntity?, addedRank: Int
         // for the next sync or the user's own play.
         resumeMs = existing?.resumeMs,
         fullyPlayed = existing?.fullyPlayed,
-        // An artist's covers come from its albums, which its own event does not hold.
+        // Covers come from other rows or from songs, which the item's own event does not hold.
         albumCovers = existing?.albumCovers.takeIf { row.imageProxyId == null },
     )
 }

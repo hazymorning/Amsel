@@ -1,0 +1,36 @@
+{
+  "request": {
+    "message_id": "1031",
+    "command": "music/recommendations/items",
+    "args": {
+      "provider": "smart_playlist",
+      "item_id": "smart_playlists"
+    }
+  },
+  "response": {
+    "message_id": "1031",
+    "result": [
+      {
+        "item_id": "10",
+        "provider": "library",
+        "name": "Indie Mix",
+        "version": "",
+        "sort_name": "indie mix",
+        "uri": "library://playlist/10",
+        "external_ids": [],
+        "is_playable": true,
+        "media_type": "playlist",
+        "available": true,
+        "image": {
+          "type": "thumb",
+          "path": "/data/playlist_metadata_images/10_1797117935_thumb.jpg",
+          "provider": "playlist_metadata",
+          "remotely_accessible": false,
+          "proxy_id": "41772bc381d0c789756b7a553ecd1150ead8430079786b8ac5b371632c6fdb34"
+        },
+        "year": null
+      }
+    ]
+  },
+  "notes": "Recorded 2026-12-12 with the music_recommendations fixture: the smart playlist plugin's row lists its playlists as item mappings."
+}

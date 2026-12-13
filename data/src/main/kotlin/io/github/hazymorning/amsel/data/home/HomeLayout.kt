@@ -1,7 +1,7 @@
 package io.github.hazymorning.amsel.data.home
 
 import io.github.hazymorning.amsel.api.MaJson
-import kotlinx.serialization.SerialName
+import io.github.hazymorning.amsel.api.RecommendationRow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -9,83 +9,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
-enum class SectionSource {
-    Pinned,
-    RecentlyPlayed,
-    Playlists,
-    Albums,
-    Artists,
-    Radio,
-    Audiobooks,
-    Podcasts,
-    Search,
-}
-
-@Serializable
-enum class SectionOption(val source: SectionSource) {
-    Pinned(SectionSource.Pinned),
-    Everything(SectionSource.RecentlyPlayed),
-
-    /** Recently played on the speaker in use. */
-    PlayedHere(SectionSource.RecentlyPlayed),
-
-    ContinueListening(SectionSource.RecentlyPlayed),
-    SmartPlaylists(SectionSource.Playlists),
-    YourPlaylists(SectionSource.Playlists),
-
-    @SerialName("FavouritePlaylists")
-    FavoritePlaylists(SectionSource.Playlists),
-    RecentPlaylists(SectionSource.Playlists),
-    NewAlbums(SectionSource.Albums),
-    RecentAlbums(SectionSource.Albums),
-
-    @SerialName("FavouriteAlbums")
-    FavoriteAlbums(SectionSource.Albums),
-    RandomAlbums(SectionSource.Albums),
-    TopArtists(SectionSource.Artists),
-
-    @SerialName("FavouriteArtists")
-    FavoriteArtists(SectionSource.Artists),
-    RecentArtists(SectionSource.Artists),
-    AllStations(SectionSource.Radio),
-
-    @SerialName("FavouriteStations")
-    FavoriteStations(SectionSource.Radio),
-    RecentStations(SectionSource.Radio),
-    NewAudiobooks(SectionSource.Audiobooks),
-
-    /** The newest episode of every podcast in the library. */
-    NewEpisodes(SectionSource.Podcasts),
-    YourPodcasts(SectionSource.Podcasts),
-
-    /** A field that opens Search with the keyboard up; it holds no items and is never empty. */
-    Search(SectionSource.Search),
-}
-
-@Serializable
-enum class SectionLayout(val maxItems: Int) {
-    Grid(8),
-    Small(12),
-    Row(12),
-    Big(8),
-    List(5),
-    ;
-
-    // From four on, a grid shows whole rows (4, 6 or 8), never a lone card; pins all show, as each was chosen.
-    fun shown(available: Int, option: SectionOption): Int {
-        val fits = minOf(available, maxItems)
-        if (this != Grid || option == SectionOption.Pinned || fits < GRID_ROWS_FROM) return fits
-        return fits - fits % 2
-    }
-
-    private companion object {
-        const val GRID_ROWS_FROM = 4
-    }
-}
-
 /**
- * A null [title] uses the option's own name; a null [titled] leaves the heading to the option ([showsTitle]).
- * [pins]: a Pinned section's own, as uris, newest first; a section of any other option holds none.
+ * A null [title] uses the option's own name, or the [row]'s; a null [titled] leaves the heading to the option
+ * ([showsTitle]). [pins]: a Pinned section's own, as uris, newest first; a section of any other option holds none.
+ * [row]: a Recommendations section's, as the server named it when chosen; a section of any other option holds none.
  */
 @Serializable
 data class HomeSection(
@@ -95,6 +22,7 @@ data class HomeSection(
     val title: String? = null,
     val titled: Boolean? = null,
     val pins: List<String> = emptyList(),
+    val row: RecommendationRow? = null,
 ) {
     val showsTitle: Boolean get() = titled ?: (option != SectionOption.Search)
 }
@@ -114,6 +42,10 @@ data class HomeLayout(
     /** What Pinned loads: [section]'s first [limit] pins, or every section's when null; none shows more. */
     fun pins(limit: Int, section: String? = null): List<String> =
         sections.filter { section == null || it.id == section }.flatMap { it.pins.take(limit) }
+
+    /** What Recommendations loads: [section]'s row, or every section's when null. */
+    fun rows(section: String? = null): List<RecommendationRow> =
+        sections.filter { section == null || it.id == section }.mapNotNull { it.row }.distinctBy { it.key }
 
     fun add(): HomeLayout {
         val used = sections.map { it.option }.toSet()
@@ -163,7 +95,12 @@ data class HomeLayout(
     // A new option resets the title and heading, as a name given to the old one would no longer fit, and lets go of the
     // pins; the same option again changes nothing.
     fun setOption(id: String, option: SectionOption): HomeLayout = update(id) {
-        if (it.option == option) it else it.copy(option = option, title = null, titled = null, pins = emptyList())
+        if (it.option == option) it else it.chosen(option, row = null)
+    }
+
+    /** Shows [row] in section [id], as a new option would be. */
+    fun setRow(id: String, row: RecommendationRow): HomeLayout = update(id) {
+        if (it.row?.key == row.key) it else it.chosen(SectionOption.Recommendations, row)
     }
 
     fun setTitled(id: String, titled: Boolean): HomeLayout = update(id) { it.copy(titled = titled) }
@@ -209,6 +146,9 @@ data class HomeLayout(
         copy(sections = sections.map { if (it.id == id) change(it) else it })
 
     private fun HomeSection.without(uri: String) = if (uri in pins) copy(pins = pins - uri) else this
+
+    private fun HomeSection.chosen(option: SectionOption, row: RecommendationRow?) =
+        copy(option = option, row = row, title = null, titled = null, pins = emptyList())
 
     private fun nextId(): String {
         val taken = sections.map { it.id }.toSet()
@@ -281,8 +221,9 @@ data class HomeLayout(
     // the first section that holds it.
     private fun sanitized(): HomeLayout {
         val seen = HashSet<String>()
+        val rowless = { it: HomeSection -> it.option == SectionOption.Recommendations && it.row == null }
         return HomeLayout(
-            sections = sections.distinctBy { it.id }.map {
+            sections = sections.distinctBy { it.id }.filterNot(rowless).map {
                 val earlier = !stationsWidened && it == FAVOURITE_STATIONS_AS_THEY_CAME
                 val pins = if (it.option == SectionOption.Pinned) it.pins.filter(seen::add) else emptyList()
                 (if (earlier) it.copy(option = SectionOption.AllStations) else it).copy(pins = pins)

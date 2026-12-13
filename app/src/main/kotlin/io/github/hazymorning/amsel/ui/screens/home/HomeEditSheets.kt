@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.ui.components.ActionRow
@@ -35,9 +36,18 @@ import io.github.hazymorning.amsel.ui.theme.spaced
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
-// Opens with the [current] choice scrolled to the middle, so one far down never opens at the edge.
+// Opens with the [current] choice scrolled to the middle, so one far down never opens at the edge. After Home's own
+// options, the [rows] the music services offer, a group for each service; [currentRow] stays listed when no longer
+// offered.
 @Composable
-internal fun WhatSheetContent(current: SectionOption, spoken: SpokenWord, onSelect: (SectionOption) -> Unit) {
+internal fun WhatSheetContent(
+    current: SectionOption,
+    spoken: SpokenWord,
+    rows: List<RecommendationRow> = emptyList(),
+    currentRow: RecommendationRow? = null,
+    onRow: (RecommendationRow) -> Unit = {},
+    onSelect: (SectionOption) -> Unit,
+) {
     val scroll = rememberScrollState()
     val chosenMiddle = remember { mutableIntStateOf(UNPLACED) }
     // The sheet's own height: the scroll reaches above it for the title's accents.
@@ -50,6 +60,14 @@ internal fun WhatSheetContent(current: SectionOption, spoken: SpokenWord, onSele
     val between = with(LocalDensity.current) { spaced(Space.Group) }
     val groups = remember(current, spoken) {
         WhatGroups.map { group -> group.filter { it == current || it.isOffered(spoken) } }.filter { it.isNotEmpty() }
+    }
+    val rowGroups = remember(rows, currentRow) {
+        val gone = currentRow?.takeIf { row -> rows.none { it.key == row.key } }
+        val listed = listOfNotNull(gone) + rows
+        listed.groupBy { it.provider }.values.toList()
+    }
+    val placed = Modifier.onPlaced {
+        chosenMiddle.intValue = (it.positionInParent().y + it.size.height / 2f).roundToInt()
     }
     Column(
         Modifier
@@ -64,18 +82,15 @@ internal fun WhatSheetContent(current: SectionOption, spoken: SpokenWord, onSele
         groups.forEachIndexed { index, group ->
             if (index > 0) Spacer(Modifier.height(between))
             group.forEach { option ->
-                ChoiceRow(
-                    stringResource(option.choice),
-                    selected = option == current,
-                    onClick = { onSelect(option) },
-                    modifier = if (option == current) {
-                        Modifier.onPlaced {
-                            chosenMiddle.intValue = (it.positionInParent().y + it.size.height / 2f).roundToInt()
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
+                val chosen = option == current
+                ChoiceRow(stringResource(option.choice), chosen, { onSelect(option) }, if (chosen) placed else Modifier)
+            }
+        }
+        rowGroups.forEach { group ->
+            Spacer(Modifier.height(between))
+            group.forEach { row ->
+                val chosen = row.key == currentRow?.key
+                ChoiceRow(row.name, chosen, { onRow(row) }, if (chosen) placed else Modifier)
             }
         }
     }
@@ -121,6 +136,7 @@ internal fun EditSheets(
     editor: HomeEditor,
     onClose: () -> Unit,
     spoken: SpokenWord,
+    rows: List<RecommendationRow>,
 ) {
     val (kind, id) = open ?: return
     if (kind == EditSheet.Reset) {
@@ -144,7 +160,14 @@ internal fun EditSheets(
             close()
         }
         when (kind) {
-            EditSheet.What -> WhatSheetContent(section.option, spoken, onSelect = { done { editor.setOption(id, it) } })
+            EditSheet.What -> WhatSheetContent(
+                section.option,
+                spoken,
+                rows,
+                section.row,
+                onRow = { done { editor.setRow(id, it) } },
+                onSelect = { done { editor.setOption(id, it) } },
+            )
 
             EditSheet.How -> HowSheetContent(section.layout) { done { editor.setLayout(id, it) } }
 

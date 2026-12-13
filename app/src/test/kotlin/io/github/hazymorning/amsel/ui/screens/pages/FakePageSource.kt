@@ -57,8 +57,9 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
     // Cached pages by key; never gated, as the phone answers them.
     val shownPages = mutableMapOf<String, CachedPage>()
 
-    // The index's album covers for artists without a picture, by URI.
+    // The index's covers for items without a picture, by URI.
     var covers: Map<String, List<String>> = emptyMap()
+    val askedCovers = mutableListOf<String>()
 
     fun open() = gate.complete(Unit)
 
@@ -104,7 +105,10 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
         shownPages[key] = page
     }
 
-    override suspend fun albumCovers(keys: List<String>) = covers.filterKeys { it in keys }
+    override suspend fun albumCovers(keys: List<String>): Map<String, List<String>> {
+        askedCovers += keys
+        return covers.filterKeys { it in keys }
+    }
 
     // Each emission is a new connection.
     val connections = MutableSharedFlow<Unit>()

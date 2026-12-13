@@ -53,10 +53,12 @@ class HomeUiStateTest {
         )
     }
 
-    @Test fun everyOptionStandsOnceInTheWhatSheet() {
+    // A music service's row is listed by its own name, after these.
+    @Test fun everyOptionButTheRowsStandsOnceInTheWhatSheet() {
         val listed = WhatGroups.flatten()
-        assertEquals(SectionOption.entries.toSet(), listed.toSet())
-        assertEquals(SectionOption.entries.size, listed.size)
+        val options = SectionOption.entries - SectionOption.Recommendations
+        assertEquals(options.toSet(), listed.toSet())
+        assertEquals(options.size, listed.size)
     }
 
     @Test fun aGroupOfTheWhatSheetHoldsOneKindOrTheSpokenWord() {

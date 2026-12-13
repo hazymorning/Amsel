@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.ui.screens.home
 
 import androidx.compose.runtime.Immutable
 import io.github.hazymorning.amsel.api.MediaType
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.HomeItem
 import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.HomeSection
@@ -23,18 +24,24 @@ internal data class HomeInputs(
 )
 
 // Pinned lists every section's pins: each section takes its own, in its order, so an unpin or a move shows before
-// the pins reload.
+// the pins reload. Recommendations holds every section's row, and each section shows its own.
 internal fun homeState(inputs: HomeInputs, editing: Boolean, media: (HomeItem) -> MediaUi): HomeUiState {
     val layout = inputs.layout ?: HomeLayout()
     val sections = layout.sections.map { section ->
         val option = section.option
         val cached = inputs.items?.get(option)
-        val list = cached?.items.orEmpty().let { if (option == SectionOption.Pinned) it.pinnedIn(section) else it }
+        val row = section.row?.let { cached?.rows?.get(it.key) }
+        val list = when {
+            row != null -> row
+            option == SectionOption.Pinned -> cached?.items.orEmpty().pinnedIn(section)
+            else -> cached?.items.orEmpty()
+        }
         val noPins = option == SectionOption.Pinned && section.pins.isEmpty()
         val waitingForIndex = list.isEmpty() && option.indexKind in inputs.firstSyncs
+        val waitingForRow = section.row != null && row == null
         // Search is a field and never loads.
-        val loading =
-            !inputs.offline && option != SectionOption.Search && !noPins && (cached == null || waitingForIndex)
+        val loading = !inputs.offline && option != SectionOption.Search && !noPins &&
+            (cached == null || waitingForIndex || waitingForRow)
         // Edit mode shows every pin, so each can be arranged.
         val shown = if (editing &&
             option == SectionOption.Pinned
@@ -54,6 +61,7 @@ internal fun homeState(inputs: HomeInputs, editing: Boolean, media: (HomeItem) -
             title = section.title,
             titled = section.showsTitle,
             heardOn = cached?.speaker?.let(inputs.speakers::named),
+            row = section.row,
         )
     }
     return HomeUiState(
@@ -86,6 +94,8 @@ data class SectionUi(
     val titled: Boolean = option != SectionOption.Search,
     /** Played here's speaker, named after the title. */
     val heardOn: SpeakerUi? = null,
+    /** The music service's row a Recommendations section shows, whose name is its heading. */
+    val row: RecommendationRow? = null,
 ) {
     val isEmpty: Boolean get() = option != SectionOption.Search && !loading && items.isEmpty()
 }
@@ -100,6 +110,8 @@ data class HomeUiState(
     /** Null until the index answers, which is asked only while [showsNothing]. */
     val libraryEmpty: Boolean? = null,
     val spoken: SpokenWord = SpokenWord(),
+    /** The rows the music services offer, for the What sheet. */
+    val rows: List<RecommendationRow> = emptyList(),
 ) {
     val visible: List<SectionUi> = if (editing) sections else sections.filterNot { it.isEmpty }
 

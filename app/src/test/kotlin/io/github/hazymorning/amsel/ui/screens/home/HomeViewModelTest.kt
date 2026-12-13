@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MediaType
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.app.MessageController
 import io.github.hazymorning.amsel.data.SessionState
@@ -66,6 +67,12 @@ class HomeViewModelTest {
         override val layout = MutableStateFlow(layout)
         override val items = MutableStateFlow(items)
         override val changes = emptyFlow<SectionOption>()
+        override val rows = MutableStateFlow(emptyList<RecommendationRow>())
+        var rowsAsked = 0
+
+        override suspend fun loadRows() {
+            rowsAsked++
+        }
 
         override suspend fun edit(change: (HomeLayout) -> HomeLayout) {
             layout.value = change(layout.value ?: classicLayout())
@@ -379,6 +386,29 @@ class HomeViewModelTest {
         assertFalse(vm.state.value.showsNothing)
     }
 
+    @Test fun aRowsSectionLoadsUntilItsRowCameThenShowsIt() {
+        val layout = classicLayout().setRow("s3", MIXES)
+        val waiting = state(snapshot + (SectionOption.Recommendations to items()), layout)
+        assertTrue(waiting.sections.single { it.id == "s3" }.loading)
+        val rows = SectionItems(rows = mapOf(MIXES.key to listOf(item("playlist", 7))))
+        val shown = state(snapshot + (SectionOption.Recommendations to rows), layout).sections.single { it.id == "s3" }
+        assertFalse(shown.loading)
+        assertEquals(MIXES, shown.row)
+        assertEquals(listOf("library://playlist/7"), shown.items.map { it.key })
+    }
+
+    @Test fun editingAsksWhichRowsTheMusicServicesOffer() = runTest {
+        val home = FakeHome(items = snapshot)
+        val vm = subscribed(home)
+        assertEquals(0, home.rowsAsked)
+        vm.startEditing()
+        assertEquals(1, home.rowsAsked)
+        home.rows.value = listOf(MIXES)
+        assertEquals(listOf(MIXES), vm.state.value.rows)
+        vm.setRow("s3", MIXES)
+        assertEquals(MIXES, home.layout.value?.sections?.single { it.id == "s3" }?.row)
+    }
+
     @Test fun aHomeWithSomethingToShowNeverAsksTheIndex() = runTest {
         val index = MutableStateFlow(false)
         val vm = subscribed(FakeHome(items = snapshot), index)
@@ -386,6 +416,8 @@ class HomeViewModelTest {
         assertEquals(0, index.subscriptionCount.value)
     }
 }
+
+private val MIXES = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
 
 // An earlier default layout, without Continue listening.
 private fun classicLayout() = HomeLayout(

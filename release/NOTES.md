@@ -1,13 +1,9 @@
-# Twig by twig
+# Dawn chorus
 
 ## New
 
-- Pin to sections of your own: make one as you pin, and each shows on Home under its name.
+- Rows from your music services, such as Tidal's mixes, as sections on Home.
 
 ## Better
 
-- A section removed with its pins comes back with Undo.
-
-## Fixed
-
-- Choosing what a section already shows keeps its name.
+- Playlists and albums without a picture show their songs' or artist's covers.

@@ -54,8 +54,9 @@ data class LibraryItemEntity(
     /** The uri on its first music service, which a progress event can name instead of the library uri. */
     val altUri: String? = null,
     /**
-     * For an artist without a picture: up to [ALBUM_COVERS] proxy ids, one per line. Its own albums come first,
-     * then those it shares as a later artist, each newest first and compilations last.
+     * For an item without a picture: up to [ALBUM_COVERS] proxy ids, one per line. An artist's are its own albums'
+     * covers, then those it shares as a later artist, each newest first and compilations last; an album's, its
+     * first artist's picture; a playlist's, its first songs' album covers.
      */
     val albumCovers: String? = null,
     /** An album's artists after the first ([artistUri]), one uri per line. */
@@ -155,6 +156,20 @@ interface LibraryDao {
         }
     }
 
+    // As the server's own image lookup does; see docs/API-NOTES.md, "Images".
+    @Query(COVER_ALBUMS)
+    suspend fun coverAlbums()
+
+    // Artists wear their albums' covers, albums their artist's picture: a change to either kind changes both.
+    @Transaction
+    suspend fun coverArtistsAndAlbums() {
+        coverArtists()
+        coverAlbums()
+    }
+
+    @Query("SELECT uri FROM items WHERE mediaType = 'playlist' AND imageProxyId IS NULL AND albumCovers IS NULL")
+    suspend fun playlistsWithoutCovers(): List<String>
+
     @Query("SELECT * FROM items WHERE uri IN (:uris)")
     suspend fun rowsIn(uris: List<String>): List<LibraryItemEntity>
 
@@ -211,12 +226,12 @@ interface LibraryDao {
     @Query("DELETE FROM items WHERE mediaType = :mediaType")
     suspend fun clearType(mediaType: String)
 
-    // Artists get their covers in the same transaction, so no reader, such as Home loading, sees them without.
+    // Covers are set in the same transaction, so no reader, such as Home loading, sees the items without.
     @Transaction
     suspend fun replaceType(mediaType: String, items: List<LibraryItemEntity>) {
         clearType(mediaType)
         upsert(items)
-        if (mediaType == "album" || mediaType == "artist") coverArtists()
+        if (mediaType == "album" || mediaType == "artist") coverArtistsAndAlbums()
     }
 
     @Query("SELECT * FROM sync_state WHERE mediaType = :mediaType")
@@ -236,13 +251,20 @@ data class AlbumCover(val artistUri: String, val albumArtists: String?, val imag
 
 data class IndexedAlbumCovers(val uri: String, val albumCovers: String)
 
-/** An artist's cover is two by two. */
+/** Fallback covers are drawn two by two. */
 const val ALBUM_COVERS = 4
 
 /** Uris in one `IN`: SQLite on older Android takes at most 999 variables a statement. */
 private const val URIS_PER_QUERY = 500
 
-@Database(entities = [LibraryItemEntity::class, SyncStateEntity::class], version = 11, exportSchema = false)
+private const val ARTIST_PICTURE =
+    "(SELECT artist.imageProxyId FROM items AS artist WHERE artist.uri = items.artistUri)"
+
+// Writes only a change: each write would refresh every list.
+private const val COVER_ALBUMS = "UPDATE items SET albumCovers = $ARTIST_PICTURE " +
+    "WHERE mediaType = 'album' AND imageProxyId IS NULL AND albumCovers IS NOT $ARTIST_PICTURE"
+
+@Database(entities = [LibraryItemEntity::class, SyncStateEntity::class], version = 12, exportSchema = false)
 abstract class LibraryDb : RoomDatabase() {
     abstract fun dao(): LibraryDao
 }
@@ -250,7 +272,7 @@ abstract class LibraryDb : RoomDatabase() {
 // The index is a cache: an upgrade without a migration drops it, and the next connect syncs it again.
 internal fun openLibraryDb(context: Context): LibraryDb =
     Room.databaseBuilder(context, LibraryDb::class.java, "library.db")
-        .addMigrations(MIGRATION_10_11)
+        .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
         .fallbackToDestructiveMigration(true)
         .build()
 
@@ -259,4 +281,10 @@ internal fun openLibraryDb(context: Context): LibraryDb =
 internal val MIGRATION_10_11 = Migration(10, 11) { db ->
     db.execSQL("ALTER TABLE items ADD COLUMN albumArtists TEXT")
     db.execSQL("DELETE FROM sync_state WHERE mediaType = 'album'")
+}
+
+// Albums get their covers at once; playlists sync again, after which DataGraph asks for theirs.
+internal val MIGRATION_11_12 = Migration(11, 12) { db ->
+    db.execSQL(COVER_ALBUMS)
+    db.execSQL("DELETE FROM sync_state WHERE mediaType = 'playlist'")
 }

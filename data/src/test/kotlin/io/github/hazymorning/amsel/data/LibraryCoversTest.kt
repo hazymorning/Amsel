@@ -4,6 +4,7 @@ import androidx.room.Room
 import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.MaJson
+import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.data.library.LibraryDb
@@ -98,6 +99,32 @@ class LibraryCoversTest {
         }
     }
 
+    @Test fun `a playlist without a picture wears its first songs' album covers, kept through the next sync`() {
+        var asked = 0
+        val counted = { command: String, _: JsonObject? ->
+            if (command == "music/playlists/playlist_tracks") asked++
+            null
+        }
+        withRecordedServer("2.11", overrides = counted) { api, _ ->
+            val repo = LibraryRepository(db.dao(), api)
+            repo.syncIfNeeded(info)
+            assertNull(repo.get(AMSEL_MIX)?.albumCovers)
+            assertTrue(repo.coverPlaylists())
+            val songs = listing("music_playlists_playlist_tracks").map {
+                MaJson.decodeFromJsonElement(MediaItem.serializer(), it)
+            }
+            val covers = songs.mapNotNull { it.album?.cover?.proxyId }.distinct().take(4)
+            assertEquals(4, covers.size)
+            assertEquals(covers, repo.covers(AMSEL_MIX))
+            assertNull(repo.get(INFINITE_MIX)?.albumCovers)
+            assertFalse(repo.coverPlaylists())
+            repo.syncAll(info)
+            assertEquals(covers, repo.covers(AMSEL_MIX))
+            assertFalse(repo.coverPlaylists())
+            assertEquals(1, asked)
+        }
+    }
+
     private fun synced(
         albums: List<JsonObject> = albumListing,
         artists: List<JsonObject> = artistListing.map { if (it.uri == AURORA) aurora else it },
@@ -147,5 +174,7 @@ class LibraryCoversTest {
         const val LOW_END = "library://album/2"
         const val SECOND_WIND = "library://album/3"
         const val FIRST_LIGHT = "library://album/4"
+        const val INFINITE_MIX = "library://playlist/7"
+        const val AMSEL_MIX = "library://playlist/9"
     }
 }

@@ -48,8 +48,8 @@ interface Catalog {
 
 /**
  * Each read [wake]s the session, as the car browses with the phone locked and nothing playing.
- * [covers] gives an artist without a picture one of its album covers from the index, where the app
- * shows four: the car loads a cover as one proxied image.
+ * [covers] gives an item without a picture one of its covers from the index, where the app shows
+ * four: the car loads a cover as one proxied image.
  */
 class DataCatalog(
     private val api: MaApi,
@@ -92,7 +92,7 @@ class DataCatalog(
             else -> return emptyList()
         }
         // A server that cannot page a listing sends everything from the offset on.
-        return page.items.take(limit).map { it.node() }
+        return page.items.take(limit).map { it.node() }.withCovers()
     }
 
     override suspend fun search(query: String, focus: String?): String? {
@@ -101,7 +101,7 @@ class DataCatalog(
     }
 
     private suspend fun List<BrowseNode>.withCovers(): List<BrowseNode> {
-        val bare = filter { it.cover == null && it.mediaType == MediaType.Artist.api }.map { it.uri }
+        val bare = filter { it.cover == null }.map { it.uri }
         if (bare.isEmpty()) return this
         val held = covers(bare)
         return map { node ->

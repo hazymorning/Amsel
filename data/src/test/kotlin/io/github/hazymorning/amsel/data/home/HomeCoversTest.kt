@@ -9,7 +9,7 @@ import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.data.library.LibraryDb
 import io.github.hazymorning.amsel.data.library.LibraryRepository
-import io.github.hazymorning.amsel.data.library.artistCovers
+import io.github.hazymorning.amsel.data.library.fallbackCovers
 import io.github.hazymorning.amsel.data.withRecordedServer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
@@ -25,9 +25,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-// A guest on someone's song is no album artist, so the index does not hold it.
+// A guest on someone's song is no album artist, and a music service's playlist no library item, so the index
+// holds neither.
 @RunWith(RobolectricTestRunner::class)
-class HomeArtistCoversTest {
+class HomeCoversTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LibraryDb::class.java)
         .allowMainThreadQueries().build()
     private val info =
@@ -39,7 +40,7 @@ class HomeArtistCoversTest {
     @Test fun `a guest the index does not hold wears its songs' covers`() = withHome(GUEST) { sources, _ ->
         val guest = sources.load(SectionOption.Everything, 13, emptyList(), null).items.single { it.uri == GUEST }
         val tracks = MaJson.decodeFromJsonElement(ListSerializer(MediaItem.serializer()), songs.getValue("result"))
-        assertEquals(artistCovers(emptyList(), tracks.take(5)), guest.covers)
+        assertEquals(fallbackCovers(emptyList(), tracks.take(5)), guest.covers)
         assertTrue(guest.covers.isNotEmpty())
     }
 
@@ -56,12 +57,29 @@ class HomeArtistCoversTest {
         assertEquals(0, fake.calls("music/artists/artist_albums") + fake.calls("music/artists/artist_tracks"))
     }
 
+    @Test fun `a music service's playlist without a picture wears its first songs' album covers`() =
+        withHome(MIX) { sources, fake ->
+            val mix = sources.load(SectionOption.Everything, 13, emptyList(), null).items.single()
+            val tracks = MaJson.decodeFromJsonElement(
+                ListSerializer(MediaItem.serializer()),
+                FakeMaServer.recorded("2.11", "music_playlists_playlist_tracks").getValue("result"),
+            )
+            assertEquals(tracks.mapNotNull { it.album?.cover?.proxyId }.distinct().take(4), mix.covers)
+            assertEquals(4, mix.covers.size)
+            assertEquals(1, fake.calls("music/playlists/playlist_tracks"))
+        }
+
+    @Test fun `a library playlist is left to the index`() = withHome(AMSEL_MIX) { sources, fake ->
+        sources.load(SectionOption.Everything, 13, emptyList(), null)
+        assertEquals(0, fake.calls("music/playlists/playlist_tracks"))
+    }
+
     private fun withHome(vararg played: String, block: suspend (ServerSectionLoader, FakeMaServer) -> Unit) =
         withRecordedServer(
             "2.11",
             overrides = { command, _ ->
                 when (command) {
-                    "music/recently_played_items" -> listOf(FakeMaServer.result(JsonArray(played.map(::artist))))
+                    "music/recently_played_items" -> listOf(FakeMaServer.result(JsonArray(played.map(::mapping))))
                     "music/artists/artist_albums" -> listOf(FakeMaServer.result(JsonArray(emptyList())))
                     "music/artists/artist_tracks" -> listOf(songs)
                     else -> null
@@ -73,14 +91,14 @@ class HomeArtistCoversTest {
             block(ServerSectionLoader(api, { library }, { null }), fake)
         }
 
-    // Recently played sends artists as item mappings, here without a picture.
-    private fun artist(uri: String) = JsonObject(
+    // Recently played sends item mappings, here without a picture.
+    private fun mapping(uri: String) = JsonObject(
         mapOf(
             "item_id" to JsonPrimitive(uri.substringAfterLast('/')),
             "provider" to JsonPrimitive(uri.substringBefore("://")),
             "name" to JsonPrimitive("Dune Drift"),
             "uri" to JsonPrimitive(uri),
-            "media_type" to JsonPrimitive("artist"),
+            "media_type" to JsonPrimitive(uri.substringAfter("://").substringBefore('/')),
             "image" to JsonNull,
         ),
     )
@@ -91,5 +109,7 @@ class HomeArtistCoversTest {
     private companion object {
         const val GUEST = "library://artist/9"
         const val SERVICE = "spotify://artist/4Z8W4fKeB5YxbusRsdQVPb"
+        const val MIX = "tidal--Hx7kQ2://playlist/mix_0042"
+        const val AMSEL_MIX = "library://playlist/9"
     }
 }

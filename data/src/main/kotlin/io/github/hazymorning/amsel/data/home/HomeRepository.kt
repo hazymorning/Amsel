@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.data.home
 import android.util.AtomicFile
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MaJson
+import io.github.hazymorning.amsel.api.RecommendationRow
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -33,21 +34,6 @@ import kotlinx.serialization.SerializationException
 @Serializable
 internal data class HomeSnapshot(val serverId: String, val sections: Map<SectionOption, SectionItems>)
 
-// An interface so tests can use a fake.
-interface HomeSource {
-    val layout: StateFlow<HomeLayout?>
-    val items: StateFlow<Map<SectionOption, SectionItems>?>
-
-    /** Each option just loaded or changed: Home keeps only the first items, so a See all page reloads on it. */
-    val changes: Flow<SectionOption>
-
-    suspend fun edit(change: (HomeLayout) -> HomeLayout)
-
-    suspend fun refresh()
-
-    suspend fun reloadFailed()
-}
-
 // The snapshot is keyed by option, not by section, so a section whose layout changes redraws at once. Pinned holds
 // every section's pins, and each section shows its own.
 class HomeRepository(
@@ -67,9 +53,14 @@ class HomeRepository(
 
     private val layoutEdits = Mutex()
 
+    private val _rows = MutableStateFlow<List<RecommendationRow>>(emptyList())
+
+    override val rows: StateFlow<List<RecommendationRow>> = _rows.asStateFlow()
+
     init {
         scope.launch {
             serverIds.distinctUntilChanged().collectLatest { id ->
+                _rows.value = emptyList()
                 _layout.value = if (id == null) HomeLayout() else layouts.layout(id)
             }
         }
@@ -146,6 +137,10 @@ class HomeRepository(
         }
     }
 
+    override suspend fun loadRows() {
+        _rows.value = sources.rows()
+    }
+
     override suspend fun reloadFailed() {
         val current = layout.filterNotNull().first()
         load(current, current.sections.map { it.option }.filter { it in failed }.toSet(), reshuffle = false)
@@ -158,7 +153,7 @@ class HomeRepository(
 
     /**
      * An option removed from Home loses its items: brought back, it loads afresh instead of showing old ones. Pins
-     * brought back by Undo load too, as a reload since may have dropped their items.
+     * brought back by Undo load too, as a reload since may have dropped their items, and so does a row not shown yet.
      */
     override suspend fun edit(change: (HomeLayout) -> HomeLayout) {
         val before = layout.value?.pins(SNAPSHOT_ITEMS).orEmpty().toSet()
@@ -170,7 +165,9 @@ class HomeRepository(
             serverIds.first()?.let { save(it) }
         }
         val pinsBack = if (next.pins(SNAPSHOT_ITEMS).any { it !in before }) setOf(SectionOption.Pinned) else emptySet()
-        load(next, shown - _items.value.orEmpty().keys + pinsBack, reshuffle = false)
+        val rowsHeld = _items.value?.get(SectionOption.Recommendations)?.rows.orEmpty()
+        val newRow = if (next.rows().any { it.key !in rowsHeld }) setOf(SectionOption.Recommendations) else emptySet()
+        load(next, shown - _items.value.orEmpty().keys + pinsBack + newRow, reshuffle = false)
     }
 
     private suspend fun changeLayout(change: (HomeLayout) -> HomeLayout): HomeLayout? = layoutEdits.withLock {
@@ -212,9 +209,17 @@ class HomeRepository(
 
     suspend fun unpin(uri: String) = editPins { it.unpin(uri) }
 
-    /** For See all; not cached. [section]: the section of pins whose pins Pinned lists. */
-    suspend fun all(option: SectionOption, limit: Int, section: String? = null): SectionItems =
-        sources.load(option, limit, layout.value?.pins(limit, section).orEmpty(), _items.value?.get(option))
+    /**
+     * For See all; not cached. [section]: the section of pins whose pins Pinned lists, or the section whose row
+     * Recommendations lists, as [SectionItems.items].
+     */
+    suspend fun all(option: SectionOption, limit: Int, section: String? = null): SectionItems {
+        val pins = layout.value?.pins(limit, section).orEmpty()
+        val rows = layout.value?.rows(section).orEmpty()
+        val loaded = sources.load(option, limit, pins, _items.value?.get(option), rows)
+        val row = rows.singleOrNull()?.takeIf { option == SectionOption.Recommendations } ?: return loaded
+        return SectionItems(loaded.rows[row.key].orEmpty())
+    }
 
     /** Layouts stay, so signing back in finds the same Home. */
     suspend fun clear() = withContext(Dispatchers.IO) {
@@ -250,7 +255,7 @@ class HomeRepository(
         // New random albums do not go on from the old ones.
         val from = previous.takeUnless { option == SectionOption.RandomAlbums }
         val (loaded, failure) = try {
-            sources.load(option, SNAPSHOT_ITEMS, layout.pins(SNAPSHOT_ITEMS), from) to null
+            sources.load(option, SNAPSHOT_ITEMS, layout.pins(SNAPSHOT_ITEMS), from, layout.rows()) to null
         } catch (e: MaException) {
             // A first load that fails shows the section as empty rather than loading for ever.
             (previous ?: SectionItems()) to e

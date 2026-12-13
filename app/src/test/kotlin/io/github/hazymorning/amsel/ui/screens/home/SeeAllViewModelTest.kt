@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.ui.screens.home
 
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaConnectionException
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.HomeItem
 import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.HomeSource
@@ -41,6 +42,9 @@ class SeeAllViewModelTest {
         override val layout = MutableStateFlow<HomeLayout?>(HomeLayout())
         override val items = MutableStateFlow<Map<SectionOption, SectionItems>?>(null)
         override val changes = MutableSharedFlow<SectionOption>(extraBufferCapacity = 4)
+        override val rows = MutableStateFlow(emptyList<RecommendationRow>())
+
+        override suspend fun loadRows() = Unit
 
         override suspend fun edit(change: (HomeLayout) -> HomeLayout) = Unit
 
@@ -71,6 +75,15 @@ class SeeAllViewModelTest {
         val album = loaded.items.first()
         assertEquals("library://artist/7", album.artistKey)
         assertNull(loaded.items.last().artistKey)
+    }
+
+    @Test fun aMusicServicesRowOfAlbumsListsAsAlbumsDo() {
+        val albums = viewModel(SectionOption.Recommendations) { SectionItems(listOf(item("album", "A"))) }
+        assertTrue(albums.state.value.grid)
+        val mixed = viewModel(SectionOption.Recommendations) {
+            SectionItems(listOf(item("album", "A"), item("playlist", "P")))
+        }
+        assertFalse(mixed.state.value.grid)
     }
 
     @Test fun anythingButAlbumsListsAsRows() {

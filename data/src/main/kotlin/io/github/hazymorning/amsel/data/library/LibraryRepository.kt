@@ -116,6 +116,9 @@ class LibraryRepository(
 
     suspend fun editablePlaylists(): List<LibraryItemEntity> = dao.editablePlaylists()
 
+    /** True when a playlist without a picture got covers. */
+    suspend fun coverPlaylists(): Boolean = coverPlaylists(dao, api)
+
     // Counts that differ mean items or favourites changed while no socket was open to hear it.
     suspend fun syncIfNeeded(server: ServerInfo) = syncTypes(server) { type ->
         val state = dao.syncState(type.api)
@@ -154,10 +157,14 @@ class LibraryRepository(
                 api.allLibraryItems(type, LibrarySort.RecentlyAdded) to played.await()
             }
             val playedRank = played.withIndex().associate { (i, item) -> item.uri to i }
+            // A playlist's covers come from its songs, not from the listing: kept, so they are not asked again.
+            val held = if (type == MediaType.Playlist) dao.coversOf(added.map { it.uri }) else emptyMap()
             dao.replaceType(
                 type.api,
                 added.mapIndexed { i, item ->
-                    item.toEntity(addedRank = i, playedRank = playedRank[item.uri])
+                    val row = item.toEntity(addedRank = i, playedRank = playedRank[item.uri])
+                    val covers = held[row.uri]?.takeIf { row.imageProxyId == null }
+                    row.copy(albumCovers = covers?.joinToString("\n"))
                 },
             )
             synchronized(heard) { heard.remove(type) }.orEmpty().forEach { apply(it) }
@@ -208,18 +215,17 @@ class LibraryRepository(
                 // observes the index.
                 if (entity == existing) return false
                 dao.upsert(listOf(entity))
-                // An album's cover goes to its artists without a picture, and to an artist that lost its picture.
-                val lostPicture = existing?.imageProxyId != null && entity.imageProxyId == null
-                if (item.mediaType == MediaType.Album.api || (item.mediaType == MediaType.Artist.api && lostPicture)) {
-                    dao.coverArtists()
-                }
+                val artistPictureChanged =
+                    item.mediaType == MediaType.Artist.api && existing?.imageProxyId != entity.imageProxyId
+                if (item.mediaType == MediaType.Album.api || artistPictureChanged) dao.coverArtistsAndAlbums()
                 return true
             }
 
             "media_item_deleted" -> {
                 val uri = event.objectId ?: return false
                 if (dao.delete(uri) == 0) return false
-                if (ItemUri.parse(uri)?.mediaType == MediaType.Album.api) dao.coverArtists()
+                val kind = ItemUri.parse(uri)?.mediaType
+                if (kind == MediaType.Album.api || kind == MediaType.Artist.api) dao.coverArtistsAndAlbums()
                 return true
             }
 

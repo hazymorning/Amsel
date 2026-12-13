@@ -172,7 +172,7 @@ internal data class SearchProgress(
     )
 }
 
-/** [held]: the index's covers for artists sent without a picture, by uri ([listed]). */
+/** [held]: the index's art for items sent without a picture, by uri ([listed]). */
 internal fun searchResults(
     query: String,
     raw: SearchResults,
@@ -193,12 +193,12 @@ internal fun searchResults(
         query = query,
         top = top?.let { if (it in raw.tracks) TopResult.Song(mapper.track(it)) else TopResult.Item(it.shown()) },
         songs = raw.tracks.rest().map(mapper::track),
-        albums = raw.albums.rest().map(mapper::media),
+        albums = raw.albums.rest().map { it.shown() },
         artists = raw.artists.rest().map { it.shown() },
-        playlists = raw.playlists.rest().map(mapper::media),
-        radio = raw.radio.rest().map(mapper::media),
-        audiobooks = raw.audiobooks.rest().map(mapper::media),
-        podcasts = raw.podcasts.rest().map(mapper::media),
+        playlists = raw.playlists.rest().map { it.shown() },
+        radio = raw.radio.rest().map { it.shown() },
+        audiobooks = raw.audiobooks.rest().map { it.shown() },
+        podcasts = raw.podcasts.rest().map { it.shown() },
     )
 }
 

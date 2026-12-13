@@ -14,7 +14,7 @@ import io.github.hazymorning.amsel.playback.positionAt
 
 /**
  * [base] is a proxy URL without a size. [mosaic]: a smart playlist's grid of album covers, of which only
- * the top left corner shows. [quarters]: four album covers drawn two by two, for an artist without a picture.
+ * the top left corner shows. [quarters]: four album covers drawn two by two, for an item without a picture.
  */
 @Immutable
 data class ArtRef(val base: String, val mosaic: Boolean = false, val quarters: List<ArtRef> = emptyList()) {

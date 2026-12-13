@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaType
+import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.app.MessageController
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.home.HomeLayout
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,6 +42,8 @@ interface HomeEditor {
     fun doneEditing() {}
 
     fun setOption(id: String, option: SectionOption) {}
+
+    fun setRow(id: String, row: RecommendationRow) {}
 
     fun setLayout(id: String, layout: SectionLayout) {}
 
@@ -97,8 +102,8 @@ class HomeViewModel(
     ) { layout, items, offline, firstSyncs, speakers -> HomeInputs(layout, items, offline, firstSyncs, speakers) }
 
     val state: StateFlow<HomeUiState> =
-        combine(inputs, editing, spokenWord.distinctUntilChanged()) { inputs, editing, held ->
-            homeState(inputs, editing, mapper::media).copy(spoken = held)
+        combine(inputs, editing, spokenWord.distinctUntilChanged(), home.rows) { inputs, editing, held, rows ->
+            homeState(inputs, editing, mapper::media).copy(spoken = held, rows = rows)
         }.flatMapLatest { state ->
             // Only a Home with nothing to show asks the index, so no other state waits for it.
             if (state.showsNothing) libraryEmpty.map { state.copy(libraryEmpty = it) } else flowOf(state)
@@ -118,6 +123,12 @@ class HomeViewModel(
             ),
         )
 
+    init {
+        // Asked each time editing starts, so the What sheet lists what the music services offer then. Without an
+        // answer it lists Home's own options only.
+        viewModelScope.launch { editing.filter { it }.collect { orNullOnFailure { home.loadRows() } } }
+    }
+
     override fun startEditing() {
         handle[EDITING] = true
     }
@@ -128,6 +139,9 @@ class HomeViewModel(
 
     override fun setOption(id: String, option: SectionOption) =
         editSection(id, R.string.home_pins_removed) { it.setOption(id, option) }
+
+    override fun setRow(id: String, row: RecommendationRow) =
+        editSection(id, R.string.home_pins_removed) { it.setRow(id, row) }
 
     override fun setLayout(id: String, layout: SectionLayout) = edit { it.setLayout(id, layout) }
 

@@ -204,7 +204,7 @@ class DataGraph(
                             // Not stored, so not offered: the next replaced kind tries again.
                         }
                     }
-                    home.refreshIndexed()
+                    refreshIndexed()
                 }
             }
         }
@@ -239,7 +239,7 @@ class DataGraph(
                 if (indexChanged && event.name in INDEX_CHANGES) {
                     indexRefresh.restart {
                         inFront()
-                        home.refreshIndexed()
+                        refreshIndexed()
                     }
                 }
             }
@@ -247,6 +247,12 @@ class DataGraph(
     }
 
     private suspend fun inFront() = session.foreground.first { it }
+
+    // Playlists without a picture get their covers first, so Home shows them with them.
+    private suspend fun refreshIndexed() {
+        library.coverPlaylists()
+        home.refreshIndexed()
+    }
 
     private suspend fun loadSpeakers() {
         _speakersFailure.value = try {

@@ -75,7 +75,7 @@ interface PageSource {
 
     suspend fun keep(key: String, page: CachedPage)
 
-    /** Album covers for each of [keys] without a picture of its own; artists the index lacks are left out. */
+    /** The index's covers for each of [keys] without a picture of its own; items it lacks are left out. */
     suspend fun albumCovers(keys: List<String>): Map<String, List<String>>
 
     /** Returns at the next new connection: after the current one ends, or at the first. */
