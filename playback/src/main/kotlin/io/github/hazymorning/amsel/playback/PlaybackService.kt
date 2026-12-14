@@ -232,28 +232,29 @@ class PlaybackService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
             .build()
 
+    // Seconds beside Play, where a thumb on the lock screen goes: a chapter step there loses the place.
     private fun spokenButtons(): List<CommandButton> {
         val back = (SKIP_BACK_MS / 1000).toInt()
         val forward = (SKIP_FORWARD_MS / 1000).toInt()
         return listOf(
-            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
-                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
-                .setDisplayName(resources.getQuantityString(R.plurals.back_seconds, back, back))
-                .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
-                .build(),
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .setDisplayName(getString(R.string.session_previous))
-                .setSlots(CommandButton.SLOT_BACK)
+                .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
                 .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
-                .setDisplayName(getString(R.string.session_next))
-                .setSlots(CommandButton.SLOT_FORWARD)
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setDisplayName(resources.getQuantityString(R.plurals.back_seconds, back, back))
+                .setSlots(CommandButton.SLOT_BACK)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
                 .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
                 .setDisplayName(resources.getQuantityString(R.plurals.forward_seconds, forward, forward))
+                .setSlots(CommandButton.SLOT_FORWARD)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+                .setDisplayName(getString(R.string.session_next))
                 .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
                 .build(),
         )

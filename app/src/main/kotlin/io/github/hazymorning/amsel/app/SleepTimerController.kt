@@ -49,7 +49,14 @@ sealed interface SleepMode {
  * while an end-of-item timer waits for the music to play again.
  */
 @Immutable
-data class SleepTimerState(val mode: SleepMode?, val endsAtMs: Long?)
+data class SleepTimerState(val mode: SleepMode?, val endsAtMs: Long?) {
+    /** As it goes on elsewhere: its mode and seconds left, null while it waits; nothing once it has run out. */
+    internal fun carried(nowMs: Long): Pair<SleepMode, Int?>? {
+        val left = endsAtMs?.let { ((it - nowMs) / 1000).toInt() } ?: return mode?.let { it to null }
+        if (left <= 0) return null
+        return (mode ?: SleepMode.Minutes((left + 59) / 60)) to left
+    }
+}
 
 // Kept by the server where it has them, so they stop the music with the phone asleep or the app gone;
 // otherwise this phone pauses the speaker while the app runs (docs/API-NOTES.md, "Player commands").
@@ -114,6 +121,14 @@ class SleepTimerController(
             SleepMode.EndOfItem -> itemLeftSec() ?: return
         }
         begin(speakerId, mode, seconds)
+    }
+
+    /** Play on took the music from [from] to [to]: its timer goes along rather than run on or stop what plays next. */
+    fun moved(from: String, to: String) {
+        if (from == to) return
+        val (mode, seconds) = timers.value[from]?.carried(System.currentTimeMillis()) ?: return
+        clear(from)
+        if (seconds == null) mine.update { it + (to to SleepTimerState(mode, null)) } else begin(to, mode, seconds)
     }
 
     fun clear(speakerId: String) {

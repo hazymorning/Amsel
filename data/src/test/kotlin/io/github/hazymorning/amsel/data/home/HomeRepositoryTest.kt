@@ -132,6 +132,22 @@ class HomeRepositoryTest {
         assertEquals("NewAlbums", items.getValue(SectionOption.NewAlbums).items.single().name)
     }
 
+    @Test fun aBooksCardShowsItsNewPlaceAtOnceAndKeepsItWhileItPlays() = withRepo { env ->
+        env.repo.load()
+        env.repo.refresh()
+        val card = { env.repo.items.value!!.getValue(SectionOption.ContinueListening).items.single() }
+        val uri = card().uri
+        env.repo.place(uri, 120_000)
+        assertEquals(120_000L, card().resumeMs)
+        // The server saves no place while it plays: a reload brings the older one.
+        env.repo.playing(uri, 180_000)
+        env.repo.refresh()
+        assertEquals(180_000L, card().resumeMs)
+        env.repo.playing(null)
+        env.repo.refresh()
+        assertNull(card().resumeMs)
+    }
+
     @Test fun theNextLaunchPaintsTheSnapshotBeforeAnyRefresh() {
         withRepo { env ->
             env.repo.load()

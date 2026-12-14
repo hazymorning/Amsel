@@ -186,6 +186,19 @@ class HomeRepository(
 
     fun isPinned(uri: String): Boolean = layout.value?.isPinned(uri) == true
 
+    // The server saves a place only when playback stops: while a book or an episode plays, its card shows where it is,
+    // also over a reload.
+    @Volatile private var playingPlace: HomePlace? = null
+
+    /** Shows [positionMs] on [uri]'s Continue listening card at once. */
+    fun place(uri: String, positionMs: Long) = _items.update { it?.withPlace(HomePlace(uri, positionMs)) }
+
+    /** The book or episode that plays now, and where; null once none plays. */
+    fun playing(uri: String?, positionMs: Long = 0) {
+        playingPlace = uri?.let { HomePlace(it, positionMs) }
+        if (uri != null) place(uri, positionMs)
+    }
+
     fun finished(uri: String) {
         val listening = _items.value?.get(SectionOption.ContinueListening)
         if (listening == null || listening.items.none { it.uri == uri }) return
@@ -260,7 +273,8 @@ class HomeRepository(
             // A first load that fails shows the section as empty rather than loading for ever.
             (previous ?: SectionItems()) to e
         }
-        _items.update { (it ?: emptyMap()) + (option to loaded) }
+        val shown = playingPlace?.takeIf { option == SectionOption.ContinueListening }?.let(loaded::withPlace) ?: loaded
+        _items.update { (it ?: emptyMap()) + (option to shown) }
         if (failure == null) {
             failed -= option
             _changes.tryEmit(option)

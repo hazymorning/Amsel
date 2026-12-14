@@ -7,6 +7,7 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.components.formatDuration
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.PlayerControl
+import io.github.hazymorning.amsel.ui.model.chapterAt
 import io.github.hazymorning.amsel.ui.model.positionAt
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -46,15 +47,11 @@ class BookmarkStore(
         val now = playing.nowPlaying.value?.takeIf { it.spoken } ?: return
         val key = now.key ?: return
         val position = now.positionAt(SystemClock.elapsedRealtime())
-        val chapter = if (now.hasChapters) now.chapters.lastOrNull { it.startMs <= position }?.number else null
+        val chapter = now.chapterAt(position)
         val made = System.currentTimeMillis()
         val bookmark = Bookmark(made, key, now.title, position, made, now.parentKey, chapter)
         add(bookmark)
-        val where = listOfNotNull(
-            chapter?.let { context.getString(R.string.bookmark_chapter, it) },
-            formatDuration((position / MS).toInt()),
-        ).joinToString(DOT_SEPARATOR)
-        messages.showUndo(R.string.bookmark_saved, where) { remove(bookmark.id) }
+        messages.showUndo(R.string.bookmark_saved, context.placeText(chapter, position)) { remove(bookmark.id) }
     }
 
     fun play(bookmark: Bookmark) {
@@ -79,8 +76,12 @@ class BookmarkStore(
     fun setNote(id: Long, note: String) = store.change { all ->
         all.map { if (it.id == id) it.copy(note = note.trim()) else it }
     }
-
-    private companion object {
-        const val MS = 1000L
-    }
 }
+
+/** "Chapter 4 · 1:02:13", or the time alone outside chapters. */
+fun Context.placeText(chapter: Int?, positionMs: Long): String = listOfNotNull(
+    chapter?.let { getString(R.string.bookmark_chapter, it) },
+    formatDuration((positionMs / MS_PER_SECOND).toInt()),
+).joinToString(DOT_SEPARATOR)
+
+private const val MS_PER_SECOND = 1000L

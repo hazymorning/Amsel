@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -23,6 +24,10 @@ public data class PlayProgress(
     @SerialName("seconds_played") @Serializable(with = LenientLongSerializer::class) val secondsPlayed: Long? = null,
     @SerialName("is_playing") val isPlaying: Boolean = false,
     @SerialName("userid") val userId: String? = null,
+    /** `media_item_played` only. */
+    val name: String = "",
+    /** `media_item_played` only: the speaker it played on. */
+    @SerialName("player_id") val playerId: String? = null,
 )
 
 /**
@@ -67,13 +72,29 @@ public suspend fun MaApi.started(limit: Int): List<InProgressItem> = coroutineSc
 public suspend fun MaApi.setPlayed(item: ItemUri, name: String, played: Boolean) {
     client.call(
         if (played) "music/mark_played" else "music/mark_unplayed",
+        buildJsonObject { putItem(item, name) },
+    )
+}
+
+/**
+ * Saves [seconds] as the signed-in user's place in a book or episode, with Audiobookshelf too, as
+ * heard on [queueId]; it also takes back a mark as finished. Needs the library.write scope.
+ */
+public suspend fun MaApi.savePlace(item: ItemUri, name: String, seconds: Int, queueId: String? = null) {
+    client.call(
+        "music/mark_played",
         buildJsonObject {
-            putJsonObject("media_item") {
-                put("item_id", item.itemId)
-                put("provider", item.provider)
-                put("name", name)
-                put("media_type", item.mediaType)
-            }
+            putItem(item, name)
+            put("fully_played", false)
+            put("seconds_played", seconds)
+            queueId?.let { put("queue_id", it) }
         },
     )
+}
+
+private fun JsonObjectBuilder.putItem(item: ItemUri, name: String) = putJsonObject("media_item") {
+    put("item_id", item.itemId)
+    put("provider", item.provider)
+    put("name", name)
+    put("media_type", item.mediaType)
 }

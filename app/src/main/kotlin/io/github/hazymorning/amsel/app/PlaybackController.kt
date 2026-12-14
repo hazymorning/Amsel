@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.RepeatMode
@@ -279,6 +280,16 @@ class PlaybackController(
      * before the speaker answers undoes the first rather than repeating it.
      */
     fun control(control: PlayerControl) {
+        val shown = playing.nowPlaying.value
+        shown?.jumpBy(control, SystemClock.elapsedRealtime())?.let { jump ->
+            messages.showUndo(R.string.player_jumped, context.placeText(jump.chapter, jump.toMs)) {
+                if (playing.nowPlaying.value?.key == shown.key) send(PlayerControl.Seek(jump.fromMs))
+            }
+        }
+        send(control)
+    }
+
+    private fun send(control: PlayerControl) {
         val id = graph.target.value.playerId
         val play = !(playing.nowPlaying.value?.isPlaying ?: controller?.playWhenReady ?: false)
         val optimistic = playing.optimistic

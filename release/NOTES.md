@@ -1,9 +1,14 @@
-# Dawn chorus
+# Evensong
 
 ## New
 
-- Rows from your music services, such as Tidal's mixes, as sections on Home.
+- Undo after a long jump in a book or marking it finished.
 
 ## Better
 
-- Playlists and albums without a picture show their songs' or artist's covers.
+- Earbuds and swipes skip seconds in books, not chapters.
+- Continue listening keeps up as you listen.
+
+## Fixed
+
+- Books keep your place, and keep it yours, on any speaker.

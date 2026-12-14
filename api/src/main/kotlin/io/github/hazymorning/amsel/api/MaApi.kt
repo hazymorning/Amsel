@@ -30,7 +30,7 @@ public class MaApi(internal val client: MaClient) {
         client.call("auth/logout", timeout = timeout)
     }
 
-    internal suspend fun schema(): Int = client.server().schemaVersion
+    public suspend fun schema(): Int = client.server().schemaVersion
 
     // Transport goes through players/cmd/*, which also covers external sources.
 
@@ -137,8 +137,26 @@ public class MaApi(internal val client: MaClient) {
         )
     }
 
-    /** With [play] false the target takes Up next at the same position without playing. */
-    public suspend fun transfer(sourceQueueId: String, targetQueueId: String, play: Boolean = true) {
+    /**
+     * With [play] false the target takes Up next at the same position without playing. Before
+     * [Schema.ITEM_OWNER] the target keeps counting the listening for whoever played on it last, so
+     * the [current] item is first added there by this user, which makes the queue theirs. See
+     * docs/API-NOTES.md, "player_queues/transfer".
+     */
+    public suspend fun transfer(
+        sourceQueueId: String,
+        targetQueueId: String,
+        play: Boolean = true,
+        current: String? = null,
+    ) {
+        if (current != null && schema() < Schema.ITEM_OWNER) {
+            clearQueue(targetQueueId)
+            try {
+                playMedia(targetQueueId, listOf(current), QueueOption.Add)
+            } catch (e: MaCommandException) {
+                // Not one of this user's items: it moves as before, for the target's last listener.
+            }
+        }
         client.call(
             "player_queues/transfer",
             buildJsonObject {

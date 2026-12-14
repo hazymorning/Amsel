@@ -38,5 +38,11 @@ public object Schema {
      */
     public const val LATEST_EPISODES: Int = 99
 
+    /**
+     * Each queue item counts for the user who added it, also after a transfer; before, a queue
+     * counted every play for whoever last played or added anything on it.
+     */
+    public const val ITEM_OWNER: Int = 127
+
     public fun isSupported(schema: Int): Boolean = schema >= MIN_SUPPORTED
 }

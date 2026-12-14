@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.NothingToMixException
 import io.github.hazymorning.amsel.api.QueueOption
+import io.github.hazymorning.amsel.api.Schema
 import io.github.hazymorning.amsel.api.endlessMixSeed
 import io.github.hazymorning.amsel.api.playEndlessMix
 import io.github.hazymorning.amsel.data.ItemPosition
@@ -127,9 +128,22 @@ class PlayDispatcher(
     }
 
     private suspend fun PlayRequest.send(queueId: String) {
+        if (starts && seeks.spokenPlace(queueId) != null && seeks.currentItemStatus(queueId)?.playing == true) {
+            pauseFirst(queueId)
+        }
         val mixOf = uris.singleOrNull()?.let(::endlessMixSeed)?.takeIf { starts }
         if (mixOf != null) return api.playEndlessMix(queueId, mixOf) { if (onPhone) phoneMixStarts() }
         api.playMedia(queueId, uris, option, startItem, shuffle)
+    }
+
+    // Before Schema.ITEM_OWNER a book or an episode replaced while it plays counts its last minutes for
+    // whoever replaced it; paused first, they count for its listener. See docs/API-NOTES.md, "Queue owner".
+    private suspend fun pauseFirst(queueId: String) {
+        try {
+            if (api.schema() < Schema.ITEM_OWNER) api.pause(queueId)
+        } catch (e: MaException) {
+            // The play goes ahead.
+        }
     }
 
     private fun fail(request: PlayRequest, error: Exception) {

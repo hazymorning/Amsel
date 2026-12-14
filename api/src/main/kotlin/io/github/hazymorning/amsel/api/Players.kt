@@ -109,6 +109,8 @@ public data class QueueItem(
     @Serializable(with = LenientIntSerializer::class) val duration: Int? = null,
     @SerialName("media_item") @Serializable(with = MediaItemOrNullSerializer::class) val mediaItem: MediaItem? = null,
     val image: MediaItemImage? = null,
+    /** Whose listening this item counts as; from [Schema.ITEM_OWNER], null before. */
+    @SerialName("userid") val userId: String? = null,
 )
 
 /** [items] is a count, not the items. */

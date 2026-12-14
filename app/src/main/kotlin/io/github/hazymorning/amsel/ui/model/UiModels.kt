@@ -210,6 +210,9 @@ data class QueueItemUi(val id: String, val track: TrackUi, val isCurrent: Boolea
 fun NowPlayingUi.positionAt(nowMs: Long): Long =
     positionAt(positionMs, positionAtMs, nowMs, runs, speed.toDouble(), durationMs)
 
+fun NowPlayingUi.chapterAt(positionMs: Long): Int? =
+    if (hasChapters) chapters.lastOrNull { it.startMs <= positionMs }?.number else null
+
 const val DOT_SEPARATOR = " · "
 
 enum class DownloadMark { Coming, Done }

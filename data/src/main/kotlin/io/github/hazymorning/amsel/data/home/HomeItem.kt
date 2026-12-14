@@ -90,3 +90,15 @@ internal fun MediaItem.toHomeItem() = HomeItem(
     smart = isSmartPlaylist,
     dynamic = isDynamic,
 )
+
+internal data class HomePlace(val uri: String, val positionMs: Long)
+
+internal fun Map<SectionOption, SectionItems>.withPlace(place: HomePlace): Map<SectionOption, SectionItems> {
+    val listening = get(SectionOption.ContinueListening) ?: return this
+    return this + (SectionOption.ContinueListening to listening.withPlace(place))
+}
+
+internal fun SectionItems.withPlace(place: HomePlace): SectionItems {
+    if (items.none { it.uri == place.uri && it.resumeMs != place.positionMs }) return this
+    return copy(items = items.map { if (it.uri == place.uri) it.copy(resumeMs = place.positionMs) else it })
+}

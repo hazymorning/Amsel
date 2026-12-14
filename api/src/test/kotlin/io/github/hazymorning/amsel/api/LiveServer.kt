@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +35,37 @@ internal fun live(block: suspend (MaApi, ServerInfo) -> Unit) = runBlocking {
         client.start(address, (signIn as SignInResult.Success).token, id)
         withTimeout(15_000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
         block(MaApi(client), probe.info)
+    } finally {
+        client.stop()
+        scope.cancel()
+    }
+}
+
+/** Signed in as a second member of the household, made by [admin] on first use. */
+internal suspend fun asOtherUser(admin: MaApi, info: ServerInfo, block: suspend (MaApi) -> Unit) {
+    try {
+        admin.client.call(
+            "auth/user/create",
+            buildJsonObject {
+                put("username", "ben")
+                put("password", "ben-live-pw")
+                put("role", "user")
+                put("display_name", "Ben")
+            },
+        )
+    } catch (e: MaCommandException) {
+        // Made by an earlier run against this server.
+    }
+    val address = ServerAddress.parse(liveUrl!!)!!
+    val http = OkHttpClient()
+    val signIn = MaAuth(http).signIn(address, info.serverId, "ben", "ben-live-pw", "Amsel (live test)")
+    assertTrue("sign in: $signIn", signIn is SignInResult.Success)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val client = MaClient(http, scope)
+    try {
+        client.start(address, (signIn as SignInResult.Success).token, info.serverId)
+        withTimeout(15_000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
+        block(MaApi(client))
     } finally {
         client.stop()
         scope.cancel()

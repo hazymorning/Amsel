@@ -33,6 +33,9 @@ interface SeekTracker {
     /** Null where the server's own position is right. */
     fun pausedPosition(queueId: String): ItemPosition?
 
+    /** Where the book or episode on [queueId] shows now; null for anything else. */
+    fun spokenPlace(queueId: String): ItemPosition?
+
     /** Returns at once when no play action runs on [queueId], else when it ends. */
     suspend fun awaitStarted(queueId: String)
 
@@ -51,6 +54,8 @@ interface SeekTracker {
             override fun setPausedPosition(queueId: String, place: ItemPosition) = Unit
 
             override fun pausedPosition(queueId: String): ItemPosition? = null
+
+            override fun spokenPlace(queueId: String): ItemPosition? = null
 
             override suspend fun awaitStarted(queueId: String) = Unit
         }

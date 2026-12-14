@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -28,12 +29,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.playback.R as PlaybackR
+import io.github.hazymorning.amsel.playback.SKIP_BACK_MS
+import io.github.hazymorning.amsel.playback.SKIP_FORWARD_MS
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.byline
+import io.github.hazymorning.amsel.ui.model.sideSwipe
 import io.github.hazymorning.amsel.ui.navigation.DockControl
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Motion
@@ -141,12 +146,24 @@ private fun PlayerRow(
     edges: PaddingValues,
 ) {
     val openLabel = stringResource(R.string.open_now_playing)
-    val nextLabel = stringResource(state.nextLabel)
-    val previousLabel = stringResource(state.previousLabel)
-    val skip: (Boolean) -> Unit = { forward ->
-        onControl(if (forward) PlayerControl.Next else PlayerControl.Previous)
+    val forwardSeconds = (SKIP_FORWARD_MS / 1000).toInt()
+    val backSeconds = (SKIP_BACK_MS / 1000).toInt()
+    val nextLabel = if (state.spoken) {
+        pluralStringResource(PlaybackR.plurals.forward_seconds, forwardSeconds, forwardSeconds)
+    } else {
+        stringResource(state.nextLabel)
     }
-    val swipe = rememberSideSwipeState(state.key ?: state.title, enabled = state.canSkip, onGo = skip)
+    val previousLabel = if (state.spoken) {
+        pluralStringResource(PlaybackR.plurals.back_seconds, backSeconds, backSeconds)
+    } else {
+        stringResource(state.previousLabel)
+    }
+    val skip: (Boolean) -> Unit = { forward -> onControl(sideSwipe(forward, state.spoken)) }
+    val swipe = rememberSideSwipeState(
+        state.key ?: state.title,
+        enabled = if (state.spoken) state.canSeek else state.canSkip,
+        onGo = skip,
+    )
     // The empty space beside the last control's glyph, so the glyph itself sits [ControlsInset] in.
     val endSpare = when (val end = controls.lastOrNull() ?: DockControl.PlayPause) {
         DockControl.PlayPause -> (Sizes.TouchTarget - PlayDisc) / 2

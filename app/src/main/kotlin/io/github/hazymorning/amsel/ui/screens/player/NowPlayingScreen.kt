@@ -41,6 +41,7 @@ import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.TrackUi
 import io.github.hazymorning.amsel.ui.model.byline
+import io.github.hazymorning.amsel.ui.model.sideSwipe
 import io.github.hazymorning.amsel.ui.model.sourceLine
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
@@ -117,9 +118,10 @@ fun NowPlayingScreen(
                 if (state.key != null) MoreButton(state.title, onMore)
             },
         )
-        val swipe = rememberSideSwipeState(state.key ?: state.title, enabled = state.canSkip) { forward ->
-            onControl(if (forward) PlayerControl.Next else PlayerControl.Previous)
-        }
+        val swipe = rememberSideSwipeState(
+            state.key ?: state.title,
+            enabled = if (state.spoken) state.canSeek else state.canSkip,
+        ) { forward -> onControl(sideSwipe(forward, state.spoken)) }
         NowPlayingLayout(foot, Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             Artwork(
                 state.art,
