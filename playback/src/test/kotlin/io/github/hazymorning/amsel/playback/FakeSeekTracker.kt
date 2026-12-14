@@ -45,4 +45,8 @@ class FakeSeekTracker(var currentItemStatus: CurrentItemStatus? = null) : SeekTr
     override suspend fun awaitStarted(queueId: String) {
         starting?.await()
     }
+
+    override suspend fun awaitPaused(queueId: String) {
+        calls += "awaitPaused $queueId"
+    }
 }

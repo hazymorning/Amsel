@@ -123,9 +123,8 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             sleepTimer.start()
         }
         scope.launch {
-            playing.nowPlaying.listeningPlaces(SystemClock::elapsedRealtime).collect {
-                data.home.playing(it?.uri, it?.positionMs ?: 0)
-            }
+            val places = playing.nowPlaying.listeningPlaces(SystemClock::elapsedRealtime, playing::isYours)
+            places.collect(data.home::playing)
         }
     }
 
@@ -305,6 +304,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         ItemActionController(
             data.session.api,
             data.library,
+            data.pausedPlaces,
             playback,
             playlists,
             messages,

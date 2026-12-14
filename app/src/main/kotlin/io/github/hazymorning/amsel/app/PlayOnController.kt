@@ -16,6 +16,7 @@ import io.github.hazymorning.amsel.playback.PhoneSpeaker
 import io.github.hazymorning.amsel.playback.PlayDispatcher
 import io.github.hazymorning.amsel.playback.PlayRequest
 import io.github.hazymorning.amsel.playback.failureText
+import io.github.hazymorning.amsel.playback.pauseSpokenWord
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.positionAt
@@ -56,6 +57,7 @@ class PlayOnController(
         override suspend fun transfer(from: String, to: String, play: Boolean) {
             // A seek made while paused stays the paused position and is never sent, so a transfer cannot carry it.
             val pausedPosition = data.speakers.pausedPosition(from)
+            data.speakers.pauseSpokenWord(data.session.api, to)
             if (play) commands.starting(to)
             data.session.api.transfer(from, to, play, current = data.speakers.currentItemStatus(from)?.uri)
             when {
@@ -97,14 +99,12 @@ class PlayOnController(
         own && speaker.id !in dispatcher.pending.value
     }
 
-    // Before Schema.ITEM_OWNER the server does not say whose a queue is: a resting place at this user's
-    // saved place tells.
+    // Before Schema.ITEM_OWNER and any report of this queue, a resting place at this user's saved place tells.
     private suspend fun restsForMe(queueId: String): Boolean {
         val queue = data.speakers.queues.value[queueId]?.queue ?: return false
-        val item = queue.currentItem ?: return false
         val me = data.session.user.value?.userId ?: return false
-        item.userId?.let { return it == me }
-        val uri = item.mediaItem?.uri ?: return false
+        data.queueOwners.ownerOf(queue)?.let { return it == me }
+        val uri = queue.currentItem?.mediaItem?.uri ?: return false
         val savedMs = data.library.get(uri)?.resumeMs ?: return false
         return abs(savedMs / MS_PER_SECOND - queue.elapsedTime) <= SAME_PLACE_S
     }
@@ -127,9 +127,9 @@ class PlayOnController(
             when {
                 place != null && playing.playsDownload(from.id) -> sendDownload(place, held.title, target, play)
 
-                place != null && target.isPhone && data.downloads.manifest(
-                    place.uri,
-                ) != null -> playDownloadHere(place, from)
+                // [LocalPlayback] only starts playing: a paused item moves paused, through the server.
+                play && place != null && target.isPhone && data.downloads.manifest(place.uri) != null ->
+                    playDownloadHere(place, from)
 
                 else -> moveMusic(from, target, steps, play)
             }
@@ -163,8 +163,7 @@ class PlayOnController(
         store(to)
         withContext(Dispatchers.Main) { local.stop() }
         if (play) {
-            val startMs = (place.seconds * MS_PER_SECOND).toLong()
-            dispatcher.play(PlayRequest(to.id, listOf(place.uri), title = title, startPositionMs = startMs))
+            dispatcher.play(PlayRequest(to.id, listOf(place.uri), title = title, startPositionMs = place.positionMs))
         } else {
             val api = data.session.api
             api.clearQueue(to.id)
@@ -177,7 +176,7 @@ class PlayOnController(
     private suspend fun playDownloadHere(place: ItemPosition, from: SpeakerUi) {
         store(playing.speakers.value.first { it.isPhone })
         data.session.api.pause(from.id)
-        withContext(Dispatchers.Main) { local.play(place.uri, (place.seconds * MS_PER_SECOND).toLong()) }
+        withContext(Dispatchers.Main) { local.play(place.uri, place.positionMs) }
     }
 
     private suspend fun setPausedPositionOnceReported(queueId: String, place: ItemPosition) {

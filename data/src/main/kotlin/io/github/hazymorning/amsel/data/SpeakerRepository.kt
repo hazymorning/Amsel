@@ -236,15 +236,12 @@ class SpeakerRepository(
         ItemPosition(uri, state.secondsAt(elapsedRealtime()))
     }
 
-    /** Where the book or episode on [queueId] rests, paused or stopped, as the server reports it, not as held here. */
-    fun restingPlace(queueId: String): ItemPosition? {
-        val queue = _queues.value[queueId]?.queue?.takeIf { !it.isPlaying && !it.playActionInProgress } ?: return null
-        val uri = queue.currentItem?.mediaItem?.takeIf { it.isSpokenWord }?.uri ?: return null
-        return ItemPosition(uri, queue.elapsedTime)
-    }
-
     override suspend fun awaitStarted(queueId: String) {
         _queues.first { it[queueId]?.queue?.playActionInProgress != true }
+    }
+
+    override suspend fun awaitPaused(queueId: String) {
+        _queues.first { it[queueId]?.queue?.isPlaying != true }
     }
 
     private fun currentSeek(queueId: String, ticket: Long): PendingSeek.Seeking? =

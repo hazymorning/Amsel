@@ -4,8 +4,11 @@ import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.PlayProgress
+import io.github.hazymorning.amsel.api.PlayerQueue
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -23,13 +26,22 @@ class PausedPlaceCheck(
     private val scope: CoroutineScope,
     private val save: suspend (item: ItemUri, name: String, seconds: Int, queueId: String) -> Unit,
 ) {
+    private val pending = ConcurrentHashMap<String, Job>()
+
     fun start() {
         scope.launch {
             events.collect { event ->
                 val played = event.pauseReport() ?: return@collect
-                scope.launch { check(played) }
+                val job = scope.launch { check(played) }
+                pending.put(played.uri, job)?.cancel()
+                job.invokeOnCompletion { pending.remove(played.uri, job) }
             }
         }
+    }
+
+    /** A mark made here is newer than the report, and a save after it would undo it. */
+    fun forget(uri: String) {
+        pending.remove(uri)?.cancel()
     }
 
     private suspend fun check(played: PlayProgress) {
@@ -60,4 +72,11 @@ class PausedPlaceCheck(
         const val AUDIOBOOKSHELF_WAIT_MS = 9_000L
         const val TOLERANCE_S = 3.0
     }
+}
+
+/** Where the book or episode on the queue rests, paused or stopped, by the server's own report; null while it plays. */
+internal fun PlayerQueue.restingPlace(): ItemPosition? {
+    if (isPlaying || playActionInProgress) return null
+    val uri = currentItem?.mediaItem?.takeIf { it.isSpokenWord }?.uri ?: return null
+    return ItemPosition(uri, elapsedTime)
 }

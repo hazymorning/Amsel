@@ -5,6 +5,7 @@ import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,9 +40,31 @@ class JumpBackTest {
         assertNull(book.jumpBy(PlayerControl.Seek(1_040_000), NOW))
     }
 
+    @Test fun `a book without chapters can take back its restart`() {
+        assertEquals(Jump(1_000_000, 0, null), book.copy(chapters = emptyList()).jumpBy(PlayerControl.Previous, NOW))
+    }
+
     @Test fun `a book without chapters steps to another item, music never jumps`() {
         assertNull(book.copy(chapters = emptyList()).jumpBy(PlayerControl.Next, NOW))
+        assertNull(book.copy(chapters = emptyList(), positionMs = 2_000).jumpBy(PlayerControl.Previous, NOW))
         assertNull(book.copy(kind = MediaKind.Track).jumpBy(PlayerControl.Seek(2_200_000), NOW))
+    }
+
+    @Test fun `jumps in a row go back to where the first left from`() {
+        val messages = MessageController(MutableStateFlow(true))
+        val jumps = JumpUndo(messages) { chapter, positionMs -> "$chapter $positionMs" }
+        val back = mutableListOf<Long>()
+        jumps.offer(book.key, Jump(1_000_000, 2_200_000, 4)) { back += it }
+        jumps.offer(book.key, Jump(2_200_000, 600_000, 2)) { back += it }
+        val shown = messages.pending.value.single()
+        assertEquals("2 600000", shown.arg)
+        shown.action?.run?.invoke()
+        assertEquals(listOf(1_000_000L), back)
+        // Once its message is gone, a jump stands alone.
+        messages.seen(shown)
+        jumps.offer(book.key, Jump(600_000, 1_800_000, 4)) { back += it }
+        messages.pending.value.single().action?.run?.invoke()
+        assertEquals(listOf(1_000_000L, 600_000L), back)
     }
 
     private companion object {

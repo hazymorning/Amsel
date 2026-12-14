@@ -28,19 +28,23 @@ class PausedPlaceCheckTest {
         return MaEvent(r["event"]!!.jsonPrimitive.content, book, JsonObject(data))
     }
 
-    /** [rests] answers for [speaker] once the report has come. */
+    /** [rests] answers for [speaker] once the report has come; [meanwhile] runs before the check. */
     private fun TestScope.check(
         report: MaEvent,
+        meanwhile: (PausedPlaceCheck) -> Unit = {},
         rests: () -> ItemPosition? = { ItemPosition(book, 664.4) },
     ): List<String> {
         val events = MutableSharedFlow<MaEvent>(extraBufferCapacity = 1)
         val saved = mutableListOf<String>()
         val place = { queueId: String -> if (queueId == speaker) rests() else null }
-        PausedPlaceCheck(events, { me }, place, backgroundScope) { item, name, seconds, queueId ->
+        val check = PausedPlaceCheck(events, { me }, place, backgroundScope) { item, name, seconds, queueId ->
             saved += "$item $name $seconds $queueId"
-        }.start()
+        }
+        check.start()
         runCurrent()
         events.tryEmit(report)
+        runCurrent()
+        meanwhile(check)
         // Background work does not count as busy for advanceUntilIdle.
         advanceTimeBy(WAIT_MS)
         runCurrent()
@@ -55,6 +59,10 @@ class PausedPlaceCheckTest {
         val finished = report(1808, "fully_played" to JsonPrimitive(true))
         assertEquals(listOf("$book The Lantern Road 664 $speaker"), check(finished))
         assertEquals(emptyList<String>(), check(finished) { ItemPosition(book, 1806.0) })
+    }
+
+    @Test fun `a mark made meanwhile is newer and stands`() = runTest {
+        assertEquals(emptyList<String>(), check(report(694), meanwhile = { it.forget(book) }))
     }
 
     @Test fun `a report near the place stands`() = runTest {

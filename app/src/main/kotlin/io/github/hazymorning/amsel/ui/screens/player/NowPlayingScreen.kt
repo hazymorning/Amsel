@@ -184,7 +184,7 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
             state = np,
             onControl = graph.playback::control,
             onClose = onClose,
-            onMore = { np.moreTarget()?.let(actions::more) },
+            onMore = { np.moreTarget(yours = graph.playing.isYours(np))?.let(actions::more) },
             onArtist = {
                 val parent = np.parentKey
                 when {
@@ -221,8 +221,11 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
     }
 }
 
-/** Null until the server names the item. A DJ break opens as a song would, for the speaker's rows. */
-fun NowPlayingUi.moreTarget(): ActionTarget? {
+/**
+ * Null until the server names the item. A DJ break opens as a song would, for the speaker's rows. A book or episode
+ * that is not [yours] leaves its place out, so marks and their Undo keep this user's own.
+ */
+fun NowPlayingUi.moreTarget(yours: Boolean = true): ActionTarget? {
     val key = key ?: return null
     return if (kind == MediaKind.Radio) {
         ActionTarget.Media(
@@ -237,7 +240,7 @@ fun NowPlayingUi.moreTarget(): ActionTarget? {
             artist.ifBlank { null },
             art,
             favorite,
-            resumeMs = positionMs,
+            resumeMs = positionMs.takeIf { yours },
             parentKey = parentKey,
             fullyPlayed = fullyPlayed,
             artistKey = artistKey,

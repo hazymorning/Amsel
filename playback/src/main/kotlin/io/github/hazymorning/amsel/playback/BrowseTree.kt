@@ -4,13 +4,10 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import android.provider.MediaStore
-import android.view.KeyEvent
 import androidx.annotation.OptIn
-import androidx.core.content.IntentCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -52,6 +49,7 @@ class BrowseTree(
 ) : MediaLibrarySession.Callback {
     private val rootLimits = ConcurrentHashMap<String, Int>()
     private val pages = BrowsePages(catalog, text, artwork)
+    private val buttons = MediaButtons()
 
     /**
      * The service is exported: only trusted controllers, and cars [cars] verifies though Android may not
@@ -92,29 +90,11 @@ class BrowseTree(
         return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(standIn), 0, C.TIME_UNSET))
     }
 
-    /**
-     * Earbuds and remotes step through a book or an episode by seconds: a chapter step from a double tap or a pocket
-     * loses the place. The notification's own chapter buttons come here too, on Android 12 and older, and stay.
-     */
     override fun onMediaButtonEvent(
         session: MediaSession,
         controllerInfo: MediaSession.ControllerInfo,
         intent: Intent,
-    ): Boolean {
-        val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
-        val forward = when (key.keyCode) {
-            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> true
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> false
-            else -> return false
-        }
-        val player = session.player
-        if (!player.isCommandAvailable(Player.COMMAND_SEEK_BACK)) return false
-        if (session.isMediaNotificationController(controllerInfo)) return false
-        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
-            if (forward) player.seekForward() else player.seekBack()
-        }
-        return true
-    }
+    ): Boolean = buttons.handle(session, controllerInfo, intent)
 
     override fun onCustomCommand(
         session: MediaSession,

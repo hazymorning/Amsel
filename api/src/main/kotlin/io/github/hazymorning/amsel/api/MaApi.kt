@@ -138,10 +138,9 @@ public class MaApi(internal val client: MaClient) {
     }
 
     /**
-     * With [play] false the target takes Up next at the same position without playing. Before
-     * [Schema.ITEM_OWNER] the target keeps counting the listening for whoever played on it last, so
-     * the [current] item is first added there by this user, which makes the queue theirs. See
-     * docs/API-NOTES.md, "player_queues/transfer".
+     * With [play] false the target takes Up next at the same position without playing. Before [Schema.ITEM_OWNER]
+     * the target counts for whoever played there last: this user adds [current] there first, which makes it theirs
+     * (docs/API-NOTES.md, "player_queues/transfer").
      */
     public suspend fun transfer(
         sourceQueueId: String,

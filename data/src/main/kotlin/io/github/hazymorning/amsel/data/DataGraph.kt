@@ -84,12 +84,13 @@ class DataGraph(
         LibraryRepository(db.dao(), session.api, userId = { session.user.value?.userId })
     }
     val speakers = SpeakerRepository(session.api, SystemClock::elapsedRealtime, scope)
-    private val pausedPlaces = PausedPlaceCheck(
+    val pausedPlaces = PausedPlaceCheck(
         session.client.events,
         { session.user.value?.userId },
-        speakers::restingPlace,
+        { speakers.queues.value[it]?.queue?.restingPlace() },
         scope,
     ) { item, name, seconds, queueId -> session.api.savePlace(item, name, seconds, queueId) }
+    val queueOwners = QueueOwnerTracker(session.client.events, scope)
     val extras = ExtrasRepository(session.api)
 
     val abs = AbsClient(http, PrefsAbsAccountStore(prefs, vault, scope), reachesHome = session::reachesHome)
@@ -157,6 +158,7 @@ class DataGraph(
         scope.launch { home.load() }
         scope.launch { session.restore() }
         pausedPlaces.start()
+        queueOwners.start()
         // A dropped socket would wait out its backoff, and one closed while [Session.stale] would stay
         // closed: a network that returns is reason to try at once.
         app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(

@@ -7,7 +7,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.RepeatMode
@@ -72,6 +71,7 @@ class PlaybackController(
     private var controller: MediaController? = null
 
     private val volumes = Channel<Pair<String, Int>>(Channel.CONFLATED)
+    private val jumps = JumpUndo(messages) { chapter, positionMs -> context.placeText(chapter, positionMs) }
 
     init {
         scope.launch {
@@ -282,8 +282,8 @@ class PlaybackController(
     fun control(control: PlayerControl) {
         val shown = playing.nowPlaying.value
         shown?.jumpBy(control, SystemClock.elapsedRealtime())?.let { jump ->
-            messages.showUndo(R.string.player_jumped, context.placeText(jump.chapter, jump.toMs)) {
-                if (playing.nowPlaying.value?.key == shown.key) send(PlayerControl.Seek(jump.fromMs))
+            jumps.offer(shown.key, jump) { from ->
+                if (playing.nowPlaying.value?.key == shown.key) send(PlayerControl.Seek(from))
             }
         }
         send(control)

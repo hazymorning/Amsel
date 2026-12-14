@@ -9,6 +9,7 @@ import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.endlessMixUri
 import io.github.hazymorning.amsel.api.savePlace
 import io.github.hazymorning.amsel.api.setPlayed
+import io.github.hazymorning.amsel.data.PausedPlaceCheck
 import io.github.hazymorning.amsel.data.ServerExtras
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.UserPermissions
@@ -70,6 +71,7 @@ sealed interface UpNextEdit {
 class ItemActionController(
     private val api: MaApi,
     private val library: LibraryRepository,
+    private val pausedPlaces: PausedPlaceCheck,
     private val playback: PlaybackController,
     private val playlists: PlaylistEditor,
     private val messages: MessageController,
@@ -200,7 +202,10 @@ class ItemActionController(
         val uri = media.key
         val name = media.title
         val item = ItemUri.parse(uri) ?: return@send
-        val undo = library.setPlayedLocally(uri, played, ProgressUpdate(uri, media.fullyPlayed, media.resumeMs ?: 0))
+        pausedPlaces.forget(uri)
+        // Now Playing leaves out a place that is another user's, as on a speaker playing their book.
+        val placeMs = media.resumeMs ?: library.get(uri)?.resumeMs ?: 0
+        val undo = library.setPlayedLocally(uri, played, ProgressUpdate(uri, media.fullyPlayed, placeMs))
         try {
             api.setPlayed(item, name, played)
         } catch (e: Exception) {
@@ -208,7 +213,7 @@ class ItemActionController(
             throw e
         }
         writeAgain(uri, retry = { setPlayed(media, played) }) { api.setPlayed(item, name, played) }
-        val seconds = ((media.resumeMs ?: 0) / MS_PER_SECOND).toInt()
+        val seconds = (placeMs / MS_PER_SECOND).toInt()
         if (!played || media.fullyPlayed || seconds == 0) return@send
         val done =
             if (media.kind == MediaKind.Episode) R.string.player_marked_played else R.string.player_marked_finished
@@ -218,6 +223,7 @@ class ItemActionController(
 
     private fun putBack(media: MediaUi, seconds: Int, local: suspend () -> Unit): Unit = send {
         val item = ItemUri.parse(media.key) ?: return@send
+        pausedPlaces.forget(media.key)
         local()
         api.savePlace(item, media.title, seconds)
         writeAgain(media.key, retry = { putBack(media, seconds, local) }) { api.savePlace(item, media.title, seconds) }

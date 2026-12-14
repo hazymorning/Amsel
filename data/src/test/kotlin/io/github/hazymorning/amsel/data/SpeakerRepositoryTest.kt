@@ -122,7 +122,7 @@ class SpeakerRepositoryTest {
                 "current_item": {"queue_id": "kitchen", "queue_item_id": "x1", "name": "The Long Road",
                 "media_item": $book}}"""
             speakers.onEvent(MaEvent("queue_updated", "kitchen", MaJson.parseToJsonElement(queue)))
-            return speakers.restingPlace("kitchen")
+            return speakers.queues.value["kitchen"]?.queue?.restingPlace()
         }
         assertEquals(ItemPosition("library://audiobook/2", 126.8), rests("paused"))
         assertEquals(ItemPosition("library://audiobook/2", 126.8), rests("idle"))

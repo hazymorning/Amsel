@@ -427,8 +427,9 @@ So: send it from an app-wide scope, one per queue, show the pending state from t
 ### 6.4 Queue owner (2026-12-14; 2.10.9, 2.10.16, 2.11.0b7 and 2.11.0rc9, two users with an Audiobookshelf account each [live])
 
 The server credits every progress report of a queue, to its playlog and to that user's Audiobookshelf
-account, to the queue's owner: whoever sent its last `play_media` (`queue_data.userid`, not sent to
-clients). Before 127 nothing else moves it:
+account, to the queue's owner: whoever sent its last `play_media` (`queue_data.userid`; clients see it
+only as the `userid` of `media_item_played` with its `player_id`, sent every 30 s of play and at each
+pause or stop, which `QueueOwnerTracker` keeps). Before 127 nothing else moves it:
 - `player_queues/transfer` keeps the target's owner: Anna's book moved to the speaker Ben played on
   last reported as Ben's. Amsel first makes the target the mover's with `player_queues/clear` and a
   `play_media` `add` of the current item, then transfers (`MaApi.transfer`): the reports came as
@@ -436,9 +437,11 @@ clients). Before 127 nothing else moves it:
 - A plain play counts for the owner, whoever sends it: Ben's play of Anna's paused book wrote Anna's
   progress.
 - A `play_media` that replaces a book while it plays credits the book's last report to the new owner:
-  Ben's place in Anna's book jumped from 1066 to 1183, where Anna had listened. Amsel pauses a book or
-  an episode that plays before its own play replaces it (`PlayDispatcher`), so that report is the
-  listener's.
+  Ben's place in Anna's book jumped from 1066 to 1183, where Anna had listened. A pause sent just before
+  does not help (2.10.16 and b7: Ben's 900 became 339); once the queue reports `paused`, 0.8 s later, the
+  report is Anna's. Amsel pauses a book or an episode that plays and waits for that before its own play
+  or move takes the queue (`pauseSpokenWord`). A move cleared the target first and came out right
+  without the wait on the lab's players, which answer at once.
 
 From 127 each queue item carries its owner and the three cases count for the listener; Amsel sends
 the transfer alone.

@@ -43,10 +43,9 @@ enum class PlayOnAction {
     Ask,
 }
 
-// This phone's music is private and moves along, playing or paused, unless the tapped speaker plays.
-// A speaker is shared: its playing music is stopped or replaced only when the user says so, and
-// paused music stays on it, except the user's own book or episode: left behind, it would later
-// resume from an older place.
+// This phone's music is private and moves, playing or paused, unless the tapped speaker plays. A speaker's is
+// shared: playing, it is replaced only when the user says so; paused, it stays, except the user's own book or
+// episode, which left behind would later resume from an older place.
 internal fun choiceOf(
     sameSpeaker: Boolean,
     fromPhone: Boolean,

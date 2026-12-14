@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.app
 
+import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
@@ -28,8 +29,8 @@ class ListeningPlaceTest {
 
     @Test fun `a book that plays reports where it is until it stops`() = runTest {
         val shown = MutableStateFlow<NowPlayingUi?>(book)
-        val places = mutableListOf<ListeningPlace?>()
-        backgroundScope.launch { shown.listeningPlaces({ currentTime }, everyMs = 10_000).collect { places += it } }
+        val places = mutableListOf<ItemPosition?>()
+        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { true }, 10_000).collect { places += it } }
         runCurrent()
         advanceTimeBy(10_001)
         assertEquals(listOf(600_000L, 610_000L), places.map { it?.positionMs })
@@ -40,11 +41,22 @@ class ListeningPlaceTest {
 
     @Test fun `songs and a book on its way are not places`() = runTest {
         val shown = MutableStateFlow<NowPlayingUi?>(book.copy(kind = MediaKind.Track))
-        val places = mutableListOf<ListeningPlace?>()
-        backgroundScope.launch { shown.listeningPlaces({ currentTime }).collect { places += it } }
+        val places = mutableListOf<ItemPosition?>()
+        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { true }).collect { places += it } }
         runCurrent()
         shown.value = book.copy(arriving = true)
         runCurrent()
-        assertEquals(listOf<ListeningPlace?>(null), places)
+        assertEquals(listOf<ItemPosition?>(null), places)
+    }
+
+    @Test fun `another user's book is no place of this one's until the server names them`() = runTest {
+        val shown = MutableStateFlow<NowPlayingUi?>(book)
+        var yours = false
+        val places = mutableListOf<ItemPosition?>()
+        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { yours }, 10_000).collect { places += it } }
+        runCurrent()
+        yours = true
+        advanceTimeBy(10_001)
+        assertEquals(listOf(null, ItemPosition(book.key!!, 610.0)), places)
     }
 }

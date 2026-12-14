@@ -10,6 +10,7 @@ import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +82,8 @@ class MediaButtonTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    private fun pastDoubleTap() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+
     private fun press(keyCode: Int, by: MediaSession.ControllerInfo = earbuds): Boolean {
         fun event(action: Int) = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
             Intent.EXTRA_KEY_EVENT,
@@ -103,6 +106,21 @@ class MediaButtonTest {
         assertTrue(press(KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         idle()
         assertEquals(listOf("seek:130", "seek:115"), speaker.calls)
+    }
+
+    @Test fun aHeadsetsDoubleClickSkipsForwardInABook() {
+        assertTrue(press(KeyEvent.KEYCODE_HEADSETHOOK))
+        assertTrue(press(KeyEvent.KEYCODE_HEADSETHOOK))
+        pastDoubleTap()
+        assertEquals(listOf("seek:130"), speaker.calls)
+    }
+
+    @Test fun aSingleClickPausesOnceNoSecondFollows() {
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        idle()
+        assertTrue(speaker.calls.isEmpty())
+        pastDoubleTap()
+        assertEquals(listOf("pause"), speaker.calls)
     }
 
     @Test fun theNotificationsChapterButtonsAndMusicKeepTheirSteps() {

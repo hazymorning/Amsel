@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayRequest(
     val queueId: String,
@@ -128,22 +129,16 @@ class PlayDispatcher(
     }
 
     private suspend fun PlayRequest.send(queueId: String) {
-        if (starts && seeks.spokenPlace(queueId) != null && seeks.currentItemStatus(queueId)?.playing == true) {
-            pauseFirst(queueId)
-        }
         val mixOf = uris.singleOrNull()?.let(::endlessMixSeed)?.takeIf { starts }
-        if (mixOf != null) return api.playEndlessMix(queueId, mixOf) { if (onPhone) phoneMixStarts() }
-        api.playMedia(queueId, uris, option, startItem, shuffle)
-    }
-
-    // Before Schema.ITEM_OWNER a book or an episode replaced while it plays counts its last minutes for
-    // whoever replaced it; paused first, they count for its listener. See docs/API-NOTES.md, "Queue owner".
-    private suspend fun pauseFirst(queueId: String) {
-        try {
-            if (api.schema() < Schema.ITEM_OWNER) api.pause(queueId)
-        } catch (e: MaException) {
-            // The play goes ahead.
+        if (mixOf != null) {
+            // Only once there is a mix: one of nothing leaves what plays alone.
+            return api.playEndlessMix(queueId, mixOf) {
+                seeks.pauseSpokenWord(api, queueId)
+                if (onPhone) phoneMixStarts()
+            }
         }
+        if (starts) seeks.pauseSpokenWord(api, queueId)
+        api.playMedia(queueId, uris, option, startItem, shuffle)
     }
 
     private fun fail(request: PlayRequest, error: Exception) {
@@ -173,5 +168,23 @@ class PlayDispatcher(
 
 /** Play next and Add to Up next leave what plays alone. */
 private val PlayRequest.starts: Boolean get() = option == QueueOption.Replace
+
+/**
+ * Before Schema.ITEM_OWNER the next play_media makes a queue the caller's, and a book or an episode still playing
+ * there counts its last minutes for them: paused, and reported so, they count for its listener. See
+ * docs/API-NOTES.md, "Queue owner".
+ */
+suspend fun SeekTracker.pauseSpokenWord(api: MaApi, queueId: String) {
+    if (spokenPlace(queueId) == null || currentItemStatus(queueId)?.playing != true) return
+    try {
+        if (api.schema() >= Schema.ITEM_OWNER) return
+        api.pause(queueId)
+        withTimeoutOrNull(PAUSE_REPORT_WAIT_MS) { awaitPaused(queueId) }
+    } catch (e: MaException) {
+        // What follows goes ahead.
+    }
+}
+
+private const val PAUSE_REPORT_WAIT_MS = 5_000L
 
 private const val MS_PER_SECOND = 1000.0
