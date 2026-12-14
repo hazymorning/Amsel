@@ -41,6 +41,7 @@ import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.TrackUi
 import io.github.hazymorning.amsel.ui.model.byline
+import io.github.hazymorning.amsel.ui.model.sideSwipe
 import io.github.hazymorning.amsel.ui.model.sourceLine
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
@@ -117,9 +118,10 @@ fun NowPlayingScreen(
                 if (state.key != null) MoreButton(state.title, onMore)
             },
         )
-        val swipe = rememberSideSwipeState(state.key ?: state.title, enabled = state.canSkip) { forward ->
-            onControl(if (forward) PlayerControl.Next else PlayerControl.Previous)
-        }
+        val swipe = rememberSideSwipeState(
+            state.key ?: state.title,
+            enabled = if (state.spoken) state.canSeek else state.canSkip,
+        ) { forward -> onControl(sideSwipe(forward, state.spoken)) }
         NowPlayingLayout(foot, Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             Artwork(
                 state.art,
@@ -182,7 +184,7 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
             state = np,
             onControl = graph.playback::control,
             onClose = onClose,
-            onMore = { np.moreTarget()?.let(actions::more) },
+            onMore = { np.moreTarget(yours = graph.playing.isYours(np))?.let(actions::more) },
             onArtist = {
                 val parent = np.parentKey
                 when {
@@ -219,8 +221,11 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
     }
 }
 
-/** Null until the server names the item. A DJ break opens as a song would, for the speaker's rows. */
-fun NowPlayingUi.moreTarget(): ActionTarget? {
+/**
+ * Null until the server names the item. A DJ break opens as a song would, for the speaker's rows. A book or episode
+ * that is not [yours] leaves its place out, so marks and their Undo keep this user's own.
+ */
+fun NowPlayingUi.moreTarget(yours: Boolean = true): ActionTarget? {
     val key = key ?: return null
     return if (kind == MediaKind.Radio) {
         ActionTarget.Media(
@@ -235,7 +240,7 @@ fun NowPlayingUi.moreTarget(): ActionTarget? {
             artist.ifBlank { null },
             art,
             favorite,
-            resumeMs = positionMs,
+            resumeMs = positionMs.takeIf { yours },
             parentKey = parentKey,
             fullyPlayed = fullyPlayed,
             artistKey = artistKey,

@@ -113,6 +113,22 @@ class SpeakerRepositoryTest {
         assertEquals(1_730_530_800_000L, current?.position)
     }
 
+    @Test fun `a book rests where the server's queue stands, paused or stopped`() = withRecordedServer { api, _ ->
+        val speakers = SpeakerRepository(api, { now })
+        val book = """{"item_id": "2", "provider": "library", "name": "The Long Road",
+            "uri": "library://audiobook/2", "media_type": "audiobook", "duration": 1800}"""
+        fun rests(state: String): ItemPosition? {
+            val queue = """{"queue_id": "kitchen", "state": "$state", "elapsed_time": 126.8,
+                "current_item": {"queue_id": "kitchen", "queue_item_id": "x1", "name": "The Long Road",
+                "media_item": $book}}"""
+            speakers.onEvent(MaEvent("queue_updated", "kitchen", MaJson.parseToJsonElement(queue)))
+            return speakers.queues.value["kitchen"]?.queue?.restingPlace()
+        }
+        assertEquals(ItemPosition("library://audiobook/2", 126.8), rests("paused"))
+        assertEquals(ItemPosition("library://audiobook/2", 126.8), rests("idle"))
+        assertNull(rests("playing"))
+    }
+
     @Test fun `queue items updated asks for a re-fetch`() = withRecordedServer { api, _ ->
         val speakers = SpeakerRepository(api, { now })
         val e = event("2.10", "event_queue_items_updated")

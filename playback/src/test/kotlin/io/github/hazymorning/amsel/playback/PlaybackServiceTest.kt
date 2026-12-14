@@ -214,7 +214,7 @@ class PlaybackServiceTest {
         assertEquals(listOf(true, false, true), TestGraph.playing)
     }
 
-    @Test fun aBookShowsNowPlayingsFiveControlsAndMusicTakesTheSkipsAway() {
+    @Test fun aBookShowsItsSkipsBesidePlayAndMusicTakesThemAway() {
         start()
         assertTrue(session.mediaButtonPreferences.isEmpty())
         TestGraph.targetFlow.value = PlaybackTarget("study", isPhone = false)
@@ -222,10 +222,10 @@ class PlaybackServiceTest {
         val buttons = session.mediaButtonPreferences
         assertEquals(
             listOf(
-                Player.COMMAND_SEEK_BACK,
                 Player.COMMAND_SEEK_TO_PREVIOUS,
-                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_BACK,
                 Player.COMMAND_SEEK_FORWARD,
+                Player.COMMAND_SEEK_TO_NEXT,
             ),
             buttons.map { it.playerCommand },
         )

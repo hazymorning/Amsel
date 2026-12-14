@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.fixture
+import io.github.hazymorning.amsel.data.CurrentItemStatus
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
 import java.util.concurrent.CountDownLatch
@@ -239,6 +240,32 @@ class PlayDispatcherTest {
             dispatcher.play(PlayRequest("phone-1", listOf("library://audiobook/1"), onPhone = true))
             withTimeout(5000) { dispatcher.pending.first { it.isEmpty() } }
             assertEquals(seekCalls, told.calls)
+        }
+    }
+
+    @Test fun `a book that plays is paused before a play replaces it, so its last minutes stay its listener's`() {
+        val book = ItemPosition("library://audiobook/1", 600.0)
+        val told = FakeSeekTracker(CurrentItemStatus(book.uri, playing = true)).apply { spokenPlace = book }
+        withDispatcher(CountDownLatch(0), seeks = told) { dispatcher, fake ->
+            dispatcher.play(PlayRequest("kitchen", listOf("library://album/7")))
+            withTimeout(5000) { dispatcher.pending.first { it.isEmpty() } }
+            val sent = fake.received.map { it["command"]!!.jsonPrimitive.content }.filter { "/" in it }
+            assertEquals(listOf("players/cmd/pause", "player_queues/play_media"), sent)
+            // The server takes a play_media at once as the caller's: the pause is reported first.
+            assertEquals(listOf("awaitPaused kitchen"), told.calls)
+        }
+    }
+
+    @Test fun `a mix of nothing leaves the book that plays alone`() {
+        val book = ItemPosition("library://audiobook/1", 600.0)
+        val told = FakeSeekTracker(CurrentItemStatus(book.uri, playing = true)).apply { spokenPlace = book }
+        withDispatcher(CountDownLatch(0), seeks = told, mixSongs = 1) { dispatcher, fake ->
+            val failed = async { dispatcher.failures.first() }
+            delay(50)
+            dispatcher.play(PlayRequest("kitchen", listOf("radio_playlist://playlist/library://album/3")))
+            withTimeout(5000) { failed.await() }
+            val sent = fake.received.map { it["command"]!!.jsonPrimitive.content }.filter { "/" in it }
+            assertEquals(listOf("music/playlists/playlist_tracks"), sent)
         }
     }
 

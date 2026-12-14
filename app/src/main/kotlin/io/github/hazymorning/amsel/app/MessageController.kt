@@ -37,8 +37,8 @@ class MessageController(private val inFront: StateFlow<Boolean>) {
     fun show(@StringRes text: Int, arg: String? = null, retry: (() -> Unit)? = null) =
         post(Message(text, arg, retry?.let(MessageAction::Retry)))
 
-    fun showUndo(@StringRes text: Int, arg: String? = null, undo: () -> Unit) =
-        post(Message(text, arg, MessageAction.Undo(undo)))
+    fun showUndo(@StringRes text: Int, arg: String? = null, undo: () -> Unit): Message =
+        Message(text, arg, MessageAction.Undo(undo)).also(::post)
 
     fun showUpdate(@StringRes text: Int, arg: String, download: () -> Unit) =
         post(Message(text, arg, MessageAction.Update(download)))

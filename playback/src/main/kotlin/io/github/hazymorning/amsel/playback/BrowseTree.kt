@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.playback
 
 import android.app.PendingIntent
+import android.content.Intent
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.annotation.OptIn
@@ -48,6 +49,7 @@ class BrowseTree(
 ) : MediaLibrarySession.Callback {
     private val rootLimits = ConcurrentHashMap<String, Int>()
     private val pages = BrowsePages(catalog, text, artwork)
+    private val buttons = MediaButtons()
 
     /**
      * The service is exported: only trusted controllers, and cars [cars] verifies though Android may not
@@ -87,6 +89,12 @@ class BrowseTree(
             .build()
         return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(standIn), 0, C.TIME_UNSET))
     }
+
+    override fun onMediaButtonEvent(
+        session: MediaSession,
+        controllerInfo: MediaSession.ControllerInfo,
+        intent: Intent,
+    ): Boolean = buttons.handle(session, controllerInfo, intent)
 
     override fun onCustomCommand(
         session: MediaSession,

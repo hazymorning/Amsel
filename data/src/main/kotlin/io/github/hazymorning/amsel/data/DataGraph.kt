@@ -19,6 +19,7 @@ import io.github.hazymorning.amsel.api.PlayProgress
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.itemByUri
 import io.github.hazymorning.amsel.api.orNullOnFailure
+import io.github.hazymorning.amsel.api.savePlace
 import io.github.hazymorning.amsel.data.downloads.AbsClient
 import io.github.hazymorning.amsel.data.downloads.AndroidNetworkState
 import io.github.hazymorning.amsel.data.downloads.DownloadRepository
@@ -83,6 +84,13 @@ class DataGraph(
         LibraryRepository(db.dao(), session.api, userId = { session.user.value?.userId })
     }
     val speakers = SpeakerRepository(session.api, SystemClock::elapsedRealtime, scope)
+    val pausedPlaces = PausedPlaceCheck(
+        session.client.events,
+        { session.user.value?.userId },
+        { speakers.queues.value[it]?.queue?.restingPlace() },
+        scope,
+    ) { item, name, seconds, queueId -> session.api.savePlace(item, name, seconds, queueId) }
+    val queueOwners = QueueOwnerTracker(session.client.events, scope)
     val extras = ExtrasRepository(session.api)
 
     val abs = AbsClient(http, PrefsAbsAccountStore(prefs, vault, scope), reachesHome = session::reachesHome)
@@ -149,6 +157,8 @@ class DataGraph(
         // overwrites a refresh that finished first.
         scope.launch { home.load() }
         scope.launch { session.restore() }
+        pausedPlaces.start()
+        queueOwners.start()
         // A dropped socket would wait out its backoff, and one closed while [Session.stale] would stay
         // closed: a network that returns is reason to try at once.
         app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
@@ -208,14 +218,26 @@ class DataGraph(
                 }
             }
         }
-        // Random albums change between visits: reshuffled as the app leaves the foreground.
+        // Random albums change between visits: reshuffled as the app leaves the foreground. Back after a while, Home
+        // loads again even over a connection that stayed open: something may have played elsewhere meanwhile.
         scope.launch {
-            session.foreground.drop(1).filter { !it }.collect {
-                if (session.state.value is SessionState.Ready) follow { home.reshuffle() }
+            var leftAt = 0L
+            session.foreground.drop(1).collect { front ->
+                val ready = session.state.value is SessionState.Ready
+                if (!front) {
+                    leftAt = SystemClock.elapsedRealtime()
+                    if (ready) follow { home.reshuffle() }
+                } else if (ready && SystemClock.elapsedRealtime() - leftAt > AWAY_MS) {
+                    homeRefresh.restart(waitMs = 0) { home.refresh() }
+                }
             }
         }
-        // A finished or marked book or episode leaves Continue listening before Home reloads.
-        scope.launch { library.progress.collect { if (it.fullyPlayed) home.finished(it.uri) } }
+        // A book's or episode's card shows its new place, or leaves once finished or marked, before Home reloads.
+        scope.launch {
+            library.progress.collect {
+                if (it.fullyPlayed) home.finished(it.uri) else home.place(it.uri, it.positionMs)
+            }
+        }
         // The speakers get a collector of their own: the library writes item events to its index and falls
         // behind during a provider sync's burst of events, and a pause must not wait for that.
         scope.launch { session.client.events.collect { speakers.onEvent(it) } }
@@ -311,6 +333,8 @@ class DataGraph(
 
     private companion object {
         const val EVENT_DEBOUNCE_MS = 2_000L
+
+        const val AWAY_MS = 30_000L
 
         val EVERYTHING = UserPermissions(setOf("*"))
 

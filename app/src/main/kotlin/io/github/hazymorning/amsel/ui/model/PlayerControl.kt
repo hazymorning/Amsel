@@ -26,6 +26,12 @@ sealed interface PlayerControl {
     data class SetVolume(val volume: Int) : PlayerControl
 }
 
+/** A sideways swipe repeats a skip; a book or an episode skips by seconds, as a chapter step would lose the place. */
+fun sideSwipe(forward: Boolean, spoken: Boolean): PlayerControl = when {
+    spoken -> if (forward) PlayerControl.SeekForward else PlayerControl.SeekBack
+    else -> if (forward) PlayerControl.Next else PlayerControl.Previous
+}
+
 fun RepeatMode.next(): RepeatMode = when (this) {
     RepeatMode.Off -> RepeatMode.All
     RepeatMode.All -> RepeatMode.One

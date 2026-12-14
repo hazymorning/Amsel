@@ -36,6 +36,7 @@ import io.github.hazymorning.amsel.app.SleepTimerController
 import io.github.hazymorning.amsel.app.SpeakerGroupController
 import io.github.hazymorning.amsel.app.TipController
 import io.github.hazymorning.amsel.app.UpdateController
+import io.github.hazymorning.amsel.app.listeningPlaces
 import io.github.hazymorning.amsel.data.AndroidPhoneNetwork
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.KeystoreTokenCipher
@@ -120,6 +121,10 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         scope.launch {
             merge(data.session.foreground, playbackGraph.serviceCreated).first { it }
             sleepTimer.start()
+        }
+        scope.launch {
+            val places = playing.nowPlaying.listeningPlaces(SystemClock::elapsedRealtime, playing::isYours)
+            places.collect(data.home::playing)
         }
     }
 
@@ -276,7 +281,17 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
     }
 
     val playOn: PlayOnController by lazy {
-        PlayOnController(data, playing, phone, local, dispatcher, messages, scope, playbackGraph.commands)
+        PlayOnController(
+            data,
+            playing,
+            phone,
+            local,
+            dispatcher,
+            messages,
+            scope,
+            playbackGraph.commands,
+            sleepTimer::moved,
+        )
     }
 
     val groups: SpeakerGroupController by lazy { SpeakerGroupController(data, playing, phone, messages, scope) }
@@ -289,6 +304,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         ItemActionController(
             data.session.api,
             data.library,
+            data.pausedPlaces,
             playback,
             playlists,
             messages,

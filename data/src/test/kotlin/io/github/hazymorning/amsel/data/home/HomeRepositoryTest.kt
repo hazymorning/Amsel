@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.data.ItemPosition
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -130,6 +131,22 @@ class HomeRepositoryTest {
         val items = env.repo.items.value!!
         assertEquals(HomeLayout().sections.map { it.option }.toSet(), items.keys)
         assertEquals("NewAlbums", items.getValue(SectionOption.NewAlbums).items.single().name)
+    }
+
+    @Test fun aBooksCardShowsItsNewPlaceAtOnceAndKeepsItWhileItPlays() = withRepo { env ->
+        env.repo.load()
+        env.repo.refresh()
+        val card = { env.repo.items.value!!.getValue(SectionOption.ContinueListening).items.single() }
+        val uri = card().uri
+        env.repo.place(uri, 120_000)
+        assertEquals(120_000L, card().resumeMs)
+        // The server saves no place while it plays: a reload brings the older one.
+        env.repo.playing(ItemPosition(uri, 180.0))
+        env.repo.refresh()
+        assertEquals(180_000L, card().resumeMs)
+        env.repo.playing(null)
+        env.repo.refresh()
+        assertNull(card().resumeMs)
     }
 
     @Test fun theNextLaunchPaintsTheSnapshotBeforeAnyRefresh() {

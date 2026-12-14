@@ -7,7 +7,9 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.endlessMixUri
+import io.github.hazymorning.amsel.api.savePlace
 import io.github.hazymorning.amsel.api.setPlayed
+import io.github.hazymorning.amsel.data.PausedPlaceCheck
 import io.github.hazymorning.amsel.data.ServerExtras
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.UserPermissions
@@ -69,6 +71,7 @@ sealed interface UpNextEdit {
 class ItemActionController(
     private val api: MaApi,
     private val library: LibraryRepository,
+    private val pausedPlaces: PausedPlaceCheck,
     private val playback: PlaybackController,
     private val playlists: PlaylistEditor,
     private val messages: MessageController,
@@ -199,27 +202,50 @@ class ItemActionController(
         val uri = media.key
         val name = media.title
         val item = ItemUri.parse(uri) ?: return@send
-        val undo = library.setPlayedLocally(uri, played, ProgressUpdate(uri, media.fullyPlayed, media.resumeMs ?: 0))
+        pausedPlaces.forget(uri)
+        // Now Playing leaves out a place that is another user's, as on a speaker playing their book.
+        val placeMs = media.resumeMs ?: library.get(uri)?.resumeMs ?: 0
+        val undo = library.setPlayedLocally(uri, played, ProgressUpdate(uri, media.fullyPlayed, placeMs))
         try {
             api.setPlayed(item, name, played)
         } catch (e: Exception) {
             undo()
             throw e
         }
-        // The Audiobookshelf provider drops a mark within 8 s of its last update and its next sync undoes
-        // it, so the mark goes again past that guard (docs/API-NOTES.md, "Audiobooks and podcasts").
+        writeAgain(uri, retry = { setPlayed(media, played) }) { api.setPlayed(item, name, played) }
+        val seconds = (placeMs / MS_PER_SECOND).toInt()
+        if (!played || media.fullyPlayed || seconds == 0) return@send
+        val done =
+            if (media.kind == MediaKind.Episode) R.string.player_marked_played else R.string.player_marked_finished
+        // Undo puts the place back: mark_unplayed would delete it.
+        messages.showUndo(done) { putBack(media, seconds, undo) }
+    }
+
+    private fun putBack(media: MediaUi, seconds: Int, local: suspend () -> Unit): Unit = send {
+        val item = ItemUri.parse(media.key) ?: return@send
+        pausedPlaces.forget(media.key)
+        local()
+        api.savePlace(item, media.title, seconds)
+        writeAgain(media.key, retry = { putBack(media, seconds, local) }) { api.savePlace(item, media.title, seconds) }
+    }
+
+    /**
+     * The Audiobookshelf provider drops a write within 8 s of its last one and its next sync undoes it, so the
+     * write goes again past that guard (docs/API-NOTES.md, "Audiobooks and podcasts"). A newer write replaces it.
+     */
+    private fun writeAgain(uri: String, retry: () -> Unit, write: suspend () -> Unit) {
         markAgain.put(
             uri,
             scope.launch {
                 delay(MARK_AGAIN_MS)
-                // If the first fell inside the guard, this one is the mark: a failure here loses it.
+                // If the first fell inside the guard, this one is the write: a failure here loses it.
                 val error = try {
-                    api.setPlayed(item, name, played)
+                    write()
                     return@launch
                 } catch (e: MaException) {
                     e
                 }
-                messages.show(failureText(error), retry = { setPlayed(media, played) })
+                messages.show(failureText(error), retry = retry)
             }.also { job -> job.invokeOnCompletion { markAgain.remove(uri, job) } },
         )?.cancel()
     }
@@ -274,3 +300,4 @@ internal fun offersDj(playing: TrackUi, extras: ServerExtras, serverQueue: Boole
 
 // Past the Audiobookshelf provider's 8 s guard.
 private const val MARK_AGAIN_MS = 9_000L
+private const val MS_PER_SECOND = 1000L

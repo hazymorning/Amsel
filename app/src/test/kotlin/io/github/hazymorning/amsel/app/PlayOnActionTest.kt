@@ -4,8 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlayOnActionTest {
-    private fun tap(fromPhone: Boolean, holds: Boolean, plays: Boolean, targetPlays: Boolean, same: Boolean = false) =
-        choiceOf(same, fromPhone, holds, plays, targetPlays)
+    private fun tap(
+        fromPhone: Boolean,
+        holds: Boolean,
+        plays: Boolean,
+        targetPlays: Boolean,
+        same: Boolean = false,
+        ownBookRests: Boolean = false,
+    ) = choiceOf(same, fromPhone, holds, plays, targetPlays, ownBookRests)
 
     @Test fun thePhonesMusicGoesAlongPlayingOrPaused() {
         assertEquals(PlayOnAction.Move, tap(fromPhone = true, holds = true, plays = true, targetPlays = false))
@@ -26,6 +32,14 @@ class PlayOnActionTest {
     @Test fun whatRestsOnASpeakerStaysThere() {
         assertEquals(PlayOnAction.Select, tap(fromPhone = false, holds = true, plays = false, targetPlays = false))
         assertEquals(PlayOnAction.Select, tap(fromPhone = false, holds = true, plays = false, targetPlays = true))
+    }
+
+    @Test fun theListenersPausedBookComesAlongUnlessTheTargetPlays() {
+        val paused = { targetPlays: Boolean ->
+            tap(fromPhone = false, holds = true, plays = false, targetPlays = targetPlays, ownBookRests = true)
+        }
+        assertEquals(PlayOnAction.Move, paused(false))
+        assertEquals(PlayOnAction.Select, paused(true))
     }
 
     @Test fun withNothingToBringTheSpeakerOnlyChanges() {

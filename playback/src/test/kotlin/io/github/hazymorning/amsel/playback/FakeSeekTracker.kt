@@ -38,7 +38,15 @@ class FakeSeekTracker(var currentItemStatus: CurrentItemStatus? = null) : SeekTr
 
     override fun pausedPosition(queueId: String): ItemPosition? = pausedPosition
 
+    var spokenPlace: ItemPosition? = null
+
+    override fun spokenPlace(queueId: String): ItemPosition? = spokenPlace
+
     override suspend fun awaitStarted(queueId: String) {
         starting?.await()
+    }
+
+    override suspend fun awaitPaused(queueId: String) {
+        calls += "awaitPaused $queueId"
     }
 }

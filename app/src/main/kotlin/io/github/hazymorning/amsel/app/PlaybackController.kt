@@ -71,6 +71,7 @@ class PlaybackController(
     private var controller: MediaController? = null
 
     private val volumes = Channel<Pair<String, Int>>(Channel.CONFLATED)
+    private val jumps = JumpUndo(messages) { chapter, positionMs -> context.placeText(chapter, positionMs) }
 
     init {
         scope.launch {
@@ -279,6 +280,16 @@ class PlaybackController(
      * before the speaker answers undoes the first rather than repeating it.
      */
     fun control(control: PlayerControl) {
+        val shown = playing.nowPlaying.value
+        shown?.jumpBy(control, SystemClock.elapsedRealtime())?.let { jump ->
+            jumps.offer(shown.key, jump) { from ->
+                if (playing.nowPlaying.value?.key == shown.key) send(PlayerControl.Seek(from))
+            }
+        }
+        send(control)
+    }
+
+    private fun send(control: PlayerControl) {
         val id = graph.target.value.playerId
         val play = !(playing.nowPlaying.value?.isPlaying ?: controller?.playWhenReady ?: false)
         val optimistic = playing.optimistic

@@ -57,6 +57,8 @@ Bump commits found with `git log -G 'API_SCHEMA_VERSION' -- music_assistant/cons
 | 98 | `random_seed` keeps random order stable across pages | commit 44bd993b |
 | **99** | **2.11.0b7**: `music/playlists/move_playlist_track` | commit 4018f2d6 |
 | **100** | `dev`: collection metadata over all items (audiobooks, not used) | commit bb1e971c |
+| 127 | `QueueItem.userid`: each item counts the listening for whoever queued it, and a transfer keeps it (§6.4) | commit eee23701 (2.11.0b12) |
+| **133** | **2.11.0rc9** | `/info` [live] |
 
 **Gate on the exact number per feature** (`>= 78` favourites model, `>= 86` sorting, `>= 89` album
 tracks paging, `>= 92` artist listing `limit`, `>= 93` playlist paging), never on the version string. Unknown arguments are
@@ -377,7 +379,7 @@ old save and sent the book back there.
 | `extra_attributes.play_action_in_progress` | `true` while a play action runs, on both releases (`constants.py:980`) [live] |
 | `radio_source`, `dont_stop_the_music_enabled` | Deprecated aliases |
 
-`QueueItem`: `{queue_id, queue_item_id, name ("Artist - Title"), duration, sort_index, media_item, image, available, streamdetails, origin (2.11)}`.
+`QueueItem`: `{queue_id, queue_item_id, name ("Artist - Title"), duration, sort_index, media_item, image, available, streamdetails, origin (2.11), userid (127)}`.
 `media_item` is a full `Track` (artists and album as ItemMapping). `index` is not filled in
 `player_queues/items` (all `0` [live]): use `offset + position in page`. `streamdetails` is large;
 ignore it.
@@ -395,7 +397,7 @@ ignore it.
 | `player_queues/delete_item` | `queue_id`, `item_id_or_index` | null | 28 | Pass the `queue_item_id` [live] |
 | `player_queues/shuffle` | `queue_id`, `shuffle_enabled` | null | 28 | [live] |
 | `player_queues/repeat` | `queue_id`, `repeat_mode` | null | 28 | [live] |
-| `player_queues/transfer` | `source_queue_id`, `target_queue_id`, `auto_play?` | null | 28 | "Play on": moves items and position; `auto_play` defaults to "source was playing". Refuses non-playback targets; ungroups a grouped target first (`:1229-1280`). With `auto_play: false` it answers at once and the target rests on the item with the source's `elapsed_time` (603.0 for a book paused at 603) and `resume_pos`; a play then starts there. The source is left empty [live, 2.10.9 and 2.11.0b7] |
+| `player_queues/transfer` | `source_queue_id`, `target_queue_id`, `auto_play?` | null | 28 | "Play on": moves items and position; `auto_play` defaults to "source was playing". Refuses non-playback targets; ungroups a grouped target first (`:1229-1280`). With `auto_play: false` it answers at once and the target rests on the item with the source's `elapsed_time` (603.0 for a book paused at 603) and `resume_pos`; a play then starts there. The source is left empty [live, 2.10.9 and 2.11.0b7]. Before 127 what it moves counts for the target's owner (§6.4) |
 | `player_queues/clear` | `queue_id` | null | 28 | Empties the queue but keeps its `resume_pos`: a `play_media` with `add` after it sets the new item current without playing (`elapsed_time` 0), and a plain play then starts that item at the old queue's `resume_pos` (a book added after one paused at 608 s played from 608). Amsel parks the place it wants, so its play is a seek [live, 2.10.9 and 2.11.0b7] |
 | `player_queues/play`, `pause`, `play_pause`, `next`, `previous`, `seek`, `stop`, `resume` | `queue_id` (+ `position` for `seek`) | null | 28 | Queue-only equivalents; prefer `players/cmd/*` |
 
@@ -421,6 +423,28 @@ So: send it from an app-wide scope, one per queue, show the pending state from t
 `extra_attributes.play_action_in_progress`, and drop double taps. Sequence seen after a `replace`
 [live]: `queue_items_updated`, about 9 `queue_updated`, 4 `player_updated`.
 - **`start_item` and repeated or loose tracks.** `start_item` names a track by uri, so in a playlist that holds a track more than once the server starts at its first copy; Amsel plays a later copy as a list of uris from that row. For a list of track uris (an artist's popular songs, similar songs) `start_item` does not apply, so Amsel sends the list from the tapped song.
+
+### 6.4 Queue owner (2026-12-14; 2.10.9, 2.10.16, 2.11.0b7 and 2.11.0rc9, two users with an Audiobookshelf account each [live])
+
+The server credits every progress report of a queue, to its playlog and to that user's Audiobookshelf
+account, to the queue's owner: whoever sent its last `play_media` (`queue_data.userid`; clients see it
+only as the `userid` of `media_item_played` with its `player_id`, sent every 30 s of play and at each
+pause or stop, which `QueueOwnerTracker` keeps). Before 127 nothing else moves it:
+- `player_queues/transfer` keeps the target's owner: Anna's book moved to the speaker Ben played on
+  last reported as Ben's. Amsel first makes the target the mover's with `player_queues/clear` and a
+  `play_media` `add` of the current item, then transfers (`MaApi.transfer`): the reports came as
+  Anna's, and a paused book rested at 895 of 895.3.
+- A plain play counts for the owner, whoever sends it: Ben's play of Anna's paused book wrote Anna's
+  progress.
+- A `play_media` that replaces a book while it plays credits the book's last report to the new owner:
+  Ben's place in Anna's book jumped from 1066 to 1183, where Anna had listened. A pause sent just before
+  does not help (2.10.16 and b7: Ben's 900 became 339); once the queue reports `paused`, 0.8 s later, the
+  report is Anna's. Amsel pauses a book or an episode that plays and waits for that before its own play
+  or move takes the queue (`pauseSpokenWord`). A move cleared the target first and came out right
+  without the wait on the lab's players, which answer at once.
+
+From 127 each queue item carries its owner and the three cases count for the listener; Amsel sends
+the transfer alone.
 
 ## 7. Library
 
@@ -617,7 +641,7 @@ these fixtures to an existing fixture directory. Fixtures: `music_radios_*`, `bu
 | `music/podcasts/podcast_episode` | ids | one episode, chapters included | 28 | |
 | `music/in_progress_items` | `limit` (10) | `[ItemMapping]`, last played first | 28 | Books and episodes with progress and not finished, without position or duration; episodes only if played in the last 7 days (`music/controller.py:1367-1373`). Books arrive as `library://audiobook/N`, episodes as provider uris [live] |
 | `music/recommendations/items` | `provider: "recommendations"`, `item_id: "latest_episodes"` | full episodes | 2.11 | The newest episode of every library podcast, newest first, with progress; refreshed every six hours, so empty for a while after the first start [live]. 2.10 answers `[]` |
-| `music/mark_played`, `music/mark_unplayed` | `media_item`: `{item_id, provider, name, media_type}` | null | 28 | **An object, never a uri** (error 999 on both [live]). Scope `library.write`. Unplayed deletes the caller's row: both progress fields read null afterwards [live] |
+| `music/mark_played`, `music/mark_unplayed` | `media_item`: `{item_id, provider, name, media_type}`; `fully_played`, `seconds_played`, `queue_id` | null | 28 | **An object, never a uri** (error 999 on both [live]). Scope `library.write`. Unplayed deletes the caller's row: both progress fields read null afterwards [live]. `fully_played: false` with `seconds_played` sets the caller's place in the playlog and in Audiobookshelf (777 read 777 in both, 2.10.9 to 2.11.0rc9 [live]), also over a mark as finished 4 s before: the playlog at once, Audiobookshelf with the same write 9 s later, past its guard (2.10.16, 2.11.0b7 [live]); `queue_id` is only stored |
 | `player_queues/play_media` | a book uri, `start_item` | null | 28 | Without `start_item` the server resumes from its playlog or Audiobookshelf's, whichever is newer, and from 0 once finished; `start_item: "3"` started 3 s into chapter 3 [live]. A podcast uri queues every episode from the oldest unplayed on; an episode uri plays that one, resumed |
 | `players/cmd/seek` | `position` (int s) | null | 28 | Past the duration: error 12 [live]. Back 15 s and forward 30 s are seeks clamped to `[0, duration - 1]` here, not `player_queues/skip`, which errors past the end on 2.10 |
 
@@ -628,6 +652,20 @@ these fixtures to an existing fixture directory. Fixtures: `music_radios_*`, `bu
 - **A seek starts playback, and costs the server a stream** [live and source, 2.10.9 and 2.11.0b7]. `player_queues/seek` is `play_index(current_index, seek_position)`: a paused or stopped queue plays after it. The new position gets a new `AudioBuffer` and decoder unless it lies in what the old buffer holds or within 20 s ahead of it (`audio_buffer.py` `is_valid`, `SEEK_WAIT_THRESHOLD`); the old buffer and its ffmpeg processes are not stopped but left to `_monitor_inactivity`, which clears a buffer 300 s after its last read. Measured on 2.10.9 with a six-file book from Audiobookshelf on a Sendspin speaker, from 0 ffmpeg and 416 MB: twenty seeks 0.5 s apart and 537 s apart in the book left 33 ffmpeg processes and 2.61 GB (2.53 GB 30 s later, gone after five minutes); the same twenty taps through `SeekController` sent one seek and left 4 processes and 793 MB. Seeks 30 s apart mostly reuse the buffer (twenty took it from 2 processes and 643 MB to 7 and 1.03 GB). So Amsel sends one seek at a time, taps that follow one another within 600 ms as one, and none to a queue that does not play: the place is parked and goes out with the next play (`SeekController`, `SeekTracker`).
 - **`start_item`** names a chapter by `position`, and the server takes the first chapter with that position in its whole stored list: after a merge (the same book from files and from Audiobookshelf, or an Audiobookshelf edit) a current chapter's position can name a stale one elsewhere (chapter 25 started chapter 26). `MediaItem.startItemFor` picks a position whose first chapter starts there. A chapter starts 0.5 s early (`_get_resume_position` subtracts 500 ms).
 - **Audiobookshelf** [live]. A multi-file book is one item on one timeline: `elapsed_time`, seeks and chapter starts are whole-book seconds and cross file boundaries. Progress goes to Audiobookshelf every 30 s while playing and on pause, but the provider **drops any update for an item within 8 s of its previous one, marks included** (`audiobookshelf/helpers.py` `ProgressGuard`); 2.11's next sync from Audiobookshelf (about 10 s after a change there) then sends Audiobookshelf's state back as `playlog_updated` with `userid: null`, one per progress row, and undoes such a mark. 2.10.9 sent nothing within 15 s of a change made in Audiobookshelf and kept the old progress in its items, while `play_media` already resumed from the new one. After a chapter edit in Audiobookshelf the server appends the new chapters to the stale ones (`MediaItemMetadata.update` merges lists; dev `audiobooks.py` replaces only images and collections); `MediaItem.chapters` keeps the last chapter at each position and drops a stored one that overlaps the chapter before it. Each 2.11 sync also re-sends every Audiobookshelf progress row, changed or not, so the index writes only what changed.
+- **A pause after a seek** [live, 2.10.9, 2.10.16 and 2.11.0b7; right on 2.11.0rc9]. A pause, a stop or
+  an item change reports the higher of the position and the highest one seen while playing
+  (`last_playing_elapsed_time`), and that includes the target plus the old stream's time reported
+  while the new stream starts (above). So until playback passes that sum, a pause saves it: after
+  125 s of a stream, back 60 s and on 20 s, the playlog and Audiobookshelf read 1598 for 1493
+  (2.11.0b7); after an hour's stream, an hour ahead. On 2.10.9 the sum passed the end of a
+  30-minute book, and the pause marked it finished in both (1808, `fully_played`). The queue itself
+  rests at the right place, so a plain play resumes well, while `play_media`, Continue listening and
+  other devices take the sum. 2.10.16 often keeps Audiobookshelf right by its 8 s guard alone. A stop,
+  as the server's sleep timer makes, is the same: 207 for 126.8, while the stopped (`idle`) queue
+  rested at 126.8 (2.11.0b7). When a pause or stop report of the user's is more than 3 s ahead of
+  where the queue rests, Amsel saves that place with `mark_played` 9 s later, past the guard
+  (`PausedPlaceCheck`): both read 1493 then, and 1702, not finished, on 2.10.9. A book that plays to
+  its end reports 1799 of 1800, finished, and its queue rests there, then at 0, so it stays finished.
 - **Not used yet:** `player_queues/set_playback_speed`, `start_from_beginning`, `music/artists/artist_audiobooks`, and the server's bookmarks (branch `audiobook_bookmarks`, schema 102 there): Amsel keeps bookmarks on the phone and follows a chapter's end with the plain timer.
 - **Seek timing** [live and household tests]. After a seek is answered, the first report at the target can take most of 30 s (a stream from Audiobookshelf over a VPN did); Amsel waits 30 s (`PendingSeek.WINDOW_MS`) before it takes the server's report, whatever it is. The answer itself can take minutes at worst: in a household test of 2026.11.9, a chapter picked deep in a long file played while the queue reported 0, and Now Playing showed chapter 1 until the answer came. After a chapter start the server reports the position half a second early twice, 5 ms apart (`queue_time_updated` 959.25, then `queue_updated` 959.25, for a chapter at 960).
 - **`last_played` of a book** moves only once the book is finished, so a book in progress keeps its old place in the Recently played sort and in `played_only`. Amsel ranks the books from `music/in_progress_items` first, last played first (`LibraryRepository.recentlyPlayed`).

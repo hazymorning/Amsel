@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.data.ItemPosition
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -186,6 +187,19 @@ class HomeRepository(
 
     fun isPinned(uri: String): Boolean = layout.value?.isPinned(uri) == true
 
+    // The server saves a place only when playback stops: while a book or an episode plays, its card shows where it is,
+    // also over a reload.
+    @Volatile private var playingPlace: ItemPosition? = null
+
+    /** Shows [positionMs] on [uri]'s Continue listening card at once. */
+    fun place(uri: String, positionMs: Long) = _items.update { it?.withPlace(uri, positionMs) }
+
+    /** The book or episode this user listens to now, and where; null once none plays. */
+    fun playing(position: ItemPosition?) {
+        playingPlace = position
+        if (position != null) place(position.uri, position.positionMs)
+    }
+
     fun finished(uri: String) {
         val listening = _items.value?.get(SectionOption.ContinueListening)
         if (listening == null || listening.items.none { it.uri == uri }) return
@@ -260,7 +274,9 @@ class HomeRepository(
             // A first load that fails shows the section as empty rather than loading for ever.
             (previous ?: SectionItems()) to e
         }
-        _items.update { (it ?: emptyMap()) + (option to loaded) }
+        val place = playingPlace?.takeIf { option == SectionOption.ContinueListening }
+        val shown = place?.let { loaded.withPlace(it.uri, it.positionMs) } ?: loaded
+        _items.update { (it ?: emptyMap()) + (option to shown) }
         if (failure == null) {
             failed -= option
             _changes.tryEmit(option)

@@ -195,6 +195,14 @@ class PlaybackState(
     /** The queue's next item, as a skip will show it. */
     internal val next: NowPlayingUi? get() = reported.value?.next
 
+    /** Whether the server counts [shown]'s listening for this phone's user; false while it has not said. */
+    internal fun isYours(shown: NowPlayingUi): Boolean {
+        if (playsDownload(shown.speaker.id)) return true
+        val queue = data.speakers.queues.value[shown.speaker.id]?.queue ?: return false
+        val me = data.session.user.value?.userId ?: return false
+        return data.queueOwners.ownerOf(queue) == me
+    }
+
     init {
         scope.launch {
             reported.collect { current -> current?.nowPlaying?.let { optimistic.settle(current.playerId, it) } }

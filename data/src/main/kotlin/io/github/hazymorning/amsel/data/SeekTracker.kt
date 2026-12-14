@@ -2,7 +2,9 @@ package io.github.hazymorning.amsel.data
 
 import io.github.hazymorning.amsel.api.PlayerQueue
 
-data class ItemPosition(val uri: String, val seconds: Double)
+data class ItemPosition(val uri: String, val seconds: Double) {
+    val positionMs: Long get() = (seconds * 1000).toLong()
+}
 
 /** [playing] includes about to play; [starting] while a play action runs (`play_action_in_progress`). */
 data class CurrentItemStatus(val uri: String, val playing: Boolean, val starting: Boolean = false)
@@ -33,8 +35,14 @@ interface SeekTracker {
     /** Null where the server's own position is right. */
     fun pausedPosition(queueId: String): ItemPosition?
 
+    /** Where the book or episode on [queueId] shows now; null for anything else. */
+    fun spokenPlace(queueId: String): ItemPosition?
+
     /** Returns at once when no play action runs on [queueId], else when it ends. */
     suspend fun awaitStarted(queueId: String)
+
+    /** Returns once the server reports [queueId] not playing. */
+    suspend fun awaitPaused(queueId: String)
 
     companion object {
         val None: SeekTracker = object : SeekTracker {
@@ -52,7 +60,11 @@ interface SeekTracker {
 
             override fun pausedPosition(queueId: String): ItemPosition? = null
 
+            override fun spokenPlace(queueId: String): ItemPosition? = null
+
             override suspend fun awaitStarted(queueId: String) = Unit
+
+            override suspend fun awaitPaused(queueId: String) = Unit
         }
     }
 }

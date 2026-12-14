@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.NothingToMixException
 import io.github.hazymorning.amsel.api.QueueOption
+import io.github.hazymorning.amsel.api.Schema
 import io.github.hazymorning.amsel.api.endlessMixSeed
 import io.github.hazymorning.amsel.api.playEndlessMix
 import io.github.hazymorning.amsel.data.ItemPosition
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayRequest(
     val queueId: String,
@@ -128,7 +130,14 @@ class PlayDispatcher(
 
     private suspend fun PlayRequest.send(queueId: String) {
         val mixOf = uris.singleOrNull()?.let(::endlessMixSeed)?.takeIf { starts }
-        if (mixOf != null) return api.playEndlessMix(queueId, mixOf) { if (onPhone) phoneMixStarts() }
+        if (mixOf != null) {
+            // Only once there is a mix: one of nothing leaves what plays alone.
+            return api.playEndlessMix(queueId, mixOf) {
+                seeks.pauseSpokenWord(api, queueId)
+                if (onPhone) phoneMixStarts()
+            }
+        }
+        if (starts) seeks.pauseSpokenWord(api, queueId)
         api.playMedia(queueId, uris, option, startItem, shuffle)
     }
 
@@ -159,5 +168,23 @@ class PlayDispatcher(
 
 /** Play next and Add to Up next leave what plays alone. */
 private val PlayRequest.starts: Boolean get() = option == QueueOption.Replace
+
+/**
+ * Before Schema.ITEM_OWNER the next play_media makes a queue the caller's, and a book or an episode still playing
+ * there counts its last minutes for them: paused, and reported so, they count for its listener. See
+ * docs/API-NOTES.md, "Queue owner".
+ */
+suspend fun SeekTracker.pauseSpokenWord(api: MaApi, queueId: String) {
+    if (spokenPlace(queueId) == null || currentItemStatus(queueId)?.playing != true) return
+    try {
+        if (api.schema() >= Schema.ITEM_OWNER) return
+        api.pause(queueId)
+        withTimeoutOrNull(PAUSE_REPORT_WAIT_MS) { awaitPaused(queueId) }
+    } catch (e: MaException) {
+        // What follows goes ahead.
+    }
+}
+
+private const val PAUSE_REPORT_WAIT_MS = 5_000L
 
 private const val MS_PER_SECOND = 1000.0

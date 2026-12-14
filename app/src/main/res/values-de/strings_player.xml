@@ -61,6 +61,9 @@
     <string name="player_action_mark_unfinished">Als nicht beendet markieren</string>
     <string name="player_action_mark_played">Als gehört markieren</string>
     <string name="player_action_mark_unplayed">Als nicht gehört markieren</string>
+    <string name="player_marked_finished">Als beendet markiert</string>
+    <string name="player_marked_played">Als gehört markiert</string>
+    <string name="player_jumped">Jetzt bei %1$s</string>
     <string name="player_action_go_to_author">Zum Autor</string>
     <string name="player_action_go_to_audiobook">Zum Hörbuch</string>
     <string name="player_action_go_to_podcast">Zum Podcast</string>
