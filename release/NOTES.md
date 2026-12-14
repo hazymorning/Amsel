@@ -2,17 +2,16 @@
 
 ## New
 
-- After a jump of more than a minute in an audiobook or podcast episode, for example to another chapter, Undo takes you back to where you were.
-- If you mark a book or episode as finished by mistake, Undo brings back your place.
+- Undo now takes you back if you jump to another part of a book or mark it as finished by mistake.
 
 ## Better
 
-- In audiobooks and podcast episodes, the buttons on your headphones and a sideways swipe on the player now skip 30 seconds forward or 15 seconds back instead of a whole chapter. On the lock screen, these buttons now sit right next to Play.
-- Continue listening on Home shows how far you have got while you are still listening.
-- The sleep timer now goes along when you move a book to another speaker.
+- In audiobooks and podcasts, headphone buttons and swiping the player now skip 30 seconds forward or 15 back, not a whole chapter.
+- Continue listening on Home now shows where you are while you listen.
+- The sleep timer now moves with your book when you switch speakers.
 
 ## Fixed
 
-- Moving a book to another speaker with Play on, playing or paused, no longer loses your place.
-- When two people share a speaker, each one's progress now stays in their own account, and starting something new there no longer overwrites the other person's place.
-- Pausing shortly after skipping or jumping in a book no longer saves a place far ahead of where you were or marks the book as finished.
+- Switching speakers no longer loses your place in a book.
+- If you share a speaker with someone, you no longer overwrite each other's place in a book.
+- Pausing right after skipping no longer saves your place too far ahead.
