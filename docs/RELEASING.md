@@ -5,9 +5,9 @@
    sends a mail.
 2. Write `release/NOTES.md`: a heading with the release's name, short (two or three words), from a
    bird's life, its own and with some character ("Nesting luck"), then under the headings `## New`,
-   `## Better` and `## Fixed` (only those with something in them) one plain, complete sentence for
-   each change people using the app will notice. Short, but never at the cost of grammar or clarity:
-   someone who has never seen the code understands every line.
+   `## Better` and `## Fixed` (only those with something in them) a few short lines in everyday
+   language, as any app's release notes read: only what people using the app will notice, each line
+   a whole sentence they understand at once.
 3. Set `release/VERSION` to the new version, through the pull request, so it reaches `main`.
    Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`; the first number goes up only
    on purpose. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
