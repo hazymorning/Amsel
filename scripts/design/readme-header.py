@@ -124,14 +124,18 @@ def bird(x, y):
             f'translate({-BIRD_HEAD[0]} {-BIRD_HEAD[1]})">{paths}</g>')
 
 
-def header(theme, name_face, call_face):
-    cx, cy = W - MARGIN - DISC, MARGIN + DISC
+def scene(theme, cx, cy):
+    """The disc and the bird on its bushes in front of it, the disc's middle at (cx, cy)."""
     back, behind, front = theme["tree"]
-    art = (f'<circle cx="{cx}" cy="{cy}" r="{DISC}" fill="{theme["disc"]}"/>'
-           f'<circle cx="{cx - 164}" cy="{cy + 290}" r="150" fill="{back}"/>'
-           f'<circle cx="{cx + 161}" cy="{cy + 255}" r="175" fill="{behind}"/>'
-           + bird(cx + 6, cy - 12)
-           + f'<circle cx="{cx + 1}" cy="{cy + 270}" r="200" fill="{front}"/>')
+    return (f'<circle cx="{cx}" cy="{cy}" r="{DISC}" fill="{theme["disc"]}"/>'
+            f'<circle cx="{cx - 164}" cy="{cy + 290}" r="150" fill="{back}"/>'
+            f'<circle cx="{cx + 161}" cy="{cy + 255}" r="175" fill="{behind}"/>'
+            + bird(cx + 6, cy - 12)
+            + f'<circle cx="{cx + 1}" cy="{cy + 270}" r="200" fill="{front}"/>')
+
+
+def header(theme, name_face, call_face):
+    art = scene(theme, W - MARGIN - DISC, MARGIN + DISC)
     # The call is scaled to the name's width; the two lines are centred vertically.
     call_size = 100 * name_face.ink(NAME, NAME_SIZE, NAME_TRACKING) / call_face.ink(CALL, 100)
     name_cap, call_cap = name_face.cap * NAME_SIZE, call_face.cap * call_size
