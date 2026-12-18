@@ -15,6 +15,7 @@ import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.sample.HomeSample
 import io.github.hazymorning.amsel.sample.SampleData
+import io.github.hazymorning.amsel.sample.SpokenSample
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
@@ -63,6 +64,14 @@ class SkeletonGeometryTest(private val fontScale: Float) {
     @Test fun big() = assertSameHeight(section(SectionLayout.Big, 6))
 
     @Test fun list() = assertSameHeight(section(SectionLayout.List, 3))
+
+    @Test fun cards() = assertSameHeight(
+        section(SectionLayout.Cards, 3, SectionOption.ContinueListening, SpokenSample.continueListening),
+    )
+
+    // Books not begun or finished have no line at their foot.
+    @Test fun cardsOfNewBooks() =
+        assertSameHeight(section(SectionLayout.Cards, 3, SectionOption.NewAudiobooks, SpokenSample.newBooks))
 
     @Test fun rowOfStations() =
         assertSameHeight(section(SectionLayout.Row, 4, SectionOption.FavoriteStations, HomeSample.stations))

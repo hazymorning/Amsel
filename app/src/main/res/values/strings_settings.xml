@@ -75,7 +75,7 @@
     <string name="dock_play_stays">Always in the mini player</string>
     <string name="dock_full">Three at most: turn another one off first</string>
     <string name="bar_full">Five at most: turn another one off first</string>
-    <string name="bar_settings_pull">Hidden: pull Home down to open Settings</string>
+    <string name="bar_settings_hidden">Hidden: Settings are at the end of Home</string>
     <string name="dock_arrange">Arrange the mini player</string>
     <string name="dock_play">Play and pause</string>
     <string name="dock_next">Next</string>

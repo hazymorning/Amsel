@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Offer
 import io.github.hazymorning.amsel.ui.components.Dock
-import io.github.hazymorning.amsel.ui.components.DockShadow
+import io.github.hazymorning.amsel.ui.components.EdgeShadow
 import io.github.hazymorning.amsel.ui.components.LocalDockInset
 import io.github.hazymorning.amsel.ui.components.MessageHost
 import io.github.hazymorning.amsel.ui.components.NavBarItem
@@ -210,7 +210,7 @@ fun AppShell(
                     ) {
                         TabPages(tabs, tab, Modifier.fillMaxSize())
                     }
-                    DockShadow(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -dockHeight.intValue) })
+                    EdgeShadow(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -dockHeight.intValue) })
                     Dock(
                         nowPlaying = nowPlaying,
                         speaker = speaker,

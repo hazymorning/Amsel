@@ -25,7 +25,7 @@ fun SheetQuestion(
     onSecondary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth().sheetScroll().padding(bottom = Space.SheetEdge)) {
+    Column(modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
         SheetHeader(title)
         Spacer(Modifier.height(Space.Group))
         Column(Modifier.padding(horizontal = Keyline.Margin)) {

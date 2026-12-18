@@ -6,7 +6,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecommendationsApiTest {
@@ -27,6 +29,15 @@ class RecommendationsApiTest {
         val rows = api.recommendationRows()
         assertEquals(listOf(RecommendationRow("tidal--Hx7kQ2", "custom_mixes_1", "Custom mixes (amsel-test)")), rows)
         assertEquals("tidal--Hx7kQ2/custom_mixes_1", rows.single().key)
+    }
+
+    @Test fun `Audiobookshelf's Continue listening is the one row of what is in progress`() {
+        // As 2.10.9 and 2.11.0b7 name it, under an instance id of the domain and eight letters, or the domain alone.
+        assertTrue(RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress").inProgress)
+        assertTrue(RecommendationRow("audiobookshelf", "continue-listening", "In progress").inProgress)
+        assertFalse(RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added").inProgress)
+        assertFalse(RecommendationRow("tidal--Hx7kQ2", "continue-listening", "Continue listening").inProgress)
+        assertFalse(RecommendationRow("audiobookshelf_x--GYw84cJR", "continue-listening", "In progress").inProgress)
     }
 
     @Test fun `a row's items are asked of its service, without folders`() = withFakeApi("2.11", { _, _ ->

@@ -128,11 +128,7 @@ data class ItemActionsUiState(
 
                     else -> Unit
                 }
-                if (item.kind == MediaKind.Audiobook ||
-                    item.kind == MediaKind.Episode
-                ) {
-                    addAll(downloadActions(item, download))
-                }
+                if (item.kind.spoken) addAll(downloadActions(item, download))
                 if (item.kind != MediaKind.Episode) {
                     add(if (item.favorite) ItemAction.RemoveFromFavorites else ItemAction.AddToFavorites)
                 }

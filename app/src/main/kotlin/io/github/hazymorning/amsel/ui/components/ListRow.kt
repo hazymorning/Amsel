@@ -79,6 +79,8 @@ fun ListRow(
     role: Role = Role.Button,
     titleLines: Int = 1,
     subtitleLines: Int = 1,
+    /** In turn in place of [subtitle] where that needs more than one line. */
+    shorterSubtitles: List<String> = emptyList(),
     leadWidth: Dp = Sizes.Lead,
     /** Caps the text column's width; the trailing part stays at the row's end. */
     textMaxWidth: Dp = Dp.Unspecified,
@@ -147,6 +149,7 @@ fun ListRow(
             besideCover = lead == RowLead.Cover,
             titleLines = titleLines,
             subtitleLines = subtitleLines,
+            shorterSubtitles = shorterSubtitles,
         )
         if (trailing != null) {
             Spacer(Modifier.width(Space.Sibling))

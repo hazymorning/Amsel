@@ -10,25 +10,32 @@ import io.github.hazymorning.amsel.data.home.HomeSource
 import io.github.hazymorning.amsel.data.home.SectionItems
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.data.home.SectionSource
+import io.github.hazymorning.amsel.data.home.withProgress
+import io.github.hazymorning.amsel.data.library.ProgressUpdate
 import io.github.hazymorning.amsel.playback.failureText
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** [inProgress]: the page lists only what is in progress, which an item leaves once finished. */
 class SeeAllViewModel(
     private val option: SectionOption,
     home: HomeSource,
     private val load: suspend (SectionOption) -> SectionItems,
     private val media: (HomeItem) -> MediaUi,
+    progress: Flow<ProgressUpdate> = emptyFlow(),
+    private val inProgress: Boolean = false,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // Home's cached fallback titles the page until it loads: Recently played may list the library's
@@ -45,9 +52,14 @@ class SeeAllViewModel(
     val state: StateFlow<SeeAllUiState> = _state.asStateFlow()
     private var asking: Job? = null
 
+    // What the page shows, as loaded, so a progress update maps one item again.
+    private var listed: List<HomeItem> = emptyList()
+
     init {
         reload()
         viewModelScope.launch { home.changes.filter { it == option }.collect { ask() } }
+        // A mark shows at once, as on Home: a reload now could still find the item unfinished.
+        viewModelScope.launch { progress.collect(::show) }
     }
 
     fun retry() = reload()
@@ -69,7 +81,18 @@ class SeeAllViewModel(
             }
             // A full listing is mapped off the main thread.
             val items = withContext(worker) { loaded.items.map(media) }
+            listed = loaded.items
             _state.value = SeeAllUiState(option, items, fallback = loaded.fallback)
+        }
+    }
+
+    private fun show(update: ProgressUpdate) {
+        val next = listed.withProgress(update, inProgress)
+        if (next === listed) return
+        listed = next
+        val changed = next.firstOrNull { it.uri == update.uri }?.let(media)
+        _state.update { state ->
+            state.copy(items = state.items.mapNotNull { if (it.key == update.uri) changed else it })
         }
     }
 

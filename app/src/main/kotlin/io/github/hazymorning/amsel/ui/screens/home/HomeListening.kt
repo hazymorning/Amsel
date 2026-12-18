@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
@@ -41,32 +40,34 @@ import io.github.hazymorning.amsel.ui.components.lengthText
 import io.github.hazymorning.amsel.ui.components.shelfTileWidth
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
+import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
+import io.github.hazymorning.amsel.ui.model.secondLine
+import io.github.hazymorning.amsel.ui.model.spoken
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Radius
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.SmoothShape
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
-import io.github.hazymorning.amsel.ui.theme.isNight
 import io.github.hazymorning.amsel.ui.theme.rememberCoverColors
 import io.github.hazymorning.amsel.ui.theme.rememberPress
 import io.github.hazymorning.amsel.ui.theme.secondLine
 import io.github.hazymorning.amsel.ui.theme.spaced
 
-// Cards as wide as a shelf's tiles, so they align with the covers below. A tap resumes; the item's
+// Cards as wide as a shelf's tiles, so they align with the covers below. Where a tap [resumes], the item's
 // page is reached through the long-press actions.
 @Composable
 internal fun ListeningShelf(
     items: List<MediaUi>,
-    onResume: (MediaUi) -> Unit,
+    onClick: (MediaUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
+    resumes: Boolean = false,
+    itemActions: Modifier = Modifier,
 ) {
-    val width = shelfTileWidth()
-    val card = rememberCardMetrics(width)
     ShelfRow(items, key = { it.key }, modifier) { item ->
-        ListeningCard(item, card, onPlay = { onResume(item) }, onMore = { onMore(item) })
+        ListeningCard(item, onClick = { onClick(item) }, onMore = { onMore(item) }, itemActions, resumes)
     }
 }
 
@@ -85,20 +86,32 @@ internal fun ListeningSkeleton(modifier: Modifier = Modifier) {
                 Modifier.size(
                     card.width,
                     card.height,
-                ).clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainerLow),
+                ).clip(card.shape).background(MaterialTheme.colorScheme.surfaceContainerLow),
             )
         }
     }
 }
 
+/**
+ * Its second line, with [timeLeft] the time left after it; then in turn what takes its place where that has no
+ * room: the time rounded to the hour, then the time alone, whole and rounded.
+ */
 @Composable
-internal fun withTimeLeft(items: List<MediaUi>): List<MediaUi> = items.map { item ->
-    val left = item.remainingSec?.let { leftText(it) } ?: return@map item
-    item.copy(subtitle = listOfNotNull(item.subtitle, left).joinToString(DOT_SEPARATOR))
+internal fun MediaUi.secondLines(timeLeft: Boolean): List<String> {
+    val left = remainingSec?.takeIf { timeLeft } ?: return listOf(secondLine())
+    val whole = leftText(left)
+    val rounded = leftText(left, wholeHours = true)
+    val by = subtitle?.takeIf { it.isNotBlank() }?.plus(DOT_SEPARATOR)
+    return listOfNotNull(by?.plus(whole), by?.plus(rounded), whole, rounded).distinct()
 }
 
 // Measured from the card's top: [title] is the title's first baseline, [second] the step to the next.
-private class CardMetrics(val width: Dp, val cover: Dp, val words: Dp, val title: Dp, val second: Dp, val height: Dp)
+private class CardMetrics(val width: Dp, val cover: Dp, val words: Dp, val title: Dp, val second: Dp, val height: Dp) {
+    // Concentric with the cover's corners inside the frame.
+    val corner = Radius.cover(cover) + Frame
+
+    val shape = SmoothShape(corner)
+}
 
 @Composable
 private fun rememberCardMetrics(width: Dp): CardMetrics {
@@ -115,27 +128,32 @@ private fun rememberCardMetrics(width: Dp): CardMetrics {
     }
 }
 
+/** [onMore] is null where a long press does something else (moving a pin in Edit Home). */
 @Composable
-private fun ListeningCard(item: MediaUi, card: CardMetrics, onPlay: () -> Unit, onMore: () -> Unit) {
-    val type = MaterialTheme.typography
+internal fun ListeningCard(
+    item: MediaUi,
+    onClick: () -> Unit,
+    onMore: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    resumes: Boolean = false,
+) {
+    val card = rememberCardMetrics(shelfTileWidth())
     val colors = MaterialTheme.colorScheme
     val presses = remember { MutableInteractionSource() }
-    val night = colors.isNight
-    val plain = colors.onSurface.copy(alpha = CARD_INK).compositeOver(colors.surfaceContainerLow)
     val hue = rememberCoverColors(item.art)
-    val paper: Color = hue?.wash(colors.surface, night) ?: plain
+    val paper = remember(hue, colors) { hue?.wash(colors) } ?: colors.surfaceContainerLow
     Box(
-        Modifier
+        modifier
             .size(card.width, card.height)
-            .clip(CardShape)
+            .clip(card.shape)
             .background(paper)
             .combinedClickable(
                 interactionSource = presses,
                 indication = rememberPress(shape = null),
                 role = Role.Button,
-                onClickLabel = stringResource(R.string.resume),
-                onClick = onPlay,
-                onLongClickLabel = stringResource(R.string.more_options_for, item.title),
+                onClickLabel = if (resumes) stringResource(R.string.resume) else null,
+                onClick = onClick,
+                onLongClickLabel = onMore?.let { stringResource(R.string.more_options_for, item.title) },
                 onLongClick = onMore,
             ),
     ) {
@@ -147,36 +165,60 @@ private fun ListeningCard(item: MediaUi, card: CardMetrics, onPlay: () -> Unit, 
             name = item.title,
         )
         WhatItIs(item, card, Modifier.padding(horizontal = card.words))
-        item.remainingSec?.let { left ->
-            val text = leftText(left)
-            Words(
-                text,
-                type.bodyMedium,
-                color = colors.onSurfaceVariant,
-                shorter = lengthText(left),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(
-                        start = card.words,
-                        end = card.words,
-                        bottom = with(LocalDensity.current) { spaced(Space.S4) } + Sizes.ProgressLine,
-                    )
-                    .capToBaseline(type.bodyMedium)
-                    .trimStartBearing(text, type.bodyMedium),
-            )
+        FootText(item, card, Modifier.align(Alignment.BottomStart))
+        item.heard?.let { heard ->
+            FootLine({ heard }, colors.onSurface, card.corner, Modifier.align(Alignment.BottomCenter))
         }
-        FootLine({ item.progress ?: 0f }, colors.onSurface, Modifier.align(Alignment.BottomCenter))
     }
 }
 
+@Composable
+private fun FootText(item: MediaUi, card: CardMetrics, modifier: Modifier) {
+    if (!item.kind.spoken) return
+    val left = item.remainingSec
+    val text = when {
+        left != null -> leftText(left)
+
+        item.fullyPlayed -> stringResource(
+            if (item.kind == MediaKind.Audiobook) R.string.pages_finished else R.string.pages_played,
+        )
+
+        else -> item.durationSec?.let { lengthText(it) }
+    } ?: return
+    val type = MaterialTheme.typography
+    Words(
+        text,
+        type.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        shorter = listOfNotNull(left?.let { leftText(it, wholeHours = true) }),
+        modifier = modifier
+            .padding(
+                start = card.words,
+                end = card.words,
+                bottom = with(LocalDensity.current) { spaced(Space.S4) } + Sizes.ProgressLine,
+            )
+            .capToBaseline(type.bodyMedium)
+            .trimStartBearing(text, type.bodyMedium),
+    )
+}
+
+// Only once begun or finished: a book or episode without a place may be one whose place a row did not send
+// (docs/API-NOTES.md, "Music services' rows").
+private val MediaUi.heard: Float?
+    get() = when {
+        !kind.spoken -> null
+        fullyPlayed -> 1f
+        else -> progress
+    }
+
 // Any progress fills at least the first corner's curve, so a book a few minutes in still shows it.
 @Composable
-private fun FootLine(fraction: () -> Float, ink: Color, modifier: Modifier) {
+private fun FootLine(fraction: () -> Float, ink: Color, corner: Dp, modifier: Modifier) {
     Canvas(modifier.fillMaxWidth().height(Sizes.ProgressLine)) {
         drawRect(ink.copy(alpha = FOOT_AHEAD))
         val f = fraction().coerceIn(0f, 1f)
         if (f <= 0f) return@Canvas
-        val begun = CardCorner.toPx()
+        val begun = corner.toPx()
         val along = begun + f * (size.width - begun)
         val start = if (layoutDirection == LayoutDirection.Rtl) size.width - along else 0f
         drawRect(ink.copy(alpha = FOOT_HEARD), Offset(start, 0f), Size(along, size.height))
@@ -199,9 +241,7 @@ private fun WhatItIs(item: MediaUi, card: CardMetrics, modifier: Modifier) {
                 maxLines = 2,
                 modifier = Modifier.trimStartBearing(item.title, type.titleSmall),
             )
-            if (by !=
-                null
-            ) {
+            if (by != null) {
                 Words(
                     by,
                     type.bodyMedium,
@@ -228,13 +268,6 @@ private fun WhatItIs(item: MediaUi, card: CardMetrics, modifier: Modifier) {
 // Text starts at the frame plus half the cover's corner: 16 dp in for a small cover, as in any
 // filled shape.
 private val Frame = Space.S3
-
-// Concentric with the cover's corners inside the frame.
-private val CardCorner = Radius.Thumb + Frame
-
-private val CardShape = SmoothShape(CardCorner)
-
-private const val CARD_INK = 0.03f
 
 private const val SKELETON_CARDS = 2
 

@@ -139,6 +139,89 @@ class ServerSectionLoaderTest {
         }
     }
 
+    @Test fun aRowOfWhatIsInProgressLeavesOutWhatWasFinishedSince() {
+        val book = (
+            fixture("2.11", "music_audiobooks_library_items__in_progress")["response"]!!
+                .jsonObject["result"] as JsonArray
+            ).first().jsonObject
+        // As served for an hour after the book was marked finished, the episode without the user's place.
+        val episode = fixture("2.11", "music_item_by_uri__episode")["response"]!!.jsonObject["result"]!!.jsonObject
+        val shelf = JsonArray(listOf(book, episode))
+        val finished = JsonObject(book + mapOf("fully_played" to JsonPrimitive(true)))
+        val placed = JsonObject(episode + mapOf("resume_position_ms" to JsonPrimitive(30_000)))
+        withLibrary(
+            overrides = { command, args ->
+                when (command) {
+                    "music/recommendations/items" -> listOf(FakeMaServer.result(shelf))
+
+                    "music/item_by_uri" -> {
+                        val uri = args!!["uri"]!!.jsonPrimitive.content
+                        listOf(FakeMaServer.result(if (uri.startsWith("library://")) finished else placed))
+                    }
+
+                    else -> null
+                }
+            },
+        ) { sources, fake ->
+            val inProgress = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+            val rows = sources.load(SectionOption.Recommendations, 13, emptyList(), null, listOf(inProgress)).rows
+            val episodeOnly = rows.getValue(inProgress.key).single()
+            assertEquals("Episode 3: Tides", episodeOnly.name)
+            assertEquals(30_000L, episodeOnly.resumeMs)
+            val lookUps = { fake.received.count { it["command"]?.jsonPrimitive?.content == "music/item_by_uri" } }
+            assertEquals(2, lookUps())
+            // Any other row lists what the server serves.
+            val added = RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added")
+            val all = sources.load(SectionOption.Recommendations, 13, emptyList(), null, listOf(added)).rows
+            assertEquals(listOf("The Lantern Road", "Episode 3: Tides"), all.getValue(added.key).map { it.name })
+            assertEquals(2, lookUps())
+        }
+    }
+
+    @Test fun aRowOfWhatIsInProgressThatAnswersNothingReadsWhatItHeldAgain() {
+        val book = (
+            fixture("2.11", "music_audiobooks_library_items__in_progress")["response"]!!
+                .jsonObject["result"] as JsonArray
+            ).first().jsonObject
+        val episode = fixture("2.11", "music_item_by_uri__episode")["response"]!!.jsonObject["result"]!!.jsonObject
+        val answer = AtomicReference(FakeMaServer.result(JsonArray(listOf(book, episode))))
+        val bookNow = AtomicReference(book)
+        withLibrary(
+            overrides = { command, args ->
+                when (command) {
+                    "music/recommendations/items" -> listOf(answer.get())
+
+                    "music/item_by_uri" -> {
+                        val uri = args!!["uri"]!!.jsonPrimitive.content
+                        listOf(FakeMaServer.result(if (uri.startsWith("library://")) bookNow.get() else episode))
+                    }
+
+                    else -> null
+                }
+            },
+        ) { sources, fake ->
+            val inProgress = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+            suspend fun load(previous: SectionItems?) =
+                sources.load(SectionOption.Recommendations, 13, emptyList(), previous, listOf(inProgress))
+            val first = load(null)
+            assertEquals(
+                listOf("The Lantern Road", "Episode 3: Tides"),
+                first.rows.getValue(inProgress.key).map { it.name },
+            )
+            // Audiobookshelf leaves out a shelf with nothing on it, and a music service that failed answers `[]` too.
+            bookNow.set(JsonObject(book + mapOf("fully_played" to JsonPrimitive(true))))
+            answer.set(FakeMaServer.result(JsonArray(emptyList())))
+            assertEquals(listOf("Episode 3: Tides"), load(first).rows.getValue(inProgress.key).map { it.name })
+            assertEquals(emptyList<HomeItem>(), load(null).rows.getValue(inProgress.key))
+            // A row the server cannot answer keeps what it showed, as nothing could be read again either.
+            val lookUps = { fake.received.count { it["command"]?.jsonPrimitive?.content == "music/item_by_uri" } }
+            val before = lookUps()
+            answer.set(FakeMaServer.error(999, "Audiobookshelf did not answer"))
+            assertEquals(first.rows, load(first).rows)
+            assertEquals(before, lookUps())
+        }
+    }
+
     @Test fun aBookThatCannotBeLookedUpKeepsItsRow() = withLibrary(
         overrides = { command, _ ->
             when (command) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -80,11 +81,15 @@ fun NowPlayingScreen(
     onVolume: () -> Unit = {},
 ) {
     val extracted = rememberCoverColors(if (colors == null) state.art else null)
-    val night = MaterialTheme.colorScheme.isNight
-    val page = MaterialTheme.colorScheme.surface
+    val scheme = MaterialTheme.colorScheme
+    val night = scheme.isNight
+    val hue = colors ?: extracted
     // A light tint of the cover's hue. The cover casts a shadow by day only, as one is lost at night.
-    val wash =
-        animateColorAsState((colors ?: extracted)?.tint(page, night) ?: page, Motion.effectsSlow(), label = "wash")
+    val wash = animateColorAsState(
+        remember(hue, scheme) { hue?.tint(scheme) } ?: scheme.surface,
+        Motion.effectsSlow(),
+        label = "wash",
+    )
     val position = rememberPlaybackPosition(state)
 
     // No bottom inset padding: the layout places the footer by footRoom(), the gesture handle below it.
@@ -244,6 +249,7 @@ fun NowPlayingUi.moreTarget(yours: Boolean = true): ActionTarget? {
             parentKey = parentKey,
             fullyPlayed = fullyPlayed,
             artistKey = artistKey,
+            downloadable = downloadable,
         )
         ActionTarget.Media(item, context = ActionsContext.NowPlaying)
     } else {

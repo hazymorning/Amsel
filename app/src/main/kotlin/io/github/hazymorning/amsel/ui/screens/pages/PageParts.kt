@@ -151,7 +151,7 @@ internal fun listWidth(): Dp = if (isSideBySide()) pageWidth() * LIST_SHARE else
 private fun coverWash(art: ArtRef?): State<Color> {
     val colors = rememberCoverColors(art)
     val scheme = MaterialTheme.colorScheme
-    return rememberUpdatedState(colors?.wash(scheme.surface, scheme.isNight) ?: scheme.surface.copy(alpha = 0f))
+    return rememberUpdatedState(remember(colors, scheme) { colors?.wash(scheme) } ?: scheme.surface.copy(alpha = 0f))
 }
 
 private const val WASH_COVERS = 2f

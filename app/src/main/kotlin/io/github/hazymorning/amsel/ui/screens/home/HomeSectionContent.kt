@@ -36,7 +36,6 @@ import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.shelfTileWidth
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
-import io.github.hazymorning.amsel.ui.model.secondLine
 import io.github.hazymorning.amsel.ui.model.twoLines
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -53,19 +52,14 @@ internal fun SectionContent(
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
     onResume: (MediaUi) -> Unit = onOpen,
+    itemActions: Modifier = Modifier,
 ) {
-    val listening = section.option == SectionOption.ContinueListening
-    if (listening && section.layout == SectionLayout.Big) {
-        ListeningShelf(section.items, onResume, onMore, modifier)
-        return
-    }
-    // A card shows only its title, so it gets no time left.
-    val items = if (listening && section.layout != SectionLayout.Grid) withTimeLeft(section.items) else section.items
+    val items = section.items
     when (section.layout) {
         SectionLayout.Grid -> CardGrid(items.size, modifier) { index, card ->
             val item = items[index]
             key(item.key) {
-                HomeCard(item, onClick = { onOpen(item) }, onMore = { onMore(item) }, card)
+                HomeCard(item, onClick = { onOpen(item) }, onMore = { onMore(item) }, itemActions.then(card))
             }
         }
 
@@ -74,20 +68,34 @@ internal fun SectionContent(
             tileWidth(section.layout),
             tileGap(section.layout),
             twoLines = section.option.twoLineCaptions,
+            timeLeft = section.inProgress,
             onOpen = onOpen,
             onMore = onMore,
             modifier = modifier,
+            itemActions = itemActions,
+        )
+
+        SectionLayout.Cards -> ListeningShelf(
+            items,
+            onClick = if (section.inProgress) onResume else onOpen,
+            onMore = onMore,
+            modifier = modifier,
+            resumes = section.inProgress,
+            itemActions = itemActions,
         )
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
-            val twoLines = items.twoLines()
+            val twoLines = items.twoLines() || (section.inProgress && items.any { it.remainingSec != null })
             items.forEach { item ->
                 key(item.key) {
+                    val lines = item.secondLines(timeLeft = section.inProgress)
                     MediaRow(
                         item,
                         onClick = { onOpen(item) },
                         onMore = { onMore(item) },
-                        subtitle = if (twoLines) item.secondLine() else null,
+                        itemActions,
+                        subtitle = if (twoLines) lines.first() else null,
+                        shorterSubtitles = lines.drop(1),
                     )
                 }
             }
@@ -99,10 +107,6 @@ internal fun SectionContent(
 @Composable
 internal fun SectionSkeleton(section: SectionUi, modifier: Modifier = Modifier) {
     val twoLines = section.option.twoLineCaptions
-    if (section.option == SectionOption.ContinueListening && section.layout == SectionLayout.Big) {
-        ListeningSkeleton(modifier)
-        return
-    }
     when (section.layout) {
         SectionLayout.Grid -> CardGrid(SKELETON_CARDS, modifier) { _, card -> CardPlaceholder(card) }
 
@@ -113,6 +117,8 @@ internal fun SectionSkeleton(section: SectionUi, modifier: Modifier = Modifier) 
             twoLines,
             modifier,
         )
+
+        SectionLayout.Cards -> ListeningSkeleton(modifier)
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
             repeat(SKELETON_ROWS) { RowPlaceholder(it) }
@@ -163,17 +169,22 @@ private fun Shelf(
     width: Dp,
     gap: Dp,
     twoLines: Boolean,
+    timeLeft: Boolean,
     onOpen: (MediaUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
+    itemActions: Modifier = Modifier,
 ) {
     ShelfRow(items, key = { it.key }, modifier, gap = gap) { item ->
+        val lines = item.secondLines(timeLeft)
         MediaTile(
             item,
             onClick = { onOpen(item) },
             onMore = { onMore(item) },
-            modifier = Modifier.width(width),
+            modifier = itemActions.width(width),
             twoLines = twoLines,
+            subtitle = lines.first(),
+            shorterSubtitles = lines.drop(1),
         )
     }
 }
@@ -201,7 +212,7 @@ internal fun tileWidth(layout: SectionLayout): Dp = when (layout) {
 internal fun tileGap(layout: SectionLayout): Dp = if (layout == SectionLayout.Small) Space.SmallTiles else Space.Tiles
 
 internal val SectionLayout.isShelf: Boolean
-    get() = this == SectionLayout.Small || this == SectionLayout.Row || this == SectionLayout.Big
+    get() = this != SectionLayout.Grid && this != SectionLayout.List
 
 // Never narrower than a regular tile, which widens with large text.
 @Composable

@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.artistAlbums
 import io.github.hazymorning.amsel.api.artistTracks
+import io.github.hazymorning.amsel.api.inProgress
 import io.github.hazymorning.amsel.api.itemByUri
 import io.github.hazymorning.amsel.api.latestEpisodes
 import io.github.hazymorning.amsel.api.libraryItems
@@ -16,7 +17,6 @@ import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.recentlyPlayed
 import io.github.hazymorning.amsel.api.recommendationItems
 import io.github.hazymorning.amsel.api.recommendationRows
-import io.github.hazymorning.amsel.api.started
 import io.github.hazymorning.amsel.data.library.ALBUM_COVERS
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.data.library.LibraryRepository
@@ -62,7 +62,7 @@ class ServerSectionLoader(
         SectionOption.Pinned -> SectionItems(pins(pinned, previous))
         SectionOption.Everything -> recentOrAlbums(limit)
         SectionOption.PlayedHere -> playedHere(limit)
-        SectionOption.ContinueListening -> SectionItems(continueListening(limit, previous))
+        SectionOption.ContinueListening -> continueListening(limit, previous)
         SectionOption.SmartPlaylists -> index(library().smartPlaylists(limit))
         SectionOption.YourPlaylists -> index(library().ownPlaylists(limit))
         SectionOption.FavoritePlaylists -> favorites(MediaType.Playlist, limit)
@@ -86,8 +86,9 @@ class ServerSectionLoader(
 
     private fun index(rows: List<LibraryItemEntity>) = SectionItems(rows.map { it.toHomeItem() })
 
-    // The server answers `[]` for a row whose music service failed or was slow, and a row it cannot answer at all
-    // fares the same: it keeps what it showed, or is empty rather than loading for ever.
+    // A row the server cannot answer, or answers with `[]` as for a music service that failed or was slow, keeps what
+    // it showed; a new one is empty rather than loading for ever. A row of what is in progress is served for an hour
+    // and answers `[]` once empty, so it is read as Continue listening (docs/API-NOTES.md, "Music services' rows").
     private suspend fun recommendations(
         rows: List<RecommendationRow>,
         limit: Int,
@@ -96,8 +97,14 @@ class ServerSectionLoader(
         val before = previous?.rows.orEmpty()
         rows.map { row ->
             async {
-                val items = orNullOnFailure { api.recommendationItems(row.provider, row.itemId) }.orEmpty()
-                row.key to server(items.take(limit)).items.ifEmpty { before[row.key].orEmpty() }
+                val held = before[row.key].orEmpty()
+                val items = orNullOnFailure { api.recommendationItems(row.provider, row.itemId) }?.take(limit)
+                row.key to when {
+                    items == null -> held
+                    row.inProgress -> stillInProgress(items.entries(held).ifEmpty { held })
+                    items.isEmpty() -> held
+                    else -> server(items).items
+                }
             }
         }.awaitAll().toMap()
     }
@@ -156,17 +163,27 @@ class ServerSectionLoader(
         return index(library().firstRows(MediaType.Album, LibrarySort.AToZ, limit)).copy(fallback = true)
     }
 
-    // `in_progress_items` carries no position, so each item is looked up, and a book's row takes its progress; one
-    // that cannot be looked up keeps its row, else its previous entry.
-    // See docs/API-NOTES.md, "Audiobooks and podcasts".
-    private suspend fun continueListening(limit: Int, previous: SectionItems?): List<HomeItem> {
-        val before = previous?.items.orEmpty().associateBy { it.uri }
-        val started = api.started(limit)
-        val rows = library().rows(started.filter { it.fresh == null }.map { it.listed.uri })
-        return started.map { (listed, fresh) ->
+    private suspend fun continueListening(limit: Int, previous: SectionItems?) =
+        SectionItems(stillInProgress(api.inProgress(limit).entries(previous?.items.orEmpty())))
+
+    // Neither `in_progress_items` nor a row of what is in progress carries the user's own progress, so each item is
+    // looked up, and a book's index row takes its progress; one that cannot be looked up keeps its index row, else
+    // its entry. See docs/API-NOTES.md, "Audiobooks and podcasts".
+    private suspend fun stillInProgress(entries: List<HomeItem>): List<HomeItem> {
+        val read = coroutineScope {
+            entries.map { async { orNullOnFailure { api.itemByUri(it.uri) } } }.awaitAll()
+        }
+        val rows = library().rows(entries.zip(read).filter { it.second == null }.map { it.first.uri })
+        return entries.zip(read) { entry, fresh ->
             fresh?.let { library().rememberProgress(it) }
-            fresh?.toHomeItem() ?: rows[listed.uri]?.toHomeItem() ?: before[listed.uri] ?: listed.toHomeItem()
+            fresh?.toHomeItem() ?: rows[entry.uri]?.toHomeItem() ?: entry
         }.filterNot { it.fullyPlayed }
+    }
+
+    // What was shown before stands for a listed item until it is looked up.
+    private fun List<MediaItem>.entries(before: List<HomeItem>): List<HomeItem> {
+        val shown = before.associateBy { it.uri }
+        return map { shown[it.uri] ?: it.toHomeItem() }
     }
 
     // The index's row where it has one: recently played items carry no artists or owner.

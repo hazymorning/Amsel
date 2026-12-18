@@ -9,7 +9,7 @@ interface HomeSource {
     val layout: StateFlow<HomeLayout?>
     val items: StateFlow<Map<SectionOption, SectionItems>?>
 
-    /** Each option just loaded or changed: Home keeps only the first items, so a See all page reloads on it. */
+    /** Each option just loaded: Home keeps only the first items, so a See all page reloads on it. */
     val changes: Flow<SectionOption>
 
     /** The rows the music services offered when last asked by [loadRows]. */
@@ -19,7 +19,8 @@ interface HomeSource {
 
     suspend fun edit(change: (HomeLayout) -> HomeLayout)
 
-    suspend fun refresh()
+    /** [reshuffle]: random albums anew too, as a pull at Home's top asks; else they stay while Home is in sight. */
+    suspend fun refresh(reshuffle: Boolean = false)
 
     suspend fun reloadFailed()
 }

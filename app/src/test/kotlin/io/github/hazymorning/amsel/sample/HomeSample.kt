@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.sample
 
+import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
@@ -71,7 +72,7 @@ object HomeSample {
 
     val listening = HomeUiState(
         listOf(
-            section("s0", SectionOption.ContinueListening, SectionLayout.Big, SpokenSample.continueListening),
+            section("s0", SectionOption.ContinueListening, SectionLayout.Cards, SpokenSample.continueListening),
             noPins,
             recent,
             smart,
@@ -80,6 +81,23 @@ object HomeSample {
     )
 
     val grid = HomeUiState(listOf(pins, recent, smart))
+
+    // Audiobookshelf's row of what is in progress and new books as cards; Continue listening in big covers.
+    val cards = HomeUiState(
+        listOf(
+            SectionUi(
+                "s9",
+                SectionOption.Recommendations,
+                SectionLayout.Cards,
+                SpokenSample.continueListening.drop(1),
+                row = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress"),
+                inProgress = true,
+            ),
+            section("s10", SectionOption.NewAudiobooks, SectionLayout.Cards, SpokenSample.newBooks, more = true),
+            section("s0", SectionOption.ContinueListening, SectionLayout.Big, SpokenSample.continueListening),
+        ),
+        spoken = SpokenWord(books = true, podcasts = true),
+    )
 
     val asItComes = HomeUiState(
         HomeLayout.DEFAULT_SECTIONS.map { section ->

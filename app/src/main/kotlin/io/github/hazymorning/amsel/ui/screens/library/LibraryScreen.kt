@@ -28,7 +28,7 @@ import io.github.hazymorning.amsel.ui.components.AmselPullToRefresh
 import io.github.hazymorning.amsel.ui.components.EmptyState
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
-import io.github.hazymorning.amsel.ui.components.ScrollEdges
+import io.github.hazymorning.amsel.ui.components.TabTitleCapTop
 import io.github.hazymorning.amsel.ui.components.rememberChipRowState
 import io.github.hazymorning.amsel.ui.components.rememberSideSwipeState
 import io.github.hazymorning.amsel.ui.model.MediaUi
@@ -79,8 +79,6 @@ fun LibraryScreen(
         bar = { PageTopBar(stringResource(state.kind.label), onBack = null, showTitle = scrolled) },
         barShown = scrolled,
     ) { insets ->
-        // Inside MaterialScreen, so this screen's top bar learns the list has scrolled under it.
-        ScrollEdges(if (covers) grid else list)
         Box(Modifier.fillMaxSize().then(swipe.detect)) {
             when {
                 state.offline || state.failure != null -> Column(Modifier.fillMaxSize().padding(insets)) {
@@ -97,7 +95,17 @@ fun LibraryScreen(
                 state.pending || state.loading ->
                     LibrarySkeleton(state.kind, header, insets, placeholders = state.loading)
 
-                else -> AmselPullToRefresh(state.refreshing, onRefresh, Modifier.fillMaxSize()) { itemActions ->
+                else -> AmselPullToRefresh(
+                    state.refreshing,
+                    onRefresh,
+                    firstLine = TabTitleCapTop,
+                    modifier = Modifier.fillMaxSize(),
+                    scroll = when {
+                        state.isEmpty -> null
+                        state.kind.covers -> grid
+                        else -> list
+                    },
+                ) { itemActions ->
                     // Only the items move with a swipe; the header, whose chips show the target, stays.
                     val items = itemActions.then(swipe.follow)
                     when {

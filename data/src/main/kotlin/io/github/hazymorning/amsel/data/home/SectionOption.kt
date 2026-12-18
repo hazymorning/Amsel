@@ -66,6 +66,9 @@ enum class SectionLayout(val maxItems: Int) {
     Small(12),
     Row(12),
     Big(8),
+
+    /** A card for each book or episode, with what is left of it and how far it is. */
+    Cards(8),
     List(5),
     ;
 

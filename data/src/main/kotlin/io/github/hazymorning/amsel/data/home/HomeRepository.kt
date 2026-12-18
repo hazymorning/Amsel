@@ -5,6 +5,7 @@ import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.ItemPosition
+import io.github.hazymorning.amsel.data.library.ProgressUpdate
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -125,12 +126,12 @@ class HomeRepository(
     }
 
     /** Throws the first failure once every option has loaded. Random albums change only by [reshuffle]. */
-    override suspend fun refresh() {
+    override suspend fun refresh(reshuffle: Boolean) {
         val current = layout.filterNotNull().first()
-        load(current, current.sections.map { it.option }.toSet(), reshuffle = false)
+        load(current, current.sections.map { it.option }.toSet(), reshuffle)
     }
 
-    /** Call while Home is not visible: random albums never change on screen. */
+    /** Call while Home is not visible: on screen, random albums change only when a pull asks. */
     suspend fun reshuffle() {
         val current = layout.filterNotNull().first()
         if (current.sections.any { it.option == SectionOption.RandomAlbums }) {
@@ -187,28 +188,17 @@ class HomeRepository(
 
     fun isPinned(uri: String): Boolean = layout.value?.isPinned(uri) == true
 
-    // The server saves a place only when playback stops: while a book or an episode plays, its card shows where it is,
+    // The server saves a place only when playback stops: while a book or an episode plays, Home shows where it is,
     // also over a reload.
     @Volatile private var playingPlace: ItemPosition? = null
 
-    /** Shows [positionMs] on [uri]'s Continue listening card at once. */
-    fun place(uri: String, positionMs: Long) = _items.update { it?.withPlace(uri, positionMs) }
+    /** Shows [update] at once wherever Home lists its item, before Home reloads. */
+    fun progress(update: ProgressUpdate) = _items.update { it?.withProgress(update, inProgressRows(layout.value)) }
 
     /** The book or episode this user listens to now, and where; null once none plays. */
     fun playing(position: ItemPosition?) {
         playingPlace = position
-        if (position != null) place(position.uri, position.positionMs)
-    }
-
-    fun finished(uri: String) {
-        val listening = _items.value?.get(SectionOption.ContinueListening)
-        if (listening == null || listening.items.none { it.uri == uri }) return
-        _items.update { sections ->
-            sections?.plus(
-                SectionOption.ContinueListening to listening.copy(items = listening.items.filterNot { it.uri == uri }),
-            )
-        }
-        _changes.tryEmit(SectionOption.ContinueListening)
+        if (position != null) progress(position.progress())
     }
 
     suspend fun offerListening() {
@@ -234,6 +224,11 @@ class HomeRepository(
         val row = rows.singleOrNull()?.takeIf { option == SectionOption.Recommendations } ?: return loaded
         return SectionItems(loaded.rows[row.key].orEmpty())
     }
+
+    /** Whether [all] lists only what is in progress, which an item leaves once finished. */
+    fun listsInProgress(option: SectionOption, section: String? = null): Boolean =
+        option == SectionOption.ContinueListening ||
+            layout.value?.sections?.any { it.id == section && it.inProgress } == true
 
     /** Layouts stay, so signing back in finds the same Home. */
     suspend fun clear() = withContext(Dispatchers.IO) {
@@ -274,8 +269,9 @@ class HomeRepository(
             // A first load that fails shows the section as empty rather than loading for ever.
             (previous ?: SectionItems()) to e
         }
-        val place = playingPlace?.takeIf { option == SectionOption.ContinueListening }
-        val shown = place?.let { loaded.withPlace(it.uri, it.positionMs) } ?: loaded
+        val shown = playingPlace?.let {
+            loaded.withProgress(it.progress(), option == SectionOption.ContinueListening, inProgressRows(layout))
+        } ?: loaded
         _items.update { (it ?: emptyMap()) + (option to shown) }
         if (failure == null) {
             failed -= option
@@ -310,3 +306,8 @@ class HomeRepository(
         const val SNAPSHOT_ITEMS = 13
     }
 }
+
+private fun inProgressRows(layout: HomeLayout?): Set<String> =
+    layout?.sections.orEmpty().filter { it.inProgress }.mapNotNullTo(HashSet()) { it.row?.key }
+
+private fun ItemPosition.progress() = ProgressUpdate(uri, fullyPlayed = false, positionMs)

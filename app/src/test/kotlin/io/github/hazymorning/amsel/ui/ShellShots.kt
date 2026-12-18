@@ -9,9 +9,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -19,6 +22,7 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.app.Offer
 import io.github.hazymorning.amsel.playback.R as PlaybackR
+import io.github.hazymorning.amsel.sample.HomeSample
 import io.github.hazymorning.amsel.sample.LibrarySampleData
 import io.github.hazymorning.amsel.sample.PlayerSample
 import io.github.hazymorning.amsel.sample.SampleData
@@ -28,6 +32,8 @@ import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.navigation.BarItem
 import io.github.hazymorning.amsel.ui.navigation.DockControl
+import io.github.hazymorning.amsel.ui.screens.home.HomeScreen
+import io.github.hazymorning.amsel.ui.screens.home.HomeUiState
 import io.github.hazymorning.amsel.ui.screens.library.LibraryKind
 import io.github.hazymorning.amsel.ui.screens.library.LibraryScreen
 import io.github.hazymorning.amsel.ui.screens.library.LibraryUiState
@@ -67,6 +73,11 @@ class ShellShots : ScreenshotTest() {
         openLibrary()
     }) { Shell(offer = station) }
 
+    /** With Settings out of the bar, Home's end lifts off them: Settings lie behind it, the dock above. */
+    @Test fun settingsBehindHome() = snap("shell_settings", listOf(ShotVariant.Light, ShotVariant.Dark), before = {
+        onAllNodes(hasScrollAction()).onFirst().performScrollToKey("settings")
+    }) { Shell(bar = BarItem.Default - BarItem.Settings, home = HomeSample.home) }
+
     private val station = Offer(
         about = "library://radio/13",
         title = "Blue Note Radio",
@@ -93,6 +104,7 @@ private fun Shell(
     offer: Offer? = null,
     dock: List<DockControl> = DockControl.Default.visible,
     bar: List<BarItem> = BarItem.Default,
+    home: HomeUiState? = null,
 ) {
     AppShell(
         nowPlaying = PlayerSample.nowPlaying.takeIf { playing },
@@ -104,7 +116,9 @@ private fun Shell(
         dock = dock,
         bar = bar,
         slots = ShellSlots(
-            screen = { _, _ -> Library(rows, playing) },
+            screen = { _, _ ->
+                if (home != null) HomeScreen(home, {}, {}, {}, {}, onSettings = {}) else Library(rows, playing)
+            },
             nowPlaying = { onClose, _ ->
                 NowPlayingScreen(
                     PlayerSample.nowPlaying,

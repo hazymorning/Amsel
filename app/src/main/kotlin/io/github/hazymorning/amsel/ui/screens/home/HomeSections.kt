@@ -1,14 +1,15 @@
 package io.github.hazymorning.amsel.ui.screens.home
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.zIndex
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Tip
-import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.components.baselineFrame
 import io.github.hazymorning.amsel.ui.components.moved
@@ -54,13 +54,14 @@ internal fun Sections(
     editor: HomeEditor,
     onResume: (MediaUi) -> Unit,
     insets: PaddingValues,
+    list: LazyListState,
     modifier: Modifier,
     tip: Tip? = null,
     onTipGone: (Tip) -> Unit = {},
     onSearch: () -> Unit = {},
+    onSettings: (() -> Unit)? = null,
+    itemActions: Modifier = Modifier,
 ) {
-    val list = rememberLazyListState()
-    ScrollEdges(list)
     // The list's visible area between the bar and the dock: a carried pin scrolls it at those edges.
     var listBox by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
@@ -87,6 +88,7 @@ internal fun Sections(
     val loading = stringResource(R.string.loading)
     val sections = order.mapNotNull(byId::get)
     val haptics = LocalHapticFeedback.current
+    val settings = onSettings.takeUnless { state.editing || state.loading }
     LazyColumn(
         modifier
             .onGloballyPositioned { listBox = it.boundsInWindow() }
@@ -107,6 +109,7 @@ internal fun Sections(
             ),
         state = list,
         contentPadding = insets.plus(top = Space.Group),
+        verticalArrangement = if (settings != null) TopWithLastAtBottom else Arrangement.Top,
         userScrollEnabled = !state.loading,
     ) {
         if (tip != null && !state.editing && !state.loading) tip(tip, onTipGone)
@@ -137,6 +140,7 @@ internal fun Sections(
                     onMoveUp = { editor.moveUp(section.id) }.takeIf { i > 0 },
                     onMoveDown = { editor.moveDown(section.id) }.takeIf { i < sections.lastIndex },
                     onArrange = { editor.arrangePins(section.id, it) },
+                    itemActions = itemActions,
                 ),
                 reorder = reorder,
                 modifier = placement,
@@ -145,7 +149,7 @@ internal fun Sections(
         }
         if (!state.loading) {
             item(key = FOOTER, contentType = FOOTER) {
-                // Home ends one section gap above the dock, as if the dock were the next section.
+                // Home ends one section gap above Settings or the dock, as if they were the next section.
                 if (state.editing) {
                     EditFooter(editor, onReset = { sheet = EditSheet.Reset to "" })
                 } else {
@@ -153,6 +157,7 @@ internal fun Sections(
                 }
             }
         }
+        if (settings != null) settingsFooter(list, settings)
     }
     EditSheets(sheet, sections, editor, onClose = { sheet = null }, spoken = state.spoken, rows = state.rows)
 }

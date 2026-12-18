@@ -140,7 +140,7 @@ private fun SleepLine(length: String?, left: String?) {
         line,
         style,
         color = if (left != null) colors.tertiary else colors.onSurfaceVariant,
-        shorter = left,
+        shorter = listOfNotNull(left),
         modifier = Modifier
             .padding(start = Keyline.Margin, top = above, end = Keyline.Margin)
             .capToBaseline(style)

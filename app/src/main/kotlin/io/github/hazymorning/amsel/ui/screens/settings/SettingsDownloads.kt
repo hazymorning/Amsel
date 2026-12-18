@@ -54,8 +54,7 @@ internal fun DownloadsSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .padding(bottom = sheetEnd(RowLead.None, twoLines = true)),
+            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = true)),
     ) {
         SheetHeader(stringResource(R.string.downloads))
         Spacer(Modifier.height(Space.HeaderToContent))

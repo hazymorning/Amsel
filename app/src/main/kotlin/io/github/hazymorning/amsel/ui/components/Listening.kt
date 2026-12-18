@@ -28,12 +28,14 @@ fun lengthText(seconds: Int): String {
     }
 }
 
+/** [wholeHours] rounds a time of an hour or more to the hour, for where the exact time has no room. */
 @Composable
-fun leftText(remainingSec: Int): String {
+fun leftText(remainingSec: Int, wholeHours: Boolean = false): String {
     val (h, m) = lengthParts(remainingSec)
     return when {
         h == 0 -> stringResource(R.string.spoken_left_minutes, m)
         m == 0 -> stringResource(R.string.spoken_left_hours, h)
+        wholeHours -> stringResource(R.string.spoken_left_hours, h + (m + MINUTES_PER_HOUR / 2) / MINUTES_PER_HOUR)
         else -> stringResource(R.string.spoken_left_hours_minutes, h, m)
     }
 }

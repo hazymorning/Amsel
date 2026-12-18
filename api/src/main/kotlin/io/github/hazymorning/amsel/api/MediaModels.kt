@@ -157,6 +157,8 @@ public const val BUILTIN_PROVIDER: String = "builtin"
 
 public const val SMART_PLAYLIST_PROVIDER: String = "smart_playlist"
 
+public const val AUDIOBOOKSHELF: String = "audiobookshelf"
+
 public enum class MediaType(public val api: String) {
     Album("album"),
     Artist("artist"),

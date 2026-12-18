@@ -3,6 +3,8 @@ package io.github.hazymorning.amsel.ui.screens.home
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.api.MaConnectionException
+import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.ServerInfo
@@ -58,11 +60,14 @@ class HomeViewModelTest {
         SectionOption.NewAlbums to items(item("album", 4, artist = "library://artist/9")),
     )
 
-    // Shows an edit at once, as HomeRepository does, and stores it when [release] completes.
+    // Shows an edit at once, as HomeRepository does, and stores it when [release] completes. A refresh waits for
+    // [refreshed] and then throws [refreshFailure], if any.
     private class FakeHome(
         layout: HomeLayout? = classicLayout(),
         items: Map<SectionOption, SectionItems>? = null,
         val release: CompletableDeferred<Unit>? = null,
+        val refreshed: CompletableDeferred<Unit>? = null,
+        val refreshFailure: MaException? = null,
     ) : HomeSource {
         override val layout = MutableStateFlow(layout)
         override val items = MutableStateFlow(items)
@@ -79,7 +84,13 @@ class HomeViewModelTest {
             release?.await()
         }
 
-        override suspend fun refresh() = Unit
+        val refreshes = mutableListOf<Boolean>()
+
+        override suspend fun refresh(reshuffle: Boolean) {
+            refreshes += reshuffle
+            refreshed?.await()
+            refreshFailure?.let { throw it }
+        }
 
         override suspend fun reloadFailed() = Unit
     }
@@ -200,10 +211,28 @@ class HomeViewModelTest {
         assertEquals(12, section(SectionLayout.Small).items.size)
         assertEquals(8, section(SectionLayout.Grid).items.size)
         assertEquals(8, section(SectionLayout.Big).items.size)
+        assertEquals(8, section(SectionLayout.Cards).items.size)
         assertEquals(5, section(SectionLayout.List).items.size)
         assertTrue(SectionLayout.entries.all { section(it).more })
         val few = mapOf(SectionOption.NewAlbums to SectionItems(many.take(3)))
         assertFalse(state(few).sections[3].more)
+    }
+
+    @Test fun cardsAreOfferedToSectionsOfBooksAndEpisodes() {
+        val inProgress = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+        val added = RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added")
+        val layout = classicLayout().setOption("s1", SectionOption.NewEpisodes).setRow("s2", inProgress)
+            .setRow("s3", added)
+        val spoken = listOf(item("audiobook", 1), item("podcast_episode", 2))
+        val rows = { list: List<HomeItem> -> SectionItems(rows = mapOf(added.key to list)) }
+        val sections = state(snapshot + (SectionOption.Recommendations to rows(spoken)), layout).sections
+        // By the option, by a row of what is in progress before it loads, and by what a row holds.
+        assertEquals(listOf(true, true, true, false), sections.map { it.offersCards })
+        assertEquals(listOf(false, true, false, false), sections.map { it.inProgress })
+        // An album among them leaves cards out; cards once chosen stay offered.
+        val mixed = snapshot + (SectionOption.Recommendations to rows(spoken + item("album", 3)))
+        assertFalse(state(mixed, layout).sections[2].offersCards)
+        assertTrue(state(mixed, layout.setLayout("s3", SectionLayout.Cards)).sections[2].offersCards)
     }
 
     @Test fun anUnpinnedItemLeavesBeforeTheSectionReloads() {
@@ -414,6 +443,31 @@ class HomeViewModelTest {
         val vm = subscribed(FakeHome(items = snapshot), index)
         assertFalse(vm.state.value.showsNothing)
         assertEquals(0, index.subscriptionCount.value)
+    }
+
+    @Test fun aPullLoadsEverySectionAnewRandomAlbumsToo() = runTest {
+        val refreshed = CompletableDeferred<Unit>()
+        val home = FakeHome(items = snapshot, refreshed = refreshed)
+        val vm = subscribed(home)
+        vm.refresh()
+        assertTrue(vm.state.value.refreshing)
+        vm.refresh()
+        refreshed.complete(Unit)
+        assertFalse(vm.state.value.refreshing)
+        assertEquals("a second pull while one runs loads nothing more", listOf(true), home.refreshes)
+    }
+
+    @Test fun aPullThatFailsSaysSoAndOffersRetry() = runTest {
+        val home = FakeHome(items = snapshot, refreshFailure = MaConnectionException("Not connected"))
+        val messages = MessageController(MutableStateFlow(true))
+        val vm = viewModel(home, messages = messages)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect() }
+        vm.refresh()
+        assertFalse(vm.state.value.refreshing)
+        val failed = messages.pending.value.single()
+        assertEquals(R.string.home_refresh_failed, failed.text)
+        checkNotNull(failed.retry).invoke()
+        assertEquals(listOf(true, true), home.refreshes)
     }
 }
 

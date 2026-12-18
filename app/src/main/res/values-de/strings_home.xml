@@ -30,6 +30,7 @@
     <string name="home_layout_small">Kleine Cover</string>
     <string name="home_layout_row">Reihe</string>
     <string name="home_layout_big">Große Cover</string>
+    <string name="home_layout_cards">Karten</string>
     <string name="home_layout_list">Liste</string>
 
     <string name="home_edit">Startseite bearbeiten</string>
@@ -69,6 +70,7 @@
     <string name="home_sentence_layout_small">kleine Cover</string>
     <string name="home_sentence_layout_row">Reihe</string>
     <string name="home_sentence_layout_big">große Cover</string>
+    <string name="home_sentence_layout_cards">Karten</string>
     <string name="home_sentence_layout_list">Liste</string>
     <string name="home_edit_add_section">Abschnitt hinzufügen</string>
     <string name="home_reset">Startseite zurücksetzen</string>
@@ -88,6 +90,7 @@
     <string name="home_pins_removed">Angeheftetes entfernt</string>
 
     <string name="home_edit_failed">Die Startseite konnte nicht geändert werden</string>
+    <string name="home_refresh_failed">Die Startseite konnte nicht aktualisiert werden</string>
     <string name="home_edit_rename">Name des Abschnitts</string>
     <string name="home_edit_rename_action">Umbenennen</string>
     <string name="home_hide_title">Überschrift ausblenden</string>
@@ -96,7 +99,7 @@
     <string name="move_later">Nach hinten</string>
 
     <string name="tip_edit_home">Halte eine Überschrift oder eine freie Stelle gedrückt, um die Startseite zu bearbeiten.</string>
-    <string name="tip_settings">Zieh die Startseite nach unten, um die Einstellungen zu öffnen.</string>
+    <string name="tip_settings">Die Einstellungen findest du ganz unten auf der Startseite.</string>
     <string name="tip_more">Halte ein Album, eine Playlist oder einen Titel gedrückt, um weitere Optionen zu sehen.</string>
     <string name="tip_dismiss">Tipp ausblenden</string>
 </resources>

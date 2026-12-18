@@ -16,10 +16,12 @@ fun MediaRow(
     modifier: Modifier = Modifier,
     playing: Boolean = false,
     subtitle: String? = item.secondLine(),
+    shorterSubtitles: List<String> = emptyList(),
 ) {
     ListRow(
         title = item.title,
         subtitle = subtitle,
+        shorterSubtitles = shorterSubtitles,
         modifier = modifier,
         lead = RowLead.Cover,
         playing = playing,

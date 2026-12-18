@@ -2,12 +2,14 @@ package io.github.hazymorning.amsel.ui.theme
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
@@ -21,16 +23,33 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlinx.coroutines.withContext
 
-/** The only colour the interface takes from artwork, and only ever as a muted tint. */
+/**
+ * The only colour the interface takes from artwork, and only ever as a muted tint of the page, never so strong that
+ * the page's secondary words fall under 4.5:1 on it.
+ */
 @Immutable
 data class CoverColors(val hue: Float, val saturation: Float) {
-    /** Darker than [surface] by day and lighter at night, so the hue shows either way. */
-    fun tint(surface: Color, night: Boolean): Color = tint(surface, night, 1f)
+    /** Darker than the page by day and lighter at night, so the hue shows either way. */
+    fun tint(scheme: ColorScheme): Color = readable(scheme, 1f)
 
-    /** Stronger than [tint], for a smaller area such as a page's head; the tint lies under all of Now Playing. */
-    fun wash(surface: Color, night: Boolean): Color = tint(surface, night, WASH_STRENGTH)
+    /** Stronger than [tint], for a smaller area such as a card or a page's head; the tint lies under Now Playing. */
+    fun wash(scheme: ColorScheme): Color = readable(scheme, WASH_STRENGTH)
 
-    private fun tint(surface: Color, night: Boolean, by: Float): Color {
+    // A hue that would take the secondary words under the floor gets the most strength that keeps them on it.
+    private fun readable(scheme: ColorScheme, strongest: Float): Color {
+        fun at(by: Float) = blend(scheme.surface, scheme.isNight, by)
+        fun reads(by: Float) = contrast(scheme.onSurfaceVariant, at(by)) >= SECONDARY_CONTRAST
+        if (reads(strongest)) return at(strongest)
+        var weak = 0f
+        var strong = strongest
+        repeat(FLOOR_STEPS) {
+            val by = (weak + strong) / 2
+            if (reads(by)) weak = by else strong = by
+        }
+        return at(weak)
+    }
+
+    private fun blend(surface: Color, night: Boolean, by: Float): Color {
         val lightness = with(surface) { (maxOf(red, green, blue) + minOf(red, green, blue)) / 2 } +
             by * if (night) NIGHT_TINT_LIFT else -DAY_TINT_DEPTH
         val saturation = (TINT_SATURATION * strength * by).coerceAtMost(1f)
@@ -38,6 +57,13 @@ data class CoverColors(val hue: Float, val saturation: Float) {
     }
 
     private val strength: Float get() = (saturation / FULL_SATURATION).coerceIn(0.4f, 1f)
+}
+
+/** WCAG contrast ratio of two opaque colours. */
+internal fun contrast(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
 }
 
 private const val GREY = 0.12f
@@ -50,6 +76,11 @@ private const val DAY_TINT_DEPTH = 0.035f
 private const val NIGHT_TINT_LIFT = 0.04f
 
 private const val WASH_STRENGTH = 1.6f
+
+private const val SECONDARY_CONTRAST = 4.5f
+
+/** Halvings, which find that strength to a thousandth. */
+private const val FLOOR_STEPS = 11
 
 /** Plenty for a palette, and cheap to decode. */
 private const val SAMPLE_PX = 64

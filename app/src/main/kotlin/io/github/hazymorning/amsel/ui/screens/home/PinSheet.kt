@@ -99,8 +99,7 @@ private fun PinChoices(sections: List<PinSectionUi>, onPick: (String) -> Unit, o
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .padding(bottom = sheetEnd(RowLead.GlyphUnderCover, twoLines = false)),
+            .sheetScroll(end = sheetEnd(RowLead.GlyphUnderCover, twoLines = false)),
     ) {
         SheetHeader(stringResource(R.string.home_action_pin))
         Spacer(Modifier.height(Space.HeaderToRows))
@@ -123,7 +122,7 @@ private fun NewSection(onCreate: (String) -> Unit) {
     val ready = name.isNotBlank()
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
-    Column(Modifier.fillMaxWidth().sheetScroll().padding(bottom = Space.SheetEdge)) {
+    Column(Modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
         SheetHeader(stringResource(R.string.home_pin_new))
         Spacer(Modifier.height(Space.HeaderToContent))
         Column(Modifier.padding(horizontal = Keyline.Margin)) {

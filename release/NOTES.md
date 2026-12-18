@@ -1,17 +1,17 @@
-# Evensong
+# Turning leaves
 
 ## New
 
-- Undo now takes you back if you jump to another part of a book or mark it as finished by mistake.
+- Pull down on Home to refresh it.
+- Download the book or episode that's playing from the menu in Now Playing.
 
 ## Better
 
-- In audiobooks and podcasts, headphone buttons and swiping the player now skip 30 seconds forward or 15 back, not a whole chapter.
-- Continue listening on Home now shows where you are while you listen.
-- The sleep timer now moves with your book when you switch speakers.
+- Any section of books or episodes on Home can now show cards, as Continue listening does.
+- Without Settings in the bottom bar, you now find them at the very end of Home.
 
 ## Fixed
 
-- Switching speakers no longer loses your place in a book.
-- If you share a speaker with someone, you no longer overwrite each other's place in a book.
-- Pausing right after skipping no longer saves your place too far ahead.
+- Books you mark as finished now leave Audiobookshelf's In progress at once.
+- Settings can now be reached even when Home has nothing to show.
+- The time left on Home's tiles is no longer cut off.

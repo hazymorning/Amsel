@@ -13,6 +13,7 @@ import io.github.hazymorning.amsel.data.home.indexKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.SpokenWord
+import io.github.hazymorning.amsel.ui.model.spoken
 
 internal data class HomeInputs(
     val layout: HomeLayout?,
@@ -50,11 +51,12 @@ internal fun homeState(inputs: HomeInputs, editing: Boolean, media: (HomeItem) -
         } else {
             section.layout.shown(list.size, option)
         }
+        val items = list.take(shown).map(media)
         SectionUi(
             id = section.id,
             option = option,
             layout = section.layout,
-            items = list.take(shown).map(media),
+            items = items,
             more = list.size > shown,
             loading = loading,
             fallback = cached?.fallback == true,
@@ -62,6 +64,8 @@ internal fun homeState(inputs: HomeInputs, editing: Boolean, media: (HomeItem) -
             titled = section.showsTitle,
             heardOn = cached?.speaker?.let(inputs.speakers::named),
             row = section.row,
+            inProgress = section.inProgress,
+            offersCards = offersCards(section, items),
         )
     }
     return HomeUiState(
@@ -70,6 +74,11 @@ internal fun homeState(inputs: HomeInputs, editing: Boolean, media: (HomeItem) -
         offline = inputs.offline,
     )
 }
+
+// A section of books or episodes, known by its option or by holding nothing else; cards once chosen stay listed.
+private fun offersCards(section: HomeSection, items: List<MediaUi>): Boolean =
+    section.layout == SectionLayout.Cards || section.listsSpokenWord ||
+        (items.isNotEmpty() && items.all { it.kind.spoken })
 
 private fun List<HomeItem>.pinnedIn(section: HomeSection): List<HomeItem> {
     val order = section.pins.withIndex().associate { it.value to it.index }
@@ -96,6 +105,10 @@ data class SectionUi(
     val heardOn: SpeakerUi? = null,
     /** The music service's row a Recommendations section shows, whose name is its heading. */
     val row: RecommendationRow? = null,
+    /** Lists only what is in progress: a tap on a card resumes, and a shelf or a list adds what is left. */
+    val inProgress: Boolean = option == SectionOption.ContinueListening,
+    /** Its items are books or episodes, so the How sheet offers cards. */
+    val offersCards: Boolean = layout == SectionLayout.Cards,
 ) {
     val isEmpty: Boolean get() = option != SectionOption.Search && !loading && items.isEmpty()
 }
@@ -112,6 +125,8 @@ data class HomeUiState(
     val spoken: SpokenWord = SpokenWord(),
     /** The rows the music services offer, for the What sheet. */
     val rows: List<RecommendationRow> = emptyList(),
+    /** A pull at Home's top is loading every section anew. */
+    val refreshing: Boolean = false,
 ) {
     val visible: List<SectionUi> = if (editing) sections else sections.filterNot { it.isEmpty }
 

@@ -16,7 +16,7 @@ import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.OrderedToggles
 import kotlinx.coroutines.launch
 
-/** Settings out of the bar opens by a pull down at Home's top, which its row's note says. */
+/** Settings out of the bar are at Home's end, which their row's note says. */
 @Composable
 fun BarScreen(
     places: OrderedToggles<BarItem>,
@@ -37,8 +37,8 @@ fun BarScreen(
     modifier = modifier,
     max = BarItem.MAX,
     fullLine = stringResource(R.string.bar_full),
-    note = stringResource(R.string.bar_settings_pull).let { pull ->
-        { place -> pull.takeIf { place == BarItem.Settings && place !in places.shown } }
+    note = stringResource(R.string.bar_settings_hidden).let { hidden ->
+        { place -> hidden.takeIf { place == BarItem.Settings && place !in places.shown } }
     },
 )
 
