@@ -30,6 +30,7 @@
     <string name="home_layout_small">Small covers</string>
     <string name="home_layout_row">Row</string>
     <string name="home_layout_big">Big covers</string>
+    <string name="home_layout_cards">Cards</string>
     <string name="home_layout_list">List</string>
 
     <string name="home_edit">Edit Home</string>
@@ -69,6 +70,7 @@
     <string name="home_sentence_layout_small">small covers</string>
     <string name="home_sentence_layout_row">a row</string>
     <string name="home_sentence_layout_big">big covers</string>
+    <string name="home_sentence_layout_cards">cards</string>
     <string name="home_sentence_layout_list">a list</string>
     <string name="home_edit_add_section">Add section</string>
     <string name="home_reset">Reset Home</string>

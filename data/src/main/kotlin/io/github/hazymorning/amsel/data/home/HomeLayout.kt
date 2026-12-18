@@ -28,17 +28,23 @@ data class HomeSection(
 
     /** Lists only what is in progress, which an item leaves once finished. */
     val inProgress: Boolean get() = option == SectionOption.ContinueListening || row?.inProgress == true
+
+    /** Lists only books and episodes, whatever it holds, so it can show them as cards. */
+    val listsSpokenWord: Boolean
+        get() = inProgress || option == SectionOption.NewAudiobooks || option == SectionOption.NewEpisodes
 }
 
 /**
- * One server's Home, where a pin is in one section at most. [listeningOffered] and [stationsWidened] are false only
- * on a Home stored before Continue listening or all stations were defaults, until it is migrated once.
+ * One server's Home, where a pin is in one section at most. [listeningOffered], [stationsWidened] and [cardsSplit] are
+ * false only on a Home stored before Continue listening or all stations were defaults, or before Continue listening's
+ * cards were a layout of their own instead of its Big, until it is migrated once.
  */
 @Serializable
 data class HomeLayout(
     val sections: List<HomeSection> = DEFAULT_SECTIONS,
     val listeningOffered: Boolean = true,
     val stationsWidened: Boolean = true,
+    val cardsSplit: Boolean = true,
 ) {
     fun isPinned(uri: String): Boolean = sections.any { uri in it.pins }
 
@@ -95,8 +101,8 @@ data class HomeLayout(
 
     fun moveDown(id: String): HomeLayout = move(id, sections.indexOfFirst { it.id == id } + 1)
 
-    // A new option resets the title and heading, as a name given to the old one would no longer fit, and lets go of the
-    // pins; the same option again changes nothing.
+    // A new option resets the title and heading, as a name given to the old one would no longer fit, lets go of the
+    // pins, and turns cards it may not fill into big covers; the same option again changes nothing.
     fun setOption(id: String, option: SectionOption): HomeLayout = update(id) {
         if (it.option == option) it else it.chosen(option, row = null)
     }
@@ -139,7 +145,7 @@ data class HomeLayout(
     fun offerListening(): HomeLayout {
         if (listeningOffered) return this
         if (sections.any { it.option == SectionOption.ContinueListening }) return copy(listeningOffered = true)
-        val section = HomeSection(nextId(), SectionOption.ContinueListening, SectionLayout.Big)
+        val section = HomeSection(nextId(), SectionOption.ContinueListening, SectionLayout.Cards)
         return copy(sections = listOf(section) + sections, listeningOffered = true)
     }
 
@@ -150,8 +156,11 @@ data class HomeLayout(
 
     private fun HomeSection.without(uri: String) = if (uri in pins) copy(pins = pins - uri) else this
 
-    private fun HomeSection.chosen(option: SectionOption, row: RecommendationRow?) =
-        copy(option = option, row = row, title = null, titled = null, pins = emptyList())
+    private fun HomeSection.chosen(option: SectionOption, row: RecommendationRow?): HomeSection {
+        val next = copy(option = option, row = row, title = null, titled = null, pins = emptyList())
+        val fits = layout != SectionLayout.Cards || next.listsSpokenWord
+        return if (fits) next else next.copy(layout = SectionLayout.Big)
+    }
 
     private fun nextId(): String {
         val taken = sections.map { it.id }.toSet()
@@ -165,7 +174,7 @@ data class HomeLayout(
         // Sections from older defaults keep their ids, so a Home never changed keeps its snapshots.
         val DEFAULT_SECTIONS = listOf(
             HomeSection("s5", SectionOption.Search, SectionLayout.Row),
-            HomeSection("s0", SectionOption.ContinueListening, SectionLayout.Big, titled = false),
+            HomeSection("s0", SectionOption.ContinueListening, SectionLayout.Cards, titled = false),
             HomeSection("s1", SectionOption.Pinned, SectionLayout.Grid),
             HomeSection("s2", SectionOption.Everything, SectionLayout.Row),
             HomeSection("s8", SectionOption.YourPlaylists, SectionLayout.List),
@@ -214,22 +223,26 @@ data class HomeLayout(
             val held = sections.mapIndexed { i, it -> if (i == first) it.copy(pins = pinned + it.pins) else it }
             val offered = (root["listeningOffered"] as? JsonPrimitive)?.booleanOrNull ?: false
             val widened = (root["stationsWidened"] as? JsonPrimitive)?.booleanOrNull ?: false
-            return HomeLayout(held, offered, widened).sanitized()
+            val split = (root["cardsSplit"] as? JsonPrimitive)?.booleanOrNull ?: false
+            return HomeLayout(held, offered, widened, split).sanitized()
         }
 
         private fun named(title: String?) = title?.trim()?.takeIf(String::isNotEmpty)?.take(MAX_TITLE)
     }
 
-    // Favourite stations chosen since the widening stay: the Home that chose them was stored widened. A pin stays in
-    // the first section that holds it.
+    // Favourite stations chosen since the widening stay: the Home that chose them was stored widened, as big covers
+    // chosen for Continue listening since the split were. A pin stays in the first section that holds it.
     private fun sanitized(): HomeLayout {
         val seen = HashSet<String>()
         val rowless = { it: HomeSection -> it.option == SectionOption.Recommendations && it.row == null }
         return HomeLayout(
             sections = sections.distinctBy { it.id }.filterNot(rowless).map {
                 val earlier = !stationsWidened && it == FAVOURITE_STATIONS_AS_THEY_CAME
+                val cards = !cardsSplit && it.option == SectionOption.ContinueListening &&
+                    it.layout == SectionLayout.Big
                 val pins = if (it.option == SectionOption.Pinned) it.pins.filter(seen::add) else emptyList()
-                (if (earlier) it.copy(option = SectionOption.AllStations) else it).copy(pins = pins)
+                (if (earlier) it.copy(option = SectionOption.AllStations) else it)
+                    .copy(layout = if (cards) SectionLayout.Cards else it.layout, pins = pins)
             },
             listeningOffered = listeningOffered,
         )

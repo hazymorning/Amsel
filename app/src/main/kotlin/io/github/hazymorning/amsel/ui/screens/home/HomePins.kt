@@ -104,7 +104,7 @@ internal fun PinArrangement(
                 ) { items.forEachIndexed { index, item -> key(item.key) { pin(index, item) } } }
             }
 
-            SectionLayout.Small, SectionLayout.Row, SectionLayout.Big -> Box(
+            SectionLayout.Small, SectionLayout.Row, SectionLayout.Big, SectionLayout.Cards -> Box(
                 Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { shelfBox = it.boundsInWindow() }
@@ -194,6 +194,8 @@ private fun Pin(
                 modifier = modifier,
                 twoLines = section.option.twoLineCaptions,
             )
+
+        SectionLayout.Cards -> ListeningCard(item, onClick = open, onMore = null, modifier = modifier)
 
         SectionLayout.List -> MediaRow(item, onClick = open, onMore = null, modifier = modifier)
     }

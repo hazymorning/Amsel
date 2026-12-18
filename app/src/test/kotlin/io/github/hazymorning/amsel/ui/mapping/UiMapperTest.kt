@@ -77,6 +77,9 @@ class UiMapperTest {
         assertEquals(180, shown.remainingSec)
         assertNull(mapper.media(book.copy(fullyPlayed = true)).progress)
         assertNull(mapper.media(book.copy(resumeMs = null)).remainingSec)
+        // A card shows the length of a book not begun; an album's is no one's concern there.
+        assertEquals(270, mapper.media(book.copy(resumeMs = null)).durationSec)
+        assertNull(mapper.media(HomeItem("library://album/2", "album", "Lanterns", durationSec = 2400)).durationSec)
     }
 
     @Test fun `books, podcasts and episodes are their own kinds, never albums`() = listOf("2.10", "2.11").forEach { v ->

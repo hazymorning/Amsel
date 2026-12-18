@@ -98,12 +98,13 @@ internal fun WhatSheetContent(
 
 private const val UNPLACED = -1
 
+// Cards only for a section of books or episodes, as anything else would leave their foot empty.
 @Composable
-internal fun HowSheetContent(current: SectionLayout, onSelect: (SectionLayout) -> Unit) {
+internal fun HowSheetContent(current: SectionLayout, offersCards: Boolean, onSelect: (SectionLayout) -> Unit) {
     Column(Modifier.fillMaxWidth().selectableGroup().padding(bottom = sheetEnd(RowLead.None, twoLines = false))) {
         SheetHeader(stringResource(R.string.home_edit_how))
         Spacer(Modifier.height(Space.HeaderToRows))
-        SectionLayout.entries.forEach { layout ->
+        SectionLayout.entries.filter { it != SectionLayout.Cards || offersCards }.forEach { layout ->
             ChoiceRow(stringResource(layout.label), selected = layout == current, onClick = { onSelect(layout) })
         }
     }
@@ -169,7 +170,7 @@ internal fun EditSheets(
                 onSelect = { done { editor.setOption(id, it) } },
             )
 
-            EditSheet.How -> HowSheetContent(section.layout) { done { editor.setLayout(id, it) } }
+            EditSheet.How -> HowSheetContent(section.layout, section.offersCards) { done { editor.setLayout(id, it) } }
 
             EditSheet.Actions -> SectionActionsSheetContent(
                 title = section.heading(),

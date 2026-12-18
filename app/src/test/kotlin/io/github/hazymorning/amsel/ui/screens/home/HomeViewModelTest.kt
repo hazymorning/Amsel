@@ -200,10 +200,28 @@ class HomeViewModelTest {
         assertEquals(12, section(SectionLayout.Small).items.size)
         assertEquals(8, section(SectionLayout.Grid).items.size)
         assertEquals(8, section(SectionLayout.Big).items.size)
+        assertEquals(8, section(SectionLayout.Cards).items.size)
         assertEquals(5, section(SectionLayout.List).items.size)
         assertTrue(SectionLayout.entries.all { section(it).more })
         val few = mapOf(SectionOption.NewAlbums to SectionItems(many.take(3)))
         assertFalse(state(few).sections[3].more)
+    }
+
+    @Test fun cardsAreOfferedToSectionsOfBooksAndEpisodes() {
+        val inProgress = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+        val added = RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added")
+        val layout = classicLayout().setOption("s1", SectionOption.NewEpisodes).setRow("s2", inProgress)
+            .setRow("s3", added)
+        val spoken = listOf(item("audiobook", 1), item("podcast_episode", 2))
+        val rows = { list: List<HomeItem> -> SectionItems(rows = mapOf(added.key to list)) }
+        val sections = state(snapshot + (SectionOption.Recommendations to rows(spoken)), layout).sections
+        // By the option, by a row of what is in progress before it loads, and by what a row holds.
+        assertEquals(listOf(true, true, true, false), sections.map { it.offersCards })
+        assertEquals(listOf(false, true, false, false), sections.map { it.inProgress })
+        // An album among them leaves cards out; cards once chosen stay offered.
+        val mixed = snapshot + (SectionOption.Recommendations to rows(spoken + item("album", 3)))
+        assertFalse(state(mixed, layout).sections[2].offersCards)
+        assertTrue(state(mixed, layout.setLayout("s3", SectionLayout.Cards)).sections[2].offersCards)
     }
 
     @Test fun anUnpinnedItemLeavesBeforeTheSectionReloads() {

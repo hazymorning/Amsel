@@ -4,8 +4,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.sample.HomeSample
+import io.github.hazymorning.amsel.sample.SpokenSample
 import io.github.hazymorning.amsel.ui.components.LocalDockInset
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
@@ -144,6 +147,56 @@ class HomeScreenTest {
         compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
         compose.onNodeWithText("Big covers").performClick()
         assertEquals(listOf("layout s2 Big"), editor.calls)
+    }
+
+    @Test fun cardsAreOfferedOnlyToASectionOfBooksOrEpisodes() {
+        val editor = Recorder()
+        val books = SectionUi("s9", SectionOption.NewAudiobooks, SectionLayout.Row, SpokenSample.newBooks)
+        val state = mutableStateOf(HomeSample.editing)
+        compose.setContent { AmselTheme { HomeScreen(state.value, {}, {}, {}, {}, editor = editor) } }
+        compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
+        compose.onNodeWithText("Big covers").assertIsDisplayed()
+        compose.onNodeWithText("Cards").assertDoesNotExist()
+        state.value = HomeSample.editing.copy(sections = listOf(books.copy(offersCards = true)))
+        compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
+        compose.onNodeWithText("Cards").performClick()
+        assertEquals(listOf("layout s9 Cards"), editor.calls)
+    }
+
+    @Test fun aCardResumesWhereTheSectionListsWhatIsInProgressAndOpensElsewhere() {
+        val opened = mutableListOf<String>()
+        val resumed = mutableListOf<String>()
+        val inProgress = HomeSample.cards.sections.first()
+        val books = SectionUi("s10", SectionOption.NewAudiobooks, SectionLayout.Cards, SpokenSample.newBooks.take(1))
+        compose.setContent {
+            AmselTheme {
+                HomeScreen(
+                    HomeUiState(listOf(inProgress.copy(items = inProgress.items.take(1)), books)),
+                    onOpen = { opened += it.title },
+                    onMore = {},
+                    onSeeAll = {},
+                    onOpenWebUi = {},
+                    onResume = { resumed += it.title },
+                )
+            }
+        }
+        val resumes = SemanticsMatcher("resumes on a tap") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == "Resume"
+        }
+        compose.onNodeWithText("Anna Karenina").assert(resumes).performClick()
+        compose.onNodeWithText("Crime and Punishment").assert(!resumes).performClick()
+        assertEquals(listOf("Anna Karenina"), resumed)
+        assertEquals(listOf("Crime and Punishment"), opened)
+    }
+
+    @Test fun aCardSaysABookIsFinishedAndAnEpisodePlayed() {
+        val book = SpokenSample.newBooks.single { it.fullyPlayed }
+        val episode = SpokenSample.continueListening.last()
+            .copy(progress = null, remainingSec = null, fullyPlayed = true)
+        val pins = SectionUi("s10", SectionOption.Pinned, SectionLayout.Cards, listOf(book, episode))
+        compose.setContent { AmselTheme { HomeScreen(HomeUiState(listOf(pins)), {}, {}, {}, {}) } }
+        compose.onNodeWithText(book.title).assert(hasText("Finished"))
+        compose.onNodeWithText(episode.title).assert(hasText("Played"))
     }
 
     @Test fun theSectionsMoreRemovesIt() {

@@ -57,7 +57,7 @@ internal data class SectionActions(
     val onSectionMore: () -> Unit,
     /** Blank restores the option's own title. */
     val onRename: (String) -> Unit = {},
-    /** Continue listening's play button. */
+    /** A tap on an item of a section of what is in progress. */
     val onResume: (MediaUi) -> Unit = onOpen,
     /** TalkBack actions; null where there is no section to move past. */
     val onMoveUp: (() -> Unit)? = null,

@@ -49,6 +49,9 @@ class UiMapper(private val images: () -> ImageUrls?) {
         else -> MediaKind.Track
     }
 
+    private fun length(mediaType: String?, seconds: Int?): Int? =
+        seconds?.takeIf { MediaType.isSpokenWord(mediaType) && it > 0 }
+
     fun media(item: MediaItem): MediaUi {
         val where = listening(item.duration, item.resumePositionMs, item.fullyPlayed == true)
         return MediaUi(
@@ -61,6 +64,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
             progress = where?.first,
             remainingSec = where?.second,
             resumeMs = item.resumePositionMs,
+            durationSec = length(item.mediaType, item.duration),
             fullyPlayed = item.fullyPlayed == true,
             parentKey = item.podcast?.uri,
             artistKey = item.artistUri,
@@ -82,6 +86,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
             progress = where?.first,
             remainingSec = where?.second,
             resumeMs = entity.resumeMs,
+            durationSec = length(entity.mediaType, entity.durationSec),
             fullyPlayed = entity.fullyPlayed == true,
             artistKey = entity.artistUri,
             dynamic = entity.isDynamic,
@@ -100,6 +105,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
             progress = where?.first,
             remainingSec = where?.second,
             resumeMs = item.resumeMs,
+            durationSec = length(item.mediaType, item.durationSec),
             parentKey = item.parentUri,
             fullyPlayed = item.fullyPlayed,
             artistKey = item.artistUri,

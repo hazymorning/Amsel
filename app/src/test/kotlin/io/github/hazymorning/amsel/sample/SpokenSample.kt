@@ -101,6 +101,17 @@ object SpokenSample {
         currentKey = episodes.first().key,
     )
 
+    // Not begun, finished, and begun.
+    val newBooks = listOf(
+        book(1, "Crime and Punishment", "Fyodor Dostoevsky").copy(durationSec = 24 * HOUR + 30 * 60),
+        book(2, "Pride and Prejudice", "Jane Austen").copy(durationSec = 11 * HOUR + 35 * 60, fullyPlayed = true),
+        mobyDick.copy(
+            progress = mobyDickAtMs / 1000f / MOBY_DICK_SEC,
+            remainingSec = MOBY_DICK_SEC - (mobyDickAtMs / 1000).toInt(),
+            durationSec = MOBY_DICK_SEC,
+        ),
+    )
+
     val continueListening = listOf(
         mobyDick.copy(
             progress = mobyDickAtMs / 1000f / MOBY_DICK_SEC,

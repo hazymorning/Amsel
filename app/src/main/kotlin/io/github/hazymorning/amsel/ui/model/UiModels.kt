@@ -24,6 +24,10 @@ data class ArtRef(val base: String, val mosaic: Boolean = false, val quarters: L
 /** Radio, Track and Episode have no page: a tap plays them. */
 enum class MediaKind { Album, Artist, Playlist, Track, Radio, Audiobook, Podcast, Episode }
 
+/** A book or an episode, which goes on from where it was left. */
+val MediaKind.spoken: Boolean
+    get() = this == MediaKind.Audiobook || this == MediaKind.Episode
+
 @get:StringRes
 val MediaKind.word: Int
     get() = when (this) {
@@ -50,6 +54,8 @@ data class MediaUi(
     val progress: Float? = null,
     val remainingSec: Int? = null,
     val resumeMs: Long? = null,
+    /** A book's or episode's length. */
+    val durationSec: Int? = null,
     /** An episode's podcast. */
     val parentKey: String? = null,
     val fullyPlayed: Boolean = false,
@@ -167,7 +173,7 @@ data class NowPlayingUi(
 ) {
     val runs: Boolean get() = isPlaying && !arriving
 
-    val spoken: Boolean get() = kind == MediaKind.Audiobook || kind == MediaKind.Episode
+    val spoken: Boolean get() = kind.spoken
 
     val likeable: Boolean get() = !spoken && !djBreak
 

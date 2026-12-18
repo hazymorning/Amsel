@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.data.home
 
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.home.SectionLayout.Big
+import io.github.hazymorning.amsel.data.home.SectionLayout.Cards
 import io.github.hazymorning.amsel.data.home.SectionLayout.Grid
 import io.github.hazymorning.amsel.data.home.SectionLayout.List
 import io.github.hazymorning.amsel.data.home.SectionLayout.Row
@@ -51,7 +52,7 @@ class HomeLayoutTest {
             ),
             fresh.options(),
         )
-        assertEquals(listOf(Row, Big, Grid, Row, List, Row, Small, Row, Small), fresh.sections.map { it.layout })
+        assertEquals(listOf(Row, Cards, Grid, Row, List, Row, Small, Row, Small), fresh.sections.map { it.layout })
         // Search and Continue listening have no heading; the rest have theirs.
         assertEquals(
             listOf(false, false, true, true, true, true, true, true, true),
@@ -103,13 +104,26 @@ class HomeLayoutTest {
         assertFalse(stored.listeningOffered)
         val offered = stored.offerListening()
         assertEquals(listOf(ContinueListening, Pinned, Everything, SmartPlaylists, NewAlbums), offered.options())
-        assertEquals(Big, offered.sections.first().layout)
+        assertEquals(Cards, offered.sections.first().layout)
         assertTrue(offered.listeningOffered)
         // Once removed, it is not offered again.
         val removed = offered.remove(offered.sections.first().id)
         assertSame(removed, removed.offerListening())
         // An old stored layout never had the flag: it reads as not offered yet.
         assertFalse(HomeLayout.decode("""{"sections": [], "pinned": []}""").listeningOffered)
+    }
+
+    @Test fun continueListeningsCardsStayCardsNowThatBigCoversAreCovers() {
+        val stored = """{"sections": [
+            {"id": "s0", "option": "ContinueListening", "layout": "Big"},
+            {"id": "s4", "option": "NewAlbums", "layout": "Big"}
+        ], "listeningOffered": true, "stationsWidened": true}"""
+        val read = HomeLayout.decode(stored)
+        assertEquals(listOf(Cards, Big), read.sections.map { it.layout })
+        assertTrue(read.cardsSplit)
+        // Big covers chosen since then stay big covers.
+        val chosen = read.setLayout("s0", Big)
+        assertEquals(Big, HomeLayout.decode(chosen.encode()).sections.first().layout)
     }
 
     @Test fun continueListeningIsOfferedToAHomeOfAnyLength() {
@@ -192,6 +206,18 @@ class HomeLayoutTest {
         val changed = home.setOption("s3", SectionOption.TopArtists).sections[2]
         assertEquals(SectionOption.TopArtists, changed.option)
         assertEquals(Row, changed.layout)
+    }
+
+    @Test fun cardsStayForBooksAndEpisodesAndBecomeBigCoversForAnythingElse() {
+        val cards = HomeLayout(listOf(HomeSection("s1", ContinueListening, Cards)))
+        fun HomeLayout.layout() = sections.single().layout
+        assertEquals(Cards, cards.setOption("s1", SectionOption.NewEpisodes).layout())
+        assertEquals(Big, cards.setOption("s1", NewAlbums).layout())
+        val inProgress = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+        assertEquals(Cards, cards.setRow("s1", inProgress).layout())
+        val added = RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added")
+        assertEquals(Big, cards.setRow("s1", added).layout())
+        assertEquals(Row, cards.setLayout("s1", Row).setOption("s1", NewAlbums).layout())
     }
 
     @Test fun choosingALayoutKeepsTheOption() {

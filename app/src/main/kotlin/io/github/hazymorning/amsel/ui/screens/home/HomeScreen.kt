@@ -47,7 +47,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     editor: HomeEditor = HomeEditor.None,
     onRetry: () -> Unit = {},
-    /** Continue listening's play button. */
+    /** A tap on an item of a section of what is in progress. */
     onResume: (MediaUi) -> Unit = onOpen,
     /** Settings by a pull down at Home's top; null while Settings has its own place in the bar. */
     onSettings: (() -> Unit)? = {},

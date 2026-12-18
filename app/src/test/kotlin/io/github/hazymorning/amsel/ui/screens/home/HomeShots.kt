@@ -24,6 +24,15 @@ class HomeShots : ScreenshotTest() {
 
     @Test fun asItComes() = snap("home_as_it_comes") { Home(HomeSample.asItComes) }
 
+    // Cards for any section of books or episodes: what is left once begun, "Finished" once done, else the length.
+    @Test fun cards() = snap("home_cards", listOf(Light, Dark)) { Home(HomeSample.cards) }
+
+    // Where "Noch 13 Std. 38 Min." has no room, "Noch 14 Std."; at 200 % the cover's larger corners and the card's
+    // around them.
+    @Test fun cardsNarrowInGerman() = snap("home_cards_narrow_german", listOf(Light, LargeFont), "de-w360dp") {
+        Home(HomeSample.cards)
+    }
+
     // Untitled sections are 32 dp apart, not a heading's height; at night the cards take their
     // covers' hue.
     @Test fun untitled() = snap("home_untitled", listOf(Dark)) {
@@ -52,6 +61,11 @@ class HomeShots : ScreenshotTest() {
                 TidalRows[1],
             ) {}
         }
+    }
+
+    // Cards are offered to a section of books or episodes.
+    @Test fun howSheet() = snapScreen("home_how") {
+        OverEditing { HowSheetContent(SectionLayout.Cards, offersCards = true) {} }
     }
 
     @Test fun pinSheet() = snapScreen("home_pin", listOf(Light, Dark)) { OverHome { Pin() } }

@@ -94,6 +94,7 @@ internal val SectionLayout.inSentence: Int
         SectionLayout.Small -> R.string.home_sentence_layout_small
         SectionLayout.Row -> R.string.home_sentence_layout_row
         SectionLayout.Big -> R.string.home_sentence_layout_big
+        SectionLayout.Cards -> R.string.home_sentence_layout_cards
         SectionLayout.List -> R.string.home_sentence_layout_list
     }
 
@@ -104,6 +105,7 @@ internal val SectionLayout.label: Int
         SectionLayout.Small -> R.string.home_layout_small
         SectionLayout.Row -> R.string.home_layout_row
         SectionLayout.Big -> R.string.home_layout_big
+        SectionLayout.Cards -> R.string.home_layout_cards
         SectionLayout.List -> R.string.home_layout_list
     }
 

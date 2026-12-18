@@ -54,13 +54,9 @@ internal fun SectionContent(
     modifier: Modifier = Modifier,
     onResume: (MediaUi) -> Unit = onOpen,
 ) {
-    val listening = section.option == SectionOption.ContinueListening
-    if (listening && section.layout == SectionLayout.Big) {
-        ListeningShelf(section.items, onResume, onMore, modifier)
-        return
-    }
-    // A card shows only its title, so it gets no time left.
-    val items = if (listening && section.layout != SectionLayout.Grid) withTimeLeft(section.items) else section.items
+    // A grid's card shows only its title, and Cards show what is left at their foot.
+    val timed = section.inProgress && section.layout != SectionLayout.Grid && section.layout != SectionLayout.Cards
+    val items = if (timed) withTimeLeft(section.items) else section.items
     when (section.layout) {
         SectionLayout.Grid -> CardGrid(items.size, modifier) { index, card ->
             val item = items[index]
@@ -77,6 +73,14 @@ internal fun SectionContent(
             onOpen = onOpen,
             onMore = onMore,
             modifier = modifier,
+        )
+
+        SectionLayout.Cards -> ListeningShelf(
+            items,
+            onClick = if (section.inProgress) onResume else onOpen,
+            onMore = onMore,
+            modifier = modifier,
+            resumes = section.inProgress,
         )
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
@@ -99,10 +103,6 @@ internal fun SectionContent(
 @Composable
 internal fun SectionSkeleton(section: SectionUi, modifier: Modifier = Modifier) {
     val twoLines = section.option.twoLineCaptions
-    if (section.option == SectionOption.ContinueListening && section.layout == SectionLayout.Big) {
-        ListeningSkeleton(modifier)
-        return
-    }
     when (section.layout) {
         SectionLayout.Grid -> CardGrid(SKELETON_CARDS, modifier) { _, card -> CardPlaceholder(card) }
 
@@ -113,6 +113,8 @@ internal fun SectionSkeleton(section: SectionUi, modifier: Modifier = Modifier) 
             twoLines,
             modifier,
         )
+
+        SectionLayout.Cards -> ListeningSkeleton(modifier)
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
             repeat(SKELETON_ROWS) { RowPlaceholder(it) }
@@ -201,7 +203,7 @@ internal fun tileWidth(layout: SectionLayout): Dp = when (layout) {
 internal fun tileGap(layout: SectionLayout): Dp = if (layout == SectionLayout.Small) Space.SmallTiles else Space.Tiles
 
 internal val SectionLayout.isShelf: Boolean
-    get() = this == SectionLayout.Small || this == SectionLayout.Row || this == SectionLayout.Big
+    get() = this != SectionLayout.Grid && this != SectionLayout.List
 
 // Never narrower than a regular tile, which widens with large text.
 @Composable
