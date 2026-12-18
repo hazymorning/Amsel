@@ -7,18 +7,24 @@ import io.github.hazymorning.amsel.api.MediaItemImage
 import io.github.hazymorning.amsel.api.Player
 import io.github.hazymorning.amsel.api.PlayerMedia
 import io.github.hazymorning.amsel.api.PlayerQueue
+import io.github.hazymorning.amsel.api.ProviderMapping
 import io.github.hazymorning.amsel.api.QueueItem
 import io.github.hazymorning.amsel.api.ServerAddress
 import io.github.hazymorning.amsel.api.decodeList
 import io.github.hazymorning.amsel.api.fixture
+import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.data.PositionAnchor
 import io.github.hazymorning.amsel.data.QueueState
+import io.github.hazymorning.amsel.data.downloads.DownloadRepository
 import io.github.hazymorning.amsel.data.home.HomeItem
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.playback.snapshotOf
+import io.github.hazymorning.amsel.ui.model.ItemAction
+import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
+import io.github.hazymorning.amsel.ui.screens.player.moreTarget
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -158,6 +164,23 @@ class UiMapperTest {
         assertEquals(MediaKind.Radio, station.kind)
         assertEquals("library://radio/1", station.key)
         assertEquals(radio.currentItem?.mediaItem?.favorite == true, station.favorite)
+    }
+
+    @Test fun `Now Playing's menu offers a book or an episode from Audiobookshelf for download`() = listOf(
+        "player_queues_get__audiobook",
+        "player_queues_get__episode",
+    ).forEach { name ->
+        val local = queue("2.11", name)
+        val item = local.currentItem ?: error("no item")
+        val media = item.mediaItem ?: error("no media")
+        val mapping = ProviderMapping("li_8xq2", DownloadRepository.AUDIOBOOKSHELF, "audiobookshelf--Vw3pQe7s")
+        val abs = local.copy(currentItem = item.copy(mediaItem = media.copy(providerMappings = listOf(mapping))))
+        fun actions(queue: PlayerQueue): List<ItemAction> {
+            val target = nowPlaying(queue).moreTarget() as ActionTarget.Media
+            return ItemActionsUiState.forMedia(target.item, context = target.context).actions
+        }
+        assertFalse(ItemAction.Download in actions(local))
+        assertTrue(ItemAction.Download in actions(abs))
     }
 
     @Test fun `Now Playing names what an endless mix was made from, and no mix otherwise`() = listOf(

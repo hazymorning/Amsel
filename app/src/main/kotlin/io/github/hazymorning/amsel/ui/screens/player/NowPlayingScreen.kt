@@ -244,6 +244,7 @@ fun NowPlayingUi.moreTarget(yours: Boolean = true): ActionTarget? {
             parentKey = parentKey,
             fullyPlayed = fullyPlayed,
             artistKey = artistKey,
+            downloadable = downloadable,
         )
         ActionTarget.Media(item, context = ActionsContext.NowPlaying)
     } else {

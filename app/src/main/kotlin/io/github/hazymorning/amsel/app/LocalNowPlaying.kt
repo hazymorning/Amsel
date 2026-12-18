@@ -24,6 +24,7 @@ internal fun LocalPlaybackState.nowPlaying(speaker: SpeakerUi): NowPlayingUi = N
     key = manifest.uri,
     kind = manifest.kind,
     chapters = manifest.chapterList(),
+    downloadable = true,
 )
 
 // The app's own file paths need no escaping in a file:// uri.

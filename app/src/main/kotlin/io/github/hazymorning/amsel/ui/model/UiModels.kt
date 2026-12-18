@@ -159,6 +159,8 @@ data class NowPlayingUi(
     /** An episode's podcast. */
     val parentKey: String? = null,
     val fullyPlayed: Boolean = false,
+    /** As [MediaUi.downloadable]. */
+    val downloadable: Boolean = false,
     /** The playing endless mix's seed ("Blue Hour"), blank when unnamed; null when no mix plays. */
     val mix: String? = null,
     val djBreak: Boolean = false,

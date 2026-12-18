@@ -205,6 +205,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
             chapters = media?.let(::chapterList).orEmpty(),
             parentKey = media?.podcast?.uri,
             fullyPlayed = media?.fullyPlayed == true,
+            downloadable = media?.downloadable == true,
             // While another source plays, the mix the queue still holds is not what plays.
             mix = mix.takeIf { item != null },
             djBreak = media?.isDjBreak == true,
