@@ -36,7 +36,6 @@ import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.shelfTileWidth
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
-import io.github.hazymorning.amsel.ui.model.secondLine
 import io.github.hazymorning.amsel.ui.model.twoLines
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -55,9 +54,7 @@ internal fun SectionContent(
     onResume: (MediaUi) -> Unit = onOpen,
     itemActions: Modifier = Modifier,
 ) {
-    // A grid's card shows only its title, and Cards show what is left at their foot.
-    val timed = section.inProgress && section.layout != SectionLayout.Grid && section.layout != SectionLayout.Cards
-    val items = if (timed) withTimeLeft(section.items) else section.items
+    val items = section.items
     when (section.layout) {
         SectionLayout.Grid -> CardGrid(items.size, modifier) { index, card ->
             val item = items[index]
@@ -71,6 +68,7 @@ internal fun SectionContent(
             tileWidth(section.layout),
             tileGap(section.layout),
             twoLines = section.option.twoLineCaptions,
+            timeLeft = section.inProgress,
             onOpen = onOpen,
             onMore = onMore,
             modifier = modifier,
@@ -87,15 +85,17 @@ internal fun SectionContent(
         )
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
-            val twoLines = items.twoLines()
+            val twoLines = items.twoLines() || (section.inProgress && items.any { it.remainingSec != null })
             items.forEach { item ->
                 key(item.key) {
+                    val lines = item.secondLines(timeLeft = section.inProgress)
                     MediaRow(
                         item,
                         onClick = { onOpen(item) },
                         onMore = { onMore(item) },
                         itemActions,
-                        subtitle = if (twoLines) item.secondLine() else null,
+                        subtitle = if (twoLines) lines.first() else null,
+                        shorterSubtitles = lines.drop(1),
                     )
                 }
             }
@@ -169,18 +169,22 @@ private fun Shelf(
     width: Dp,
     gap: Dp,
     twoLines: Boolean,
+    timeLeft: Boolean,
     onOpen: (MediaUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
     itemActions: Modifier = Modifier,
 ) {
     ShelfRow(items, key = { it.key }, modifier, gap = gap) { item ->
+        val lines = item.secondLines(timeLeft)
         MediaTile(
             item,
             onClick = { onOpen(item) },
             onMore = { onMore(item) },
             modifier = itemActions.width(width),
             twoLines = twoLines,
+            subtitle = lines.first(),
+            shorterSubtitles = lines.drop(1),
         )
     }
 }

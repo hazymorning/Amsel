@@ -192,7 +192,7 @@ fun PageTopBar(
                         style = style,
                         color = if (quiet) colors.onSurfaceVariant else colors.onSurface,
                         textAlign = TextAlign.Center,
-                        shorter = shorterTitle,
+                        shorter = listOfNotNull(shorterTitle),
                         modifier = Modifier
                             .graphicsLayer { alpha = titleAlpha }
                             .then(

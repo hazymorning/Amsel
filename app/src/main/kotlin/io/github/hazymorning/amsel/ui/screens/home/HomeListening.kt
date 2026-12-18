@@ -42,6 +42,7 @@ import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
+import io.github.hazymorning.amsel.ui.model.secondLine
 import io.github.hazymorning.amsel.ui.model.spoken
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Radius
@@ -91,10 +92,17 @@ internal fun ListeningSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Its second line, with [timeLeft] the time left after it; then in turn what takes its place where that has no
+ * room: the time rounded to the hour, then the time alone, whole and rounded.
+ */
 @Composable
-internal fun withTimeLeft(items: List<MediaUi>): List<MediaUi> = items.map { item ->
-    val left = item.remainingSec?.let { leftText(it) } ?: return@map item
-    item.copy(subtitle = listOfNotNull(item.subtitle, left).joinToString(DOT_SEPARATOR))
+internal fun MediaUi.secondLines(timeLeft: Boolean): List<String> {
+    val left = remainingSec?.takeIf { timeLeft } ?: return listOf(secondLine())
+    val whole = leftText(left)
+    val rounded = leftText(left, wholeHours = true)
+    val by = subtitle?.takeIf { it.isNotBlank() }?.plus(DOT_SEPARATOR)
+    return listOfNotNull(by?.plus(whole), by?.plus(rounded), whole, rounded).distinct()
 }
 
 // Measured from the card's top: [title] is the title's first baseline, [second] the step to the next.
@@ -182,7 +190,7 @@ private fun FootText(item: MediaUi, card: CardMetrics, modifier: Modifier) {
         text,
         type.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        shorter = left?.let { leftText(it, wholeHours = true) },
+        shorter = listOfNotNull(left?.let { leftText(it, wholeHours = true) }),
         modifier = modifier
             .padding(
                 start = card.words,

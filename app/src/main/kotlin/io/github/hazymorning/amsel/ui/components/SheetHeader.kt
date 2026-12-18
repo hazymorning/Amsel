@@ -52,7 +52,7 @@ fun SheetHeader(
             style = type.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = if (name == null) TITLE_LINES else TITLE_LINES + 1,
-            shorter = name?.let { title + "\n" + it },
+            shorter = listOfNotNull(name?.let { title + "\n" + it }),
             modifier = Modifier
                 .weight(1f)
                 .alignBy(LastBaseline)

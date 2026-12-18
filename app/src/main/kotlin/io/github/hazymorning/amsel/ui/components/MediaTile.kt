@@ -87,6 +87,9 @@ fun MediaTile(
     modifier: Modifier = Modifier,
     twoLines: Boolean = true,
     playing: Boolean = false,
+    subtitle: String = item.secondLine(),
+    /** In turn in place of [subtitle] where that needs more than one line. */
+    shorterSubtitles: List<String> = emptyList(),
 ) {
     val type = MaterialTheme.typography
     val titleStyle = type.titleSmall
@@ -115,7 +118,7 @@ fun MediaTile(
             interactionSource = presses,
             name = item.title,
         )
-        val second = if (twoLines) item.secondLine() else null
+        val second = if (twoLines) subtitle else null
         val mark = downloadMarkGlyph(item.key)
         TileCaption(
             titleStyle,
@@ -141,6 +144,7 @@ fun MediaTile(
                             text,
                             type.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            shorter = shorterSubtitles,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .trimStartBearing(text, type.bodyMedium),

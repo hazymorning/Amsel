@@ -40,6 +40,7 @@ internal fun RowText(
     besideCover: Boolean = false,
     titleLines: Int = 1,
     subtitleLines: Int = 1,
+    shorterSubtitles: List<String> = emptyList(),
 ) {
     val titleStyle = MaterialTheme.typography.bodyLarge
     val nowPlaying = stringResource(R.string.player_now_playing)
@@ -76,6 +77,7 @@ internal fun RowText(
                     secondStyle,
                     color = colors.onSurfaceVariant,
                     maxLines = subtitleLines,
+                    shorter = shorterSubtitles,
                     modifier = Modifier.trimStartBearing(second, secondStyle),
                 )
             }

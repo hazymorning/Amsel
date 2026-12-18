@@ -36,8 +36,9 @@ private val Separators = setOf('|', '•', '·', '–', '—', '/', '-')
 
 /**
  * Cuts after the last whole word that fits, with an ellipsis; only a single word too long for a line
- * is cut inside. Separators between spaces are drawn faint. [shorter] replaces [text] when that needs
- * more than one line, while TalkBack still reads [text]. [tail] follows after a dot, in the secondary tone.
+ * is cut inside. Separators between spaces are drawn faint. Where [text] needs more than one line, the
+ * first of [shorter] that does not takes its place, or else the last, while TalkBack still reads [text].
+ * [tail] follows after a dot, in the secondary tone.
  */
 @Composable
 fun Words(
@@ -48,7 +49,7 @@ fun Words(
     maxLines: Int = 1,
     textAlign: TextAlign = TextAlign.Start,
     tail: String? = null,
-    shorter: String? = null,
+    shorter: List<String> = emptyList(),
 ) {
     val ink = if (color == Color.Unspecified) LocalContentColor.current else color
     val quiet = MaterialTheme.colorScheme.outline
@@ -83,11 +84,8 @@ fun Words(
                 layoutDirection = layoutDirection,
                 density = this,
             )
-        val base = if (shorter != null && measure(spoken, TextOverflow.Clip, lines = 1).hasVisualOverflow) {
-            shorter
-        } else {
-            text
-        }
+        fun oneLine(words: String) = !measure(joined(words), TextOverflow.Clip, lines = 1).hasVisualOverflow
+        val base = if (shorter.isEmpty() || oneLine(text)) text else shorter.firstOrNull(::oneLine) ?: shorter.last()
         val whole = joined(base)
         if (!tail.isNullOrBlank()) tailStart = base.length + DOT_SEPARATOR.length
         var result = measure(whole, TextOverflow.Clip, greedy = false)
