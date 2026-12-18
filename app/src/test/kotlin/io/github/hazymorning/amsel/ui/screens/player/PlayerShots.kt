@@ -73,6 +73,16 @@ class PlayerShots : ScreenshotTest() {
         }
     }
 
+    // A book's menu offers its download. Sideways the menu outgrows the sheet: the last row in sight fades.
+    @Test fun itemActionsBookTurned() = snapScreen("item_actions_book_turned", qualifiers = "w891dp-h411dp") {
+        val book = PlayerSample.book.copy(downloadable = true)
+        val target = book.moreTarget() as ActionTarget.Media
+        NowPlaying(book)
+        AmselSheet(onDismiss = {}) {
+            ItemActionsSheetContent(ItemActionsUiState.forMedia(target.item, context = target.context), onAction = {})
+        }
+    }
+
     // The chapter's end is the longest length: the title keeps its line, the length goes on the line
     // under it.
     @Test fun sleepTimerInGerman() = snapScreen("sleep_timer_german", qualifiers = "de") {

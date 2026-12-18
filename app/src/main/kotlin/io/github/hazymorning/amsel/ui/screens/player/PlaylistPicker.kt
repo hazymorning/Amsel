@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.capToBaseline
+import io.github.hazymorning.amsel.ui.components.sheetEdges
 import io.github.hazymorning.amsel.ui.components.sheetEnd
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
@@ -51,7 +53,8 @@ fun PlaylistPicker(playlists: List<MediaUi>?, onPick: (MediaUi) -> Unit, modifie
             return@Column
         }
         Spacer(Modifier.height(Space.HeaderToRows))
-        LazyColumn {
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.sheetEdges(list), state = list) {
             items(playlists, key = { it.key }) { playlist ->
                 ListRow(
                     title = playlist.title,

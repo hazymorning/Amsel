@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +37,7 @@ fun DjSheetContent(
     Column(
         modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
+            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false)),
     ) {
         SheetHeader(stringResource(R.string.dj), name = speaker)
         Spacer(Modifier.height(Space.HeaderToRows))

@@ -46,8 +46,7 @@ internal fun UpdatesSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .padding(bottom = sheetEnd(RowLead.None, twoLines = true)),
+            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = true)),
     ) {
         SheetHeader(stringResource(R.string.settings_updates))
         Spacer(Modifier.height(Space.HeaderToContent))

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +46,7 @@ import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.dateText
 import io.github.hazymorning.amsel.ui.components.formatDuration
+import io.github.hazymorning.amsel.ui.components.sheetEdges
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.theme.Keyline
@@ -82,7 +84,8 @@ fun BookmarksSheetContent(
             )
             return@Column
         }
-        LazyColumn {
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.sheetEdges(list), state = list) {
             items(bookmarks, key = { it.id }) { bookmark ->
                 if (editing == bookmark.id) {
                     NoteField(bookmark, onSave = { onNote(bookmark, it) }, onFinish = { editing = null })

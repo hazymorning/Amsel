@@ -70,13 +70,14 @@ fun SheetHeader(
 private const val TITLE_LINES = 2
 
 /**
- * Scrolls a sheet that starts with a [SheetHeader]. The header is laid out from its cap top, so the clip
- * starts higher, where its accents and ascenders draw ("Ä", "l").
+ * Scrolls a sheet, its edges fading while there is more that way; [end] is the frame under its last row, which
+ * scrolls with it. A [header], a [SheetHeader], is laid out from its cap top, so the clip starts higher, where its
+ * accents and ascenders draw ("Ä", "l").
  */
 @Composable
-fun Modifier.sheetScroll(state: ScrollState = rememberScrollState()): Modifier {
-    val rise = aboveCap(MaterialTheme.typography.titleLarge)
-    return overhang(top = rise).verticalScroll(state).padding(top = rise)
+fun Modifier.sheetScroll(state: ScrollState = rememberScrollState(), end: Dp, header: Boolean = true): Modifier {
+    val rise = if (header) aboveCap(MaterialTheme.typography.titleLarge) else 0.dp
+    return overhang(top = rise).sheetEdges(state, end).verticalScroll(state).padding(top = rise, bottom = end)
 }
 
 /** A sheet's steps, each starting with a [SheetHeader], faded into one another and clipped as [sheetScroll]. */

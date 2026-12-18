@@ -73,9 +73,8 @@ internal fun WhatSheetContent(
         Modifier
             .fillMaxWidth()
             .onSizeChanged { shown.intValue = it.height }
-            .sheetScroll(scroll)
-            .selectableGroup()
-            .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
+            .sheetScroll(scroll, end = sheetEnd(RowLead.None, twoLines = false))
+            .selectableGroup(),
     ) {
         SheetHeader(stringResource(R.string.home_edit_what))
         Spacer(Modifier.height(Space.HeaderToRows))
@@ -101,7 +100,12 @@ private const val UNPLACED = -1
 // Cards only for a section of books or episodes, as anything else would leave their foot empty.
 @Composable
 internal fun HowSheetContent(current: SectionLayout, offersCards: Boolean, onSelect: (SectionLayout) -> Unit) {
-    Column(Modifier.fillMaxWidth().selectableGroup().padding(bottom = sheetEnd(RowLead.None, twoLines = false))) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false))
+            .selectableGroup(),
+    ) {
         SheetHeader(stringResource(R.string.home_edit_how))
         Spacer(Modifier.height(Space.HeaderToRows))
         SectionLayout.entries.filter { it != SectionLayout.Cards || offersCards }.forEach { layout ->

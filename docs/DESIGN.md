@@ -290,7 +290,7 @@ under the edge, and the last ink, a baseline or a button's or a bar's edge, 32 o
 (`sheetEnd`: a last row keeps part of it under its words itself); the content stands on the
 margin, 24 from the sides. Under the title its content keeps 24 to its first ink (a bar's or a
 field's edge, a sentence's capitals), a list's first row its band 16 under the baseline, so a
-cover lands 24 under it and words further down. A pull down or a tap beside one closes it. Behind a sheet the screen
+cover lands 24 under it and words further down. A pull down or a tap beside one closes it. A sheet taller than the window scrolls, its edges fading over a row's height while there is more that way: cut between two rows, its last row in sight still says that more follows. Behind a sheet the screen
 lies under black at 32% by day and 60% at night; the title on the margin, a second step without a back glyph;
 a choice is marked by its tick alone, no band, its middle where a pill button's round end has its
 centre (principle 10), and every choice keeps the tick's room, so a name breaks alike chosen or not. Play on reads as a sentence: its heading, the speakers, then what to do with them. Group ("Change

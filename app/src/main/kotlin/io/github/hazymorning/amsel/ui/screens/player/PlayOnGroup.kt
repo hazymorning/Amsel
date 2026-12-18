@@ -47,7 +47,7 @@ internal fun GroupList(
     // Done's changes count from the group as it was when this list opened.
     val before = rememberSaveable(leader.id) { state.group.filter { it.member }.map { it.id } }
     var chosen by rememberSaveable(leader.id) { mutableStateOf(before) }
-    Column(Modifier.fillMaxWidth().sheetScroll().padding(bottom = Space.SheetEdge)) {
+    Column(Modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
         // The phone has its own string: German needs "mit diesem Handy", not the phone's name.
         SheetHeader(
             if (leader.isPhone) {

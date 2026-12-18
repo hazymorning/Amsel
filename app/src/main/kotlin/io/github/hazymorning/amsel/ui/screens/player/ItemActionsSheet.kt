@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +34,7 @@ import io.github.hazymorning.amsel.ui.components.overhang
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.rowGlyphTop
 import io.github.hazymorning.amsel.ui.components.sheetEnd
+import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.ItemAction
 import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
@@ -54,8 +52,7 @@ fun ItemActionsSheetContent(state: ItemActionsUiState, onAction: (ItemAction) ->
     Column(
         modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = sheetEnd(RowLead.GlyphUnderCover, twoLines = false)),
+            .sheetScroll(end = sheetEnd(RowLead.GlyphUnderCover, twoLines = false), header = false),
     ) {
         ListRow(
             title = state.title,

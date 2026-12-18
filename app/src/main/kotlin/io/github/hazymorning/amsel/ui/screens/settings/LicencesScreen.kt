@@ -132,8 +132,7 @@ private fun LicenceText(part: ThirdParty) {
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .padding(bottom = sheetEnd(RowLead.None, twoLines = false)),
+            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false)),
     ) {
         SheetHeader(stringResource(part.licence))
         Spacer(Modifier.height(Space.HeaderToContent))

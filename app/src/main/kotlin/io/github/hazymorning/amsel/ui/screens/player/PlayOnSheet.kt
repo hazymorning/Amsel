@@ -141,9 +141,8 @@ private fun SpeakerList(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetScroll()
-            .selectableGroup()
-            .padding(bottom = if (buttons) Space.SheetEdge else rowsEnd),
+            .sheetScroll(end = if (buttons) Space.SheetEdge else rowsEnd)
+            .selectableGroup(),
     ) {
         val haptics = LocalHapticFeedback.current
         SheetHeader(stringResource(R.string.player_play_on))
@@ -185,7 +184,7 @@ private fun SpeakerList(
 @Composable
 fun TransferSheetContent(speakers: List<SpeakerUi>, onTransfer: (SpeakerUi) -> Unit, modifier: Modifier = Modifier) {
     val end = sheetEnd(RowLead.Glyph, twoLines = true)
-    Column(modifier.fillMaxWidth().sheetScroll().padding(bottom = end)) {
+    Column(modifier.fillMaxWidth().sheetScroll(end = end)) {
         SheetHeader(stringResource(R.string.player_transfer))
         Spacer(Modifier.height(Space.HeaderToRows))
         speakers.forEach { speaker ->

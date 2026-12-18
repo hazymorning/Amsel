@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.testing
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import kotlin.math.PI
@@ -70,6 +71,21 @@ fun PixelMap.lineAcross(from: Offset, length: Int, ground: Color, ink: Color): F
 }
 
 private val Color.grey get() = (red + green + blue) / 3f
+
+/**
+ * How far the ink in [box] has faded against the ink in [reference]: 0 as strong, 1 gone. Each is taken at its
+ * strongest, against the paper at [box]'s corner.
+ */
+fun PixelMap.fade(box: Rect, reference: Rect): Float {
+    val paper = this[box.left.toInt(), box.top.toInt()]
+    fun strongest(r: Rect): Float = (r.left.toInt() until r.right.toInt()).maxOf { x ->
+        (r.top.toInt() until minOf(r.bottom.toInt(), height)).maxOfOrNull { y ->
+            val c = this[x, y]
+            maxOf(abs(c.red - paper.red), abs(c.green - paper.green), abs(c.blue - paper.blue))
+        } ?: 0f
+    }
+    return 1f - strongest(box) / strongest(reference)
+}
 
 /** Whether every pixel of [other] matches this one. */
 fun PixelMap.sameAs(other: PixelMap): Boolean = width == other.width && height == other.height &&

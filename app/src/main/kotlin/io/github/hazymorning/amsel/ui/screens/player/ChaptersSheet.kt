@@ -25,6 +25,7 @@ import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.chapterRows
 import io.github.hazymorning.amsel.ui.components.numberLeadWidth
 import io.github.hazymorning.amsel.ui.components.rememberListeningClock
+import io.github.hazymorning.amsel.ui.components.sheetEdges
 import io.github.hazymorning.amsel.ui.components.sheetEnd
 import io.github.hazymorning.amsel.ui.model.ChapterUi
 import io.github.hazymorning.amsel.ui.model.MediaKind
@@ -41,7 +42,8 @@ fun ChaptersSheetContent(state: NowPlayingUi, onPick: (ChapterUi) -> Unit, modif
     val at = state.positionAt(now)
     val current = ChapterNavigation.indexAt(starts, at)
     val left = state.chapters.getOrNull(current)?.let { ((it.endMs - at).coerceAtLeast(0) / 1000).toInt() }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
+    // Two up: the chapter before the current one shows whole, and the one before that lies under the top's fade.
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
     val end = if (state.chapters.isEmpty()) Space.SheetEdge else sheetEnd(RowLead.Glyph, twoLines = false)
     Column(modifier.fillMaxWidth().padding(bottom = end)) {
         SheetHeader(stringResource(R.string.player_chapters))
@@ -62,7 +64,7 @@ fun ChaptersSheetContent(state: NowPlayingUi, onPick: (ChapterUi) -> Unit, modif
             )
         } else {
             val numbers = numberLeadWidth(state.chapters.lastOrNull()?.number ?: 0)
-            LazyColumn(state = list) {
+            LazyColumn(Modifier.sheetEdges(list), state = list) {
                 chapterRows(state.chapters, { current }, state.isPlaying, { left }, numbers, onPick)
             }
         }

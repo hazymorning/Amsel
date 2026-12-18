@@ -11,11 +11,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
@@ -29,7 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The What sheet in a box shorter than its list, so it scrolls. */
+/** Home's edit sheets in a box shorter than their lists, so they scroll. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class HomeEditSheetsTest {
@@ -88,6 +92,21 @@ class HomeEditSheetsTest {
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .assertCountEquals(WhatGroups.flatten().count { it.isOffered(SpokenWord()) } + 2)
     }
+
+    // As short as the How sheet gets held sideways at a large type size: it scrolls to its last layout.
+    @Test fun theHowSheetScrollsToItsLastChoice() {
+        compose.setContent {
+            AmselTheme {
+                under = rowGlyphBottom(RowLead.None, twoLines = false)
+                Box(Modifier.height(SHORT)) { HowSheetContent(SectionLayout.Grid, offersCards = true) {} }
+            }
+        }
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        val row = compose.onNodeWithText("List").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals((SHORT - Space.SheetEdge).value, (row.bottom - under).value, 1f)
+    }
 }
 
 private val SHEET = 480.dp
+
+private val SHORT = 240.dp

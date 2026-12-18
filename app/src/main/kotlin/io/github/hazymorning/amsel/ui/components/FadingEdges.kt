@@ -11,13 +11,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.hazymorning.amsel.ui.theme.Fade
+import io.github.hazymorning.amsel.ui.theme.Sizes
+import io.github.hazymorning.amsel.ui.theme.Space
 
-/** An edge fades only while there is more to scroll that way, ramping in over the first [length] of scroll. */
-fun Modifier.fadingEdges(state: LazyListState, length: Dp = Fade.Short): Modifier =
-    fade(length, vertical = true) { px ->
+/** An edge fades only while there is more to scroll that way, ramping in over the first [ramp] of scroll. */
+fun Modifier.fadingEdges(state: LazyListState, length: Dp = Fade.Short, ramp: Dp = length): Modifier =
+    fade(length, vertical = true) {
+        val px = ramp.toPx()
         val info = state.layoutInfo
         val start = if (state.firstVisibleItemIndex > 0) 1f else state.firstVisibleItemScrollOffset / px
         val last = info.visibleItemsInfo.lastOrNull()
@@ -29,14 +33,32 @@ fun Modifier.fadingEdges(state: LazyListState, length: Dp = Fade.Short): Modifie
         start to end
     }
 
-fun Modifier.fadingEdges(state: ScrollState): Modifier =
-    fade(Fade.Long, vertical = false) { px -> state.value / px to (state.maxValue - state.value) / px }
+fun Modifier.fadingEdges(state: ScrollState): Modifier = fade(Fade.Long, vertical = false) {
+    val px = Fade.Long.toPx()
+    state.value / px to (state.maxValue - state.value) / px
+}
+
+/**
+ * A sheet's edges fade over a row's height: a shorter fade can fall between two rows and show nothing. While a row
+ * is cut there, the fade is whole, so no slice of its words shows. [end] is the frame under the last row: while no
+ * more than that is out of sight, nothing follows and the foot stays clear.
+ */
+fun Modifier.sheetEdges(state: ScrollState, end: Dp): Modifier = fade(Sizes.CompactRowHeight, vertical = true) {
+    val px = SheetRamp.toPx()
+    state.value / px to (state.maxValue - state.value - end.toPx()) / px
+}
+
+fun Modifier.sheetEdges(state: LazyListState): Modifier =
+    fadingEdges(state, length = Sizes.CompactRowHeight, ramp = SheetRamp)
+
+// Rows keep their words and covers at least this far from their edges, so the fade is whole before any is cut.
+private val SheetRamp = Space.S2
 
 /**
  * Offscreen, so DstOut erases only this content, not what lies behind it. Brushes are built once per
  * size; each frame only sets their alpha.
  */
-private fun Modifier.fade(length: Dp, vertical: Boolean, amounts: (Float) -> Pair<Float, Float>): Modifier =
+private fun Modifier.fade(length: Dp, vertical: Boolean, amounts: Density.() -> Pair<Float, Float>): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
             val px = length.toPx()
@@ -49,7 +71,7 @@ private fun Modifier.fade(length: Dp, vertical: Boolean, amounts: (Float) -> Pai
             onDrawWithContent {
                 drawContent()
                 if (px <= 0f) return@onDrawWithContent
-                val (rawStart, rawEnd) = amounts(px)
+                val (rawStart, rawEnd) = amounts()
                 // A row's start is on the right in right-to-left layouts.
                 val mirrored = !vertical && layoutDirection == LayoutDirection.Rtl
                 val start = (if (mirrored) rawEnd else rawStart).coerceIn(0f, 1f)
