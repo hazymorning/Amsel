@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
  */
 enum class Tip(val id: String) {
     EditHome("edit_home"),
-    Settings("settings"),
+
+    // "settings" told of a pull at Home's top, which now refreshes Home: who saw it is told the new place too.
+    Settings("settings_end"),
     More("more"),
 }
 
@@ -53,6 +55,6 @@ class TipController(
     private data class Left(val ids: Set<String> = emptySet(), val restDay: Long? = null)
 }
 
-// The Settings tip tells of the pull-down, which opens Settings only while they have no place in the bar.
+// The Settings tip tells of Settings at Home's end, which are there only while they have no place in the bar.
 private fun Tip.applies(prefs: Prefs): Boolean =
     this != Tip.Settings || BarItem.Settings !in BarItem.of(prefs.barPlaces)

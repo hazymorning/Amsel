@@ -63,10 +63,10 @@ class BarScreenTest {
     @Test fun settingsOutOfTheBarSayWhereTheyAre() {
         var places by mutableStateOf(BarItem.arrangement(null))
         compose.setContent { AmselTheme { BarScreen(places, onChange = { places = it }, onBack = {}) } }
-        val pull = "Hidden: pull Home down to open Settings"
-        compose.onNodeWithText(pull).assertDoesNotExist()
+        val note = "Hidden: Settings are at the end of Home"
+        compose.onNodeWithText(note).assertDoesNotExist()
         compose.onNodeWithText("Settings").performScrollTo().performClick().assertIsOff()
-        compose.onNodeWithText(pull).assertExists()
+        compose.onNodeWithText(note).assertExists()
     }
 
     @Test fun theBarTakesFiveAtMost() {

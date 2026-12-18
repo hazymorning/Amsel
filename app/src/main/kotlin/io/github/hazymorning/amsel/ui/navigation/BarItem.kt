@@ -7,7 +7,7 @@ import io.github.hazymorning.amsel.playback.R as PlaybackR
 
 /**
  * [Speaker] has no tab: it opens Play on. Home always shows, as back navigation ends there; without
- * [Settings] in the bar, a pull down at the top of Home opens them.
+ * [Settings] in the bar, Home ends with them.
  */
 enum class BarItem(val id: String, @StringRes val label: Int, @DrawableRes val icon: Int, val tab: Tab?) {
     Home("home", R.string.tab_home, R.drawable.ic_home, Tab.Home),

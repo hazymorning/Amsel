@@ -26,8 +26,9 @@ private const val ANCHOR = 0.45f
 
 /**
  * The glyph centres at [ANCHOR] of the window height on every screen, unless the space given cannot
- * hold it there; in a list (unbounded height) it starts [Space.Group] below. [messageModifier] goes to
- * the message, which TalkBack always stops on (an empty list's refresh action).
+ * hold it there; in a list (unbounded height) it starts [Space.Group] below. A least height, as a column
+ * that scrolls gives, holds it as a screen does while it fits there that far below the top. [messageModifier]
+ * goes to the message, which TalkBack always stops on (an empty list's refresh action).
  */
 @Composable
 fun EmptyState(
@@ -93,8 +94,12 @@ private fun AnchoredMessage(
         val glyphHeight = glyph?.height ?: 0
         val groupHeight = glyphHeight + text.height
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(glyph?.width ?: 0, text.width)
-        val inList = !constraints.hasBoundedHeight
-        val height = if (inList) Space.Group.roundToPx() + groupHeight else constraints.maxHeight
+        val inList = !constraints.hasBoundedHeight && Space.Group.roundToPx() + groupHeight > constraints.minHeight
+        val height = when {
+            inList -> Space.Group.roundToPx() + groupHeight
+            constraints.hasBoundedHeight -> constraints.maxHeight
+            else -> constraints.minHeight
+        }
         layout(width, height) {
             val y = if (inList) {
                 Space.Group.roundToPx()

@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.ui.screens.home
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +59,7 @@ internal fun Sections(
     tip: Tip? = null,
     onTipGone: (Tip) -> Unit = {},
     onSearch: () -> Unit = {},
+    onSettings: (() -> Unit)? = null,
 ) {
     val list = rememberLazyListState()
     ScrollEdges(list)
@@ -87,6 +89,7 @@ internal fun Sections(
     val loading = stringResource(R.string.loading)
     val sections = order.mapNotNull(byId::get)
     val haptics = LocalHapticFeedback.current
+    val settings = onSettings.takeUnless { state.editing || state.loading }
     LazyColumn(
         modifier
             .onGloballyPositioned { listBox = it.boundsInWindow() }
@@ -107,6 +110,7 @@ internal fun Sections(
             ),
         state = list,
         contentPadding = insets.plus(top = Space.Group),
+        verticalArrangement = if (settings != null) TopWithLastAtBottom else Arrangement.Top,
         userScrollEnabled = !state.loading,
     ) {
         if (tip != null && !state.editing && !state.loading) tip(tip, onTipGone)
@@ -145,7 +149,7 @@ internal fun Sections(
         }
         if (!state.loading) {
             item(key = FOOTER, contentType = FOOTER) {
-                // Home ends one section gap above the dock, as if the dock were the next section.
+                // Home ends one section gap above Settings or the dock, as if they were the next section.
                 if (state.editing) {
                     EditFooter(editor, onReset = { sheet = EditSheet.Reset to "" })
                 } else {
@@ -153,6 +157,7 @@ internal fun Sections(
                 }
             }
         }
+        if (settings != null) settingsFooter(list, settings)
     }
     EditSheets(sheet, sections, editor, onClose = { sheet = null }, spoken = state.spoken, rows = state.rows)
 }

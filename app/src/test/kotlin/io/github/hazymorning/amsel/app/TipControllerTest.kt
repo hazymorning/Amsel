@@ -84,8 +84,13 @@ class TipControllerTest {
         prefs.value = null
         val tips = tips()
         assertNull(tips.current.value)
-        prefs.value = Prefs(tipsSeen = setOf("edit_home", "settings", "more"))
+        prefs.value = Prefs(tipsSeen = Tip.entries.map { it.id }.toSet())
         assertNull(tips.current.value)
+    }
+
+    @Test fun whoSawTheTipOfThePullIsToldWhereSettingsAreNow() = runTest {
+        prefs.update { it?.copy(tipsSeen = setOf("edit_home", "settings")) }
+        assertEquals(Tip.Settings, tips().current.value)
     }
 
     @Test fun whatWasSeenIsStoredOnce() = runTest {

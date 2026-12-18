@@ -98,7 +98,7 @@
     <string name="move_later">Nach hinten</string>
 
     <string name="tip_edit_home">Halte eine Überschrift oder eine freie Stelle gedrückt, um die Startseite zu bearbeiten.</string>
-    <string name="tip_settings">Zieh die Startseite nach unten, um die Einstellungen zu öffnen.</string>
+    <string name="tip_settings">Die Einstellungen findest du ganz unten auf der Startseite.</string>
     <string name="tip_more">Halte ein Album, eine Playlist oder einen Titel gedrückt, um weitere Optionen zu sehen.</string>
     <string name="tip_dismiss">Tipp ausblenden</string>
 </resources>

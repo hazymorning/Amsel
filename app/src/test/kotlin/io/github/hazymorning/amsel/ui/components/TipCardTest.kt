@@ -23,7 +23,7 @@ class TipCardTest {
     @get:Rule val compose = createComposeRule()
 
     private var gone = 0
-    private val tip = "Pull Home down to open Settings."
+    private val tip = "Settings are at the end of Home."
 
     private fun show() = compose.setContent { AmselTheme { TipCard(tip, onGone = { gone++ }) } }
 

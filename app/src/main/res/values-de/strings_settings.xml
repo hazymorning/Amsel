@@ -75,7 +75,7 @@
     <string name="dock_play_stays">Immer im Mini-Player</string>
     <string name="dock_full">Höchstens drei: Schalte zuerst eine andere aus</string>
     <string name="bar_full">Höchstens fünf: Schalte zuerst einen anderen aus</string>
-    <string name="bar_settings_pull">Ausgeblendet: Die Einstellungen öffnest du, indem du die Startseite nach unten ziehst</string>
+    <string name="bar_settings_hidden">Ausgeblendet: Die Einstellungen findest du ganz unten auf der Startseite</string>
     <string name="dock_arrange">Mini-Player anordnen</string>
     <string name="dock_play">Wiedergabe/Pause</string>
     <string name="dock_next">Nächster Titel</string>
