@@ -65,6 +65,8 @@ internal data class SectionActions(
     /** Pinned's item keys in their new order. */
     val onArrange: (List<String>) -> Unit = {},
     val onSearch: () -> Unit = {},
+    /** Refresh for TalkBack, which cannot pull, on every heading and item. */
+    val itemActions: Modifier = Modifier,
 )
 
 @Composable
@@ -88,6 +90,7 @@ internal fun Section(
             } else {
                 SectionHeader(
                     title,
+                    actions.itemActions,
                     onSeeAll = actions.onSeeAll.takeIf { section.more },
                     above = if (first) null else 0.dp,
                     below = contentGap(section.layout),
@@ -166,6 +169,7 @@ private fun SectionBody(section: SectionUi, actions: SectionActions) {
             actions.onOpen,
             actions.onMore,
             onResume = actions.onResume,
+            itemActions = actions.itemActions,
         )
     }
 }

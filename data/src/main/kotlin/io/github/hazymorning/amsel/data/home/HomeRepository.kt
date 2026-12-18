@@ -126,12 +126,12 @@ class HomeRepository(
     }
 
     /** Throws the first failure once every option has loaded. Random albums change only by [reshuffle]. */
-    override suspend fun refresh() {
+    override suspend fun refresh(reshuffle: Boolean) {
         val current = layout.filterNotNull().first()
-        load(current, current.sections.map { it.option }.toSet(), reshuffle = false)
+        load(current, current.sections.map { it.option }.toSet(), reshuffle)
     }
 
-    /** Call while Home is not visible: random albums never change on screen. */
+    /** Call while Home is not visible: on screen, random albums change only when a pull asks. */
     suspend fun reshuffle() {
         val current = layout.filterNotNull().first()
         if (current.sections.any { it.option == SectionOption.RandomAlbums }) {

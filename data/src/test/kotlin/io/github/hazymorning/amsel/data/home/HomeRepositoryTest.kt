@@ -255,6 +255,15 @@ class HomeRepositoryTest {
         assertNotEquals(first, env.repo.items.value!!.getValue(SectionOption.RandomAlbums))
     }
 
+    @Test fun aPullShufflesRandomAlbumsAnew() = withRepo { env ->
+        env.repo.load()
+        env.repo.edit { it.setOption("s4", SectionOption.RandomAlbums) }
+        val first = env.repo.items.value!!.getValue(SectionOption.RandomAlbums)
+        env.loader.round = 1
+        env.repo.refresh(reshuffle = true)
+        assertNotEquals(first, env.repo.items.value!!.getValue(SectionOption.RandomAlbums))
+    }
+
     @Test fun editsAreStoredAndLoadOnlyWhatIsNew() = withRepo { env ->
         env.repo.load()
         env.repo.refresh()

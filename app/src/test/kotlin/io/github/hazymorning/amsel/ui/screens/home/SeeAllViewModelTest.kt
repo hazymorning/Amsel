@@ -49,7 +49,7 @@ class SeeAllViewModelTest {
 
         override suspend fun edit(change: (HomeLayout) -> HomeLayout) = Unit
 
-        override suspend fun refresh() = Unit
+        override suspend fun refresh(reshuffle: Boolean) = Unit
 
         override suspend fun reloadFailed() = Unit
     }

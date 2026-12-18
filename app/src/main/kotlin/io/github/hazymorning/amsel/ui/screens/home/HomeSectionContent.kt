@@ -53,6 +53,7 @@ internal fun SectionContent(
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
     onResume: (MediaUi) -> Unit = onOpen,
+    itemActions: Modifier = Modifier,
 ) {
     // A grid's card shows only its title, and Cards show what is left at their foot.
     val timed = section.inProgress && section.layout != SectionLayout.Grid && section.layout != SectionLayout.Cards
@@ -61,7 +62,7 @@ internal fun SectionContent(
         SectionLayout.Grid -> CardGrid(items.size, modifier) { index, card ->
             val item = items[index]
             key(item.key) {
-                HomeCard(item, onClick = { onOpen(item) }, onMore = { onMore(item) }, card)
+                HomeCard(item, onClick = { onOpen(item) }, onMore = { onMore(item) }, itemActions.then(card))
             }
         }
 
@@ -73,6 +74,7 @@ internal fun SectionContent(
             onOpen = onOpen,
             onMore = onMore,
             modifier = modifier,
+            itemActions = itemActions,
         )
 
         SectionLayout.Cards -> ListeningShelf(
@@ -81,6 +83,7 @@ internal fun SectionContent(
             onMore = onMore,
             modifier = modifier,
             resumes = section.inProgress,
+            itemActions = itemActions,
         )
 
         SectionLayout.List -> Column(modifier.overhang(bottom = rowGlyphBottom(RowLead.Cover, twoLines = true))) {
@@ -91,6 +94,7 @@ internal fun SectionContent(
                         item,
                         onClick = { onOpen(item) },
                         onMore = { onMore(item) },
+                        itemActions,
                         subtitle = if (twoLines) item.secondLine() else null,
                     )
                 }
@@ -168,13 +172,14 @@ private fun Shelf(
     onOpen: (MediaUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
+    itemActions: Modifier = Modifier,
 ) {
     ShelfRow(items, key = { it.key }, modifier, gap = gap) { item ->
         MediaTile(
             item,
             onClick = { onOpen(item) },
             onMore = { onMore(item) },
-            modifier = Modifier.width(width),
+            modifier = itemActions.width(width),
             twoLines = twoLines,
         )
     }

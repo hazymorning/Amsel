@@ -43,6 +43,11 @@ class HomeShots : ScreenshotTest() {
 
     @Test fun tip() = snap("home_tip") { Home(HomeSample.home, Tip.More) }
 
+    // While it refreshes, Home stands down and the disc spins in the room it leaves above the first section.
+    @Test fun refreshing() = snap("home_refreshing", listOf(Light, Dark)) {
+        Home(HomeSample.home.copy(refreshing = true), onRefresh = {})
+    }
+
     // The longest choice fits its chip on one line; at 200 % the title takes a second line, the chip's
     // value wraps and the bar shortens to "Bearbeiten".
     @Test fun editingLongNamesInGerman() = snap("home_edit_narrow_german", listOf(Light, LargeFont), "de-w360dp") {
@@ -87,8 +92,8 @@ class HomeShots : ScreenshotTest() {
 }
 
 @Composable
-private fun Home(state: HomeUiState, tip: Tip? = null) =
-    HomeScreen(state, onOpen = {}, onMore = {}, onSeeAll = {}, onOpenWebUi = {}, tip = tip)
+private fun Home(state: HomeUiState, tip: Tip? = null, onRefresh: (() -> Unit)? = null) =
+    HomeScreen(state, onOpen = {}, onMore = {}, onSeeAll = {}, onOpenWebUi = {}, tip = tip, onRefresh = onRefresh)
 
 @Composable
 private fun OverHome(sheet: @Composable () -> Unit) {

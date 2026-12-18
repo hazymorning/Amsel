@@ -118,7 +118,8 @@ fun MaterialScreen(
     }
 }
 
-private val TabTitleCapTop = Space.Sibling
+/** A place's big title has its capitals this far under the status bar. */
+internal val TabTitleCapTop = Space.Sibling
 
 /** The title's baseline alone, so a text action beside it never sets the header's frame. */
 private val TitleBaseline = HorizontalAlignmentLine(::min)

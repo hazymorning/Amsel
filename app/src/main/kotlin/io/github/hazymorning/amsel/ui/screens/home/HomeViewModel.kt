@@ -11,6 +11,7 @@ import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.app.MessageController
+import io.github.hazymorning.amsel.app.retryWhileOpen
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.HomeSource
@@ -24,6 +25,7 @@ import io.github.hazymorning.amsel.ui.model.SpokenWord
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -91,6 +93,8 @@ class HomeViewModel(
     // Saved, so an edit sheet restored after process death opens in edit mode again.
     private val editing = handle.getStateFlow(EDITING, editOnly)
 
+    private val refreshing = MutableStateFlow(false)
+
     private val inputs = combine(
         home.layout,
         home.items,
@@ -102,8 +106,14 @@ class HomeViewModel(
     ) { layout, items, offline, firstSyncs, speakers -> HomeInputs(layout, items, offline, firstSyncs, speakers) }
 
     val state: StateFlow<HomeUiState> =
-        combine(inputs, editing, spokenWord.distinctUntilChanged(), home.rows) { inputs, editing, held, rows ->
-            homeState(inputs, editing, mapper::media).copy(spoken = held, rows = rows)
+        combine(
+            inputs,
+            editing,
+            spokenWord.distinctUntilChanged(),
+            home.rows,
+            refreshing,
+        ) { inputs, editing, held, rows, refreshing ->
+            homeState(inputs, editing, mapper::media).copy(spoken = held, rows = rows, refreshing = refreshing)
         }.flatMapLatest { state ->
             // Only a Home with nothing to show asks the index, so no other state waits for it.
             if (state.showsNothing) libraryEmpty.map { state.copy(libraryEmpty = it) } else flowOf(state)
@@ -127,6 +137,20 @@ class HomeViewModel(
         // Asked each time editing starts, so the What sheet lists what the music services offer then. Without an
         // answer it lists Home's own options only.
         viewModelScope.launch { editing.filter { it }.collect { orNullOnFailure { home.loadRows() } } }
+    }
+
+    /** A pull at Home's top: every section anew, random albums too. */
+    fun refresh() {
+        if (!refreshing.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                home.refresh(reshuffle = true)
+            } catch (e: MaException) {
+                messages.show(R.string.home_refresh_failed, retry = retryWhileOpen(messages, ::refresh))
+            } finally {
+                refreshing.value = false
+            }
+        }
     }
 
     override fun startEditing() {

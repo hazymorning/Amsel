@@ -19,7 +19,8 @@ interface HomeSource {
 
     suspend fun edit(change: (HomeLayout) -> HomeLayout)
 
-    suspend fun refresh()
+    /** [reshuffle]: random albums anew too, as a pull at Home's top asks; else they stay while Home is in sight. */
+    suspend fun refresh(reshuffle: Boolean = false)
 
     suspend fun reloadFailed()
 }

@@ -90,6 +90,7 @@
     <string name="home_pins_removed">Angeheftetes entfernt</string>
 
     <string name="home_edit_failed">Die Startseite konnte nicht geändert werden</string>
+    <string name="home_refresh_failed">Die Startseite konnte nicht aktualisiert werden</string>
     <string name="home_edit_rename">Name des Abschnitts</string>
     <string name="home_edit_rename_action">Umbenennen</string>
     <string name="home_hide_title">Überschrift ausblenden</string>

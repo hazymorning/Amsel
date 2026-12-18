@@ -90,6 +90,7 @@
     <string name="home_pins_removed">Pins removed</string>
 
     <string name="home_edit_failed">Couldn’t change Home</string>
+    <string name="home_refresh_failed">Couldn’t refresh Home</string>
     <string name="home_edit_rename">Section name</string>
     <string name="home_edit_rename_action">Rename</string>
     <string name="home_hide_title">Hide title</string>

@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.zIndex
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Tip
-import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.components.baselineFrame
 import io.github.hazymorning.amsel.ui.components.moved
@@ -55,14 +54,14 @@ internal fun Sections(
     editor: HomeEditor,
     onResume: (MediaUi) -> Unit,
     insets: PaddingValues,
+    list: LazyListState,
     modifier: Modifier,
     tip: Tip? = null,
     onTipGone: (Tip) -> Unit = {},
     onSearch: () -> Unit = {},
     onSettings: (() -> Unit)? = null,
+    itemActions: Modifier = Modifier,
 ) {
-    val list = rememberLazyListState()
-    ScrollEdges(list)
     // The list's visible area between the bar and the dock: a carried pin scrolls it at those edges.
     var listBox by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
@@ -141,6 +140,7 @@ internal fun Sections(
                     onMoveUp = { editor.moveUp(section.id) }.takeIf { i > 0 },
                     onMoveDown = { editor.moveDown(section.id) }.takeIf { i < sections.lastIndex },
                     onArrange = { editor.arrangePins(section.id, it) },
+                    itemActions = itemActions,
                 ),
                 reorder = reorder,
                 modifier = placement,

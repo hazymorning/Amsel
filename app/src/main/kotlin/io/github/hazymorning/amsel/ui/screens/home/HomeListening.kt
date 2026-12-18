@@ -63,9 +63,10 @@ internal fun ListeningShelf(
     onMore: (MediaUi) -> Unit,
     modifier: Modifier = Modifier,
     resumes: Boolean = false,
+    itemActions: Modifier = Modifier,
 ) {
     ShelfRow(items, key = { it.key }, modifier) { item ->
-        ListeningCard(item, onClick = { onClick(item) }, onMore = { onMore(item) }, resumes = resumes)
+        ListeningCard(item, onClick = { onClick(item) }, onMore = { onMore(item) }, itemActions, resumes)
     }
 }
 

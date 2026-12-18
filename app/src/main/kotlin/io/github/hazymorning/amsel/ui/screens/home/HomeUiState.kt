@@ -125,6 +125,8 @@ data class HomeUiState(
     val spoken: SpokenWord = SpokenWord(),
     /** The rows the music services offer, for the What sheet. */
     val rows: List<RecommendationRow> = emptyList(),
+    /** A pull at Home's top is loading every section anew. */
+    val refreshing: Boolean = false,
 ) {
     val visible: List<SectionUi> = if (editing) sections else sections.filterNot { it.isEmpty }
 

@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -29,12 +30,14 @@ class ScrollEdgeState {
 
 val LocalTopEdge = staticCompositionLocalOf<ScrollEdgeState?> { null }
 
+/** Shows the status strip while content is [under] it: by default, once [state] has scrolled from its top. */
 @Composable
-fun ScrollEdges(state: ScrollableState) {
+fun ScrollEdges(state: ScrollableState, under: () -> Boolean = { state.canScrollBackward }) {
     val top = LocalTopEdge.current
+    val latest by rememberUpdatedState(under)
     LaunchedEffect(state, top) {
         if (top == null) return@LaunchedEffect
-        snapshotFlow { state.canScrollBackward }.collect { back ->
+        snapshotFlow { latest() }.collect { back ->
             top.owner = state
             top.under = back
         }
