@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.MediaItemImage
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
+import io.github.hazymorning.amsel.data.library.ProgressUpdate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -91,15 +92,44 @@ internal fun MediaItem.toHomeItem() = HomeItem(
     dynamic = isDynamic,
 )
 
-internal fun Map<SectionOption, SectionItems>.withPlace(
-    uri: String,
-    positionMs: Long,
+/**
+ * [update] wherever its item is listed. Once finished, the item leaves what lists only what is in progress: Continue
+ * listening, and each row whose key is in [inProgressRows].
+ */
+internal fun Map<SectionOption, SectionItems>.withProgress(
+    update: ProgressUpdate,
+    inProgressRows: Set<String>,
 ): Map<SectionOption, SectionItems> {
-    val listening = get(SectionOption.ContinueListening) ?: return this
-    return this + (SectionOption.ContinueListening to listening.withPlace(uri, positionMs))
+    val next = mapValues { (option, held) ->
+        held.withProgress(update, option == SectionOption.ContinueListening, inProgressRows)
+    }
+    return if (next.all { (option, held) -> held === getValue(option) }) this else next
 }
 
-internal fun SectionItems.withPlace(uri: String, positionMs: Long): SectionItems {
-    if (items.none { it.uri == uri && it.resumeMs != positionMs }) return this
-    return copy(items = items.map { if (it.uri == uri) it.copy(resumeMs = positionMs) else it })
+/** [inProgress]: [SectionItems.items] holds only what is in progress, as Continue listening does. */
+internal fun SectionItems.withProgress(
+    update: ProgressUpdate,
+    inProgress: Boolean,
+    inProgressRows: Set<String>,
+): SectionItems {
+    val shown = items.withProgress(update, inProgress)
+    val listed = rows.mapValues { (key, row) -> row.withProgress(update, key in inProgressRows) }
+    if (shown === items && listed.all { (key, row) -> row === rows.getValue(key) }) return this
+    return copy(items = shown, rows = listed)
+}
+
+/** [update] on its item, which leaves once finished where [inProgress]: the list holds only what is in progress. */
+fun List<HomeItem>.withProgress(update: ProgressUpdate, inProgress: Boolean): List<HomeItem> {
+    val changes = any {
+        it.uri == update.uri && (it.resumeMs != update.positionMs || it.fullyPlayed != update.fullyPlayed)
+    }
+    return when {
+        !changes -> this
+
+        update.fullyPlayed && inProgress -> filterNot { it.uri == update.uri }
+
+        else -> map {
+            if (it.uri == update.uri) it.copy(resumeMs = update.positionMs, fullyPlayed = update.fullyPlayed) else it
+        }
+    }
 }

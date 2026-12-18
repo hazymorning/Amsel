@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.HomeSource
 import io.github.hazymorning.amsel.data.home.SectionItems
 import io.github.hazymorning.amsel.data.home.SectionOption
+import io.github.hazymorning.amsel.data.library.ProgressUpdate
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import kotlinx.coroutines.CompletableDeferred
@@ -118,6 +119,35 @@ class SeeAllViewModelTest {
         assertEquals(listOf("B"), vm.state.value.items.map { it.title })
         // Another section's load leaves this page alone.
         home.changes.tryEmit(SectionOption.NewAlbums)
+        assertEquals(2, asks)
+    }
+
+    @Test fun aMarkShowsAtOnceAndAFinishedItemLeavesAPageOfWhatIsInProgress() {
+        val book = HomeItem("library://audiobook/7", "audiobook", "Book", durationSec = 270, resumeMs = 60_000)
+        val episode = HomeItem("library://podcast_episode/3", "podcast_episode", "Episode", durationSec = 75)
+        val progress = MutableSharedFlow<ProgressUpdate>(extraBufferCapacity = 4)
+        var asks = 0
+        fun page(inProgress: Boolean) = SeeAllViewModel(
+            SectionOption.Recommendations,
+            home,
+            {
+                asks++
+                SectionItems(listOf(book, episode))
+            },
+            mapper::media,
+            progress,
+            inProgress,
+            worker = main,
+        )
+        val started = page(inProgress = true)
+        val other = page(inProgress = false)
+        progress.tryEmit(ProgressUpdate(book.uri, fullyPlayed = false, positionMs = 135_000))
+        assertEquals(0.5f, started.state.value.items.first().progress)
+        assertEquals(0.5f, other.state.value.items.first().progress)
+        progress.tryEmit(ProgressUpdate(book.uri, fullyPlayed = true, positionMs = 0))
+        assertEquals(listOf("Episode"), started.state.value.items.map { it.title })
+        assertEquals(listOf(true, false), other.state.value.items.map { it.fullyPlayed })
+        // Shown, not asked for again: the server may not have taken the mark yet.
         assertEquals(2, asks)
     }
 

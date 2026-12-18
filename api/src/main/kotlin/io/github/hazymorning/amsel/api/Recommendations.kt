@@ -13,6 +13,13 @@ public data class RecommendationRow(
     val name: String,
 ) {
     val key: String get() = "$provider/$itemId"
+
+    /**
+     * What the user has started and not finished: Audiobookshelf's Continue listening, which the server names In
+     * progress. See docs/API-NOTES.md, "Music services' rows".
+     */
+    val inProgress: Boolean
+        get() = itemId == ABS_IN_PROGRESS && provider.substringBefore(INSTANCE_SEPARATOR) == AUDIOBOOKSHELF
 }
 
 /**
@@ -34,6 +41,13 @@ public suspend fun MaApi.recommendationItems(provider: String, itemId: String): 
 public suspend fun MaApi.latestEpisodes(): List<MediaItem> = recommendationItems(LIBRARY_ROWS, "latest_episodes")
 
 private const val LIBRARY_ROWS = "recommendations"
+
+// Audiobookshelf's own id for its shelf, which the server keeps as the row's.
+private const val ABS_IN_PROGRESS = "continue-listening"
+
+// An instance id is its music service's domain, with "--" and eight letters after it where a service can be set up
+// more than once.
+private const val INSTANCE_SEPARATOR = "--"
 
 // The server's own limit, plus the way there and back.
 private val ROW_TIMEOUT = 40.seconds

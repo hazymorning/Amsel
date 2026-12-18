@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.data.ItemPosition
+import io.github.hazymorning.amsel.data.library.ProgressUpdate
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,9 @@ class HomeRepositoryTest {
 
         var offered = emptyList<RecommendationRow>()
 
+        /** Listed by every option and row, when set. */
+        var listed: HomeItem? = null
+
         override suspend fun load(
             option: SectionOption,
             limit: Int,
@@ -51,6 +55,10 @@ class HomeRepositoryTest {
         ): SectionItems {
             asked += option
             if (option in failing) throw MaConnectionException("offline")
+            listed?.let { item ->
+                val items = listOf(item).takeUnless { option == SectionOption.Recommendations }.orEmpty()
+                return SectionItems(items, rows = rows.associate { it.key to listOf(item) })
+            }
             if (option == SectionOption.Pinned) return SectionItems(pinned.map { HomeItem(it, "album", it) })
             if (option == SectionOption.Recommendations) {
                 val mix = { row: RecommendationRow -> HomeItem("tidal://playlist/${row.itemId}", "playlist", row.name) }
@@ -138,7 +146,7 @@ class HomeRepositoryTest {
         env.repo.refresh()
         val card = { env.repo.items.value!!.getValue(SectionOption.ContinueListening).items.single() }
         val uri = card().uri
-        env.repo.place(uri, 120_000)
+        env.repo.progress(ProgressUpdate(uri, fullyPlayed = false, positionMs = 120_000))
         assertEquals(120_000L, card().resumeMs)
         // The server saves no place while it plays: a reload brings the older one.
         env.repo.playing(ItemPosition(uri, 180.0))
@@ -147,6 +155,33 @@ class HomeRepositoryTest {
         env.repo.playing(null)
         env.repo.refresh()
         assertNull(card().resumeMs)
+    }
+
+    @Test fun aFinishedBookLeavesWhatListsOnlyWhatIsInProgressAndShowsFinishedElsewhere() = withRepo { env ->
+        val book = HomeItem("library://audiobook/7", "audiobook", "The Lantern Road", durationSec = 270)
+        env.loader.listed = book
+        env.repo.load()
+        env.repo.edit { it.setRow("s4", IN_PROGRESS).setRow("s3", ADDED) }
+        env.repo.refresh()
+        val shown = { option: SectionOption -> env.repo.items.value!!.getValue(option) }
+        val places = { shown(SectionOption.Recommendations).rows.mapValues { (_, row) -> row.map { it.resumeMs } } }
+
+        env.repo.progress(ProgressUpdate(book.uri, fullyPlayed = false, positionMs = 90_000))
+        assertEquals(90_000L, shown(SectionOption.ContinueListening).items.single().resumeMs)
+        assertEquals(mapOf(IN_PROGRESS.key to listOf(90_000L), ADDED.key to listOf(90_000L)), places())
+        assertEquals(90_000L, shown(SectionOption.Everything).items.single().resumeMs)
+
+        env.repo.progress(ProgressUpdate(book.uri, fullyPlayed = true, positionMs = 0))
+        assertTrue(shown(SectionOption.ContinueListening).items.isEmpty())
+        val rows = shown(SectionOption.Recommendations).rows
+        assertTrue(rows.getValue(IN_PROGRESS.key).isEmpty())
+        assertTrue(rows.getValue(ADDED.key).single().fullyPlayed)
+        assertTrue(shown(SectionOption.Everything).items.single().fullyPlayed)
+
+        assertTrue(env.repo.listsInProgress(SectionOption.ContinueListening))
+        assertTrue(env.repo.listsInProgress(SectionOption.Recommendations, "s4"))
+        assertFalse(env.repo.listsInProgress(SectionOption.Recommendations, "s3"))
+        assertFalse(env.repo.listsInProgress(SectionOption.Everything))
     }
 
     @Test fun theNextLaunchPaintsTheSnapshotBeforeAnyRefresh() {
@@ -365,3 +400,5 @@ class HomeRepositoryTest {
 
 private val MIXES = RecommendationRow("tidal--Hx7kQ2", "custom_mixes", "Custom mixes")
 private val RADIO = RecommendationRow("tidal--Hx7kQ2", "radio_for_you", "Radio stations for you")
+private val IN_PROGRESS = RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress")
+private val ADDED = RecommendationRow("audiobookshelf--GYw84cJR", "recently-added", "Recently added")

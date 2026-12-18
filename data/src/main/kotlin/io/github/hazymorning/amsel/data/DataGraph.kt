@@ -232,12 +232,9 @@ class DataGraph(
                 }
             }
         }
-        // A book's or episode's card shows its new place, or leaves once finished or marked, before Home reloads.
-        scope.launch {
-            library.progress.collect {
-                if (it.fullyPlayed) home.finished(it.uri) else home.place(it.uri, it.positionMs)
-            }
-        }
+        // A book or an episode shows its new place on Home, or leaves what is in progress once finished or marked,
+        // before Home reloads.
+        scope.launch { library.progress.collect(home::progress) }
         // The speakers get a collector of their own: the library writes item events to its index and falls
         // behind during a provider sync's burst of events, and a pause must not wait for that.
         scope.launch { session.client.events.collect { speakers.onEvent(it) } }

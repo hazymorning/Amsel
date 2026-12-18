@@ -152,7 +152,15 @@ fun SeeAllRoute(
 ) {
     val graph = LocalContext.current.graph
     val viewModel = viewModel {
-        SeeAllViewModel(option, graph.data.home, { graph.data.home.all(it, SEE_ALL, section) }, graph.mapper::media)
+        val home = graph.data.home
+        SeeAllViewModel(
+            option,
+            home,
+            { home.all(it, SEE_ALL, section) },
+            graph.mapper::media,
+            progress = graph.data.library.progress,
+            inProgress = home.listsInProgress(option, section),
+        )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current

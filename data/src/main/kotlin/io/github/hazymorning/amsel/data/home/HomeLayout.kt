@@ -25,6 +25,9 @@ data class HomeSection(
     val row: RecommendationRow? = null,
 ) {
     val showsTitle: Boolean get() = titled ?: (option != SectionOption.Search)
+
+    /** Lists only what is in progress, which an item leaves once finished. */
+    val inProgress: Boolean get() = option == SectionOption.ContinueListening || row?.inProgress == true
 }
 
 /**

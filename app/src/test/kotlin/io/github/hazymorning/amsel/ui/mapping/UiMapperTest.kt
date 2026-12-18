@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.ui.mapping
 
+import io.github.hazymorning.amsel.api.AUDIOBOOKSHELF
 import io.github.hazymorning.amsel.api.ImageUrls
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.MediaItem
@@ -15,7 +16,6 @@ import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.data.PositionAnchor
 import io.github.hazymorning.amsel.data.QueueState
-import io.github.hazymorning.amsel.data.downloads.DownloadRepository
 import io.github.hazymorning.amsel.data.home.HomeItem
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.playback.snapshotOf
@@ -173,7 +173,7 @@ class UiMapperTest {
         val local = queue("2.11", name)
         val item = local.currentItem ?: error("no item")
         val media = item.mediaItem ?: error("no media")
-        val mapping = ProviderMapping("li_8xq2", DownloadRepository.AUDIOBOOKSHELF, "audiobookshelf--Vw3pQe7s")
+        val mapping = ProviderMapping("li_8xq2", AUDIOBOOKSHELF, "audiobookshelf--Vw3pQe7s")
         val abs = local.copy(currentItem = item.copy(mediaItem = media.copy(providerMappings = listOf(mapping))))
         fun actions(queue: PlayerQueue): List<ItemAction> {
             val target = nowPlaying(queue).moreTarget() as ActionTarget.Media

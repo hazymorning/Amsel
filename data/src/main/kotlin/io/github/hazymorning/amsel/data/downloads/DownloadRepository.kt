@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.data.downloads
 
+import io.github.hazymorning.amsel.api.AUDIOBOOKSHELF
 import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.MediaType
@@ -234,17 +235,13 @@ class DownloadRepository(
     }
 
     companion object {
-        const val AUDIOBOOKSHELF = "audiobookshelf"
         private const val RETRIES = 6
         private const val RETRY_MS = 2_000L
         private const val SHOW_EVERY = 512L * 1024
     }
 }
 
-private val MediaItem.audiobookshelf get() = providerMappings.firstOrNull {
-    it.providerDomain ==
-        DownloadRepository.AUDIOBOOKSHELF
-}
+private val MediaItem.audiobookshelf get() = providerMappings.firstOrNull { it.providerDomain == AUDIOBOOKSHELF }
 
 val MediaItem.downloadable: Boolean
     get() = audiobookshelf != null &&
