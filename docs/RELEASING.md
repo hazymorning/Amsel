@@ -4,10 +4,24 @@
    against both Music Assistant servers in Docker too. CI then passes the first time; a failed run
    sends a mail.
 2. Write `release/NOTES.md`: a heading with the release's name, short (two or three words), from a
-   bird's life, its own and with some character ("Nesting luck"), then under the headings `## New`,
-   `## Better` and `## Fixed` (only those with something in them) a few short lines in everyday
-   language, as any app's release notes read: only what people using the app will notice, each line
-   a whole sentence they understand at once.
+   bird's life, its own and with some character ("Nesting luck"), then under `## New`, `## Better`
+   and `## Fixed` (only those with something in them, in that order) at most three lines each: what
+   changed in the app, said in general, one short sentence of ten words at most, never to the reader
+   ("you") and without details (no colon, no list of what is meant). `scripts/release/check-notes.sh`
+   checks this, in `scripts/check.sh lint` and before the Release workflow drafts. 1.10's, for one:
+
+   ```
+   # First flight
+
+   ## New
+
+   - More choices for what Home shows.
+   - Playing without asking first, as an option in Settings.
+
+   ## Better
+
+   - Easier editing of Home.
+   ```
 3. Set `release/VERSION` to the new version, through the pull request, so it reaches `main`.
    Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`; the first number goes up only
    on purpose. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
