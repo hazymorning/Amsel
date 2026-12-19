@@ -231,6 +231,22 @@ class MaApiTest {
         }
     }
 
+    // [live] 2.11.0b7 sorts by favorite_timestamp; 2.10.9 ignores it and changes timestamp_modified on a like.
+    @Test fun `favourite songs come newest like first`() = listOf("2.10", "2.11").forEach { v ->
+        withFakeApi(v, { _, _ -> listOf(FakeMaServer.recorded(v, "music_tracks_library_items")) }) { api, fake ->
+            assertTrue(api.favorites(MediaType.Track, limit = 13).isNotEmpty())
+            val args = fake.args("music/tracks/library_items")
+            assertEquals("true", args["favorite"]!!.jsonPrimitive.content)
+            assertFalse(args.containsKey("played_only"))
+            if (v == "2.10") {
+                assertEquals("timestamp_modified_desc", args["order_by"]!!.jsonPrimitive.content)
+            } else {
+                assertEquals("favorite_timestamp", args["sort_field"]!!.jsonPrimitive.content)
+                assertEquals("desc", args["sort_direction"]!!.jsonPrimitive.content)
+            }
+        }
+    }
+
     @Test fun `recently played asks for the kinds Home shows`() = withFakeApi("2.11", { _, _ ->
         listOf(FakeMaServer.recorded("2.11", "music_recently_played_items"))
     }) { api, fake ->

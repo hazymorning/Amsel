@@ -63,7 +63,7 @@ fun FollowScreen(
                         stringResource(R.string.settings_follow_detail),
                         on,
                         shape,
-                        onFollowChange,
+                        onChange = onFollowChange,
                     )
                 }
             }

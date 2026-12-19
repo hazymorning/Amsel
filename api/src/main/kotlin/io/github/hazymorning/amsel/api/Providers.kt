@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 public data class Provider(
     val domain: String,
+    @SerialName("instance_id") val instanceId: String = domain,
+    /** As the user named this instance of it, such as "Tidal" or "Local files". */
+    val name: String = "",
     val type: String = "",
     val available: Boolean = true,
     @SerialName("supported_features") val supportedFeatures: List<String> = emptyList(),

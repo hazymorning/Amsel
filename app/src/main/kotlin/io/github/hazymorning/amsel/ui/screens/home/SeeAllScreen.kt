@@ -40,7 +40,7 @@ import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.secondLine
 import io.github.hazymorning.amsel.ui.model.twoLines
 import io.github.hazymorning.amsel.ui.navigation.Navigator
-import io.github.hazymorning.amsel.ui.navigation.rememberOpenItem
+import io.github.hazymorning.amsel.ui.navigation.rememberOpenInList
 import io.github.hazymorning.amsel.ui.rememberRetry
 import io.github.hazymorning.amsel.ui.theme.Space
 
@@ -106,6 +106,7 @@ private val SectionSource.glyph: Int
     get() = when (this) {
         SectionSource.Pinned -> R.drawable.ic_pin
         SectionSource.RecentlyPlayed, SectionSource.Albums, SectionSource.Recommendations -> R.drawable.ic_album
+        SectionSource.Songs -> R.drawable.ic_track
         SectionSource.Playlists -> R.drawable.ic_playlist
         SectionSource.Artists -> R.drawable.ic_artist
         SectionSource.Radio -> R.drawable.ic_radio
@@ -164,10 +165,11 @@ fun SeeAllRoute(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current
+    val open = rememberOpenInList(navigator, asks = true)
     SeeAllScreen(
         state = state,
         onBack = { navigator.back() },
-        onOpen = rememberOpenItem(navigator, asks = true),
+        onOpen = { open(it, state.items) },
         onMore = { actions.more(ActionTarget.Media(it)) },
         onRetry = rememberRetry(viewModel::retry),
         named = title,

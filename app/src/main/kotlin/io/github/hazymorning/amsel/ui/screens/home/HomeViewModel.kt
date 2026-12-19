@@ -62,7 +62,8 @@ interface HomeEditor {
 
     fun remove(id: String) {}
 
-    fun add() {}
+    /** A section of [option], or of a music service's [row], at Home's end. */
+    fun add(option: SectionOption, row: RecommendationRow? = null) {}
 
     /** The default sections again; the pins are kept. */
     fun reset() {}
@@ -181,7 +182,7 @@ class HomeViewModel(
 
     override fun remove(id: String) = editSection(id, R.string.home_section_removed) { it.remove(id) }
 
-    override fun add() = edit { it.add() }
+    override fun add(option: SectionOption, row: RecommendationRow?) = edit { it.add(option, row) }
 
     override fun reset() = edit { it.reset() }
 

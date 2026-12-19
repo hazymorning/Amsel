@@ -48,6 +48,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     followSpeakers: List<FollowSpeaker> = emptyList(),
     onFollow: () -> Unit = {},
+    onAskBeforePlayingChange: (Boolean) -> Unit = {},
     onVolumeLimitChange: (Int) -> Unit = {},
     onSleepTimer: () -> Unit = {},
     hintsOff: Set<String> = emptySet(),
@@ -103,6 +104,16 @@ fun SettingsScreen(
                 }
             }
             SettingsGroup(stringResource(R.string.settings_playback), above = BetweenGroups) {
+                row { shape ->
+                    ToggleRow(
+                        stringResource(R.string.settings_ask_before_playing),
+                        stringResource(R.string.settings_ask_before_playing_detail),
+                        state.askBeforePlaying,
+                        shape,
+                        glyph = R.drawable.ic_tap,
+                        onChange = onAskBeforePlayingChange,
+                    )
+                }
                 row { shape ->
                     SettingRow(
                         stringResource(R.string.settings_follow),
@@ -278,6 +289,7 @@ fun SettingsRoute(navigator: Navigator, modifier: Modifier = Modifier, asPlace: 
         onSignOut = viewModel::onSignOut,
         followSpeakers = rememberFollowSpeakers(),
         onFollow = { navigator.open(Route.Follow) },
+        onAskBeforePlayingChange = viewModel::onAskBeforePlayingChange,
         onVolumeLimitChange = viewModel::onVolumeLimitChange,
         onSleepTimer = { navigator.open(Route.SleepTimer) },
         hintsOff = prefs?.hintsOff.orEmpty(),

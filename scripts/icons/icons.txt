@@ -87,3 +87,4 @@ volume_low          speaker-low
 offline             wifi-slash
 
 tip                 lightbulb
+tap                 hand-tap

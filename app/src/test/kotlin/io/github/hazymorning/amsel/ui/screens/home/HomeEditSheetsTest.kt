@@ -12,9 +12,12 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -51,10 +54,11 @@ class HomeEditSheetsTest {
         }
     }
 
-    @Test fun theSheetOpensWithItsChosenRowInItsMiddle() {
+    @Test fun theSheetOpensWithItsChosenRowInTheMiddleOfTheList() {
         show(SectionOption.FavoriteAlbums)
         val row = compose.onNodeWithText("Favourite albums").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertEquals((SHEET / 2).value, ((row.top + row.bottom) / 2).value, 1f)
+        val list = compose.onNode(hasScrollAction()).getUnclippedBoundsInRoot()
+        assertEquals(((list.top + list.bottom) / 2).value, ((row.top + row.bottom) / 2).value, 1f)
     }
 
     @Test fun theLastChoiceOpensWholeAboveTheSheetsFoot() {
@@ -69,12 +73,21 @@ class HomeEditSheetsTest {
         compose.onNodeWithText("What to show").assertIsDisplayed()
     }
 
-    @Test fun everyLineUnderTheTitleIsAChoice() {
+    @Test fun everyLineUnderTheFieldIsAChoiceOrTheNameOfItsGroup() {
         show(SectionOption.Everything)
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .assertCountEquals(SectionOption.entries.size - 1)
-        compose.onAllNodes(isHeading()).assertCountEquals(1)
+        compose.onAllNodes(isHeading()).assertCountEquals(1 + WhatGroup.entries.size)
         compose.onNodeWithText("New albums").assertExists()
+    }
+
+    @Test fun typingKeepsTheChoicesThatHoldEveryWord() {
+        show(SectionOption.Everything)
+        compose.onNode(hasSetTextAction()).performTextInput("song")
+        compose.onNodeWithText("Recently played songs").assertIsDisplayed()
+        compose.onNodeWithText("New albums").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("zzz")
+        compose.onNodeWithText("Nothing found for “zzz”", substring = true).assertExists()
     }
 
     @Test fun theMusicServicesRowsFollowAndTheChosenStaysWhenNoLongerOffered() {
@@ -90,7 +103,7 @@ class HomeEditSheetsTest {
         compose.onNodeWithText("Flow").assertIsSelected().assertIsDisplayed()
         compose.onNodeWithText("Custom mixes").assertIsNotSelected()
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-            .assertCountEquals(WhatGroups.flatten().count { it.isOffered(SpokenWord()) } + 2)
+            .assertCountEquals(WhatGroup.entries.flatMap { it.options }.count { it.isOffered(SpokenWord()) } + 2)
     }
 
     // As short as the How sheet gets held sideways at a large type size: it scrolls to its last layout.

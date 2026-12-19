@@ -190,6 +190,9 @@ internal val IconBoundsTable: Map<Int, GlyphBounds> by lazy {
         R.drawable.ic_tip to GlyphBounds(40.0f, 16.0f, 216.0f, 240.0f, mirrored = false),
         R.drawable.ic_tip_bold to GlyphBounds(36.0f, 12.0f, 220.0f, 244.0f, mirrored = false),
         R.drawable.ic_tip_light to GlyphBounds(42.0f, 18.0f, 214.0f, 238.0f, mirrored = false),
+        R.drawable.ic_tap to GlyphBounds(32.0f, 16.0f, 224.0f, 232.4f, mirrored = false),
+        R.drawable.ic_tap_bold to GlyphBounds(28.0f, 12.0f, 228.0f, 236.2f, mirrored = false),
+        R.drawable.ic_tap_light to GlyphBounds(33.9f, 18.0f, 222.0f, 230.0f, mirrored = false),
     )
 }
 
@@ -257,5 +260,6 @@ internal val IconWeightsTable: Map<Int, IconWeights> by lazy {
         R.drawable.ic_volume_low to IconWeights(R.drawable.ic_volume_low_bold, R.drawable.ic_volume_low_light),
         R.drawable.ic_offline to IconWeights(R.drawable.ic_offline_bold, R.drawable.ic_offline_light),
         R.drawable.ic_tip to IconWeights(R.drawable.ic_tip_bold, R.drawable.ic_tip_light),
+        R.drawable.ic_tap to IconWeights(R.drawable.ic_tap_bold, R.drawable.ic_tap_light),
     )
 }

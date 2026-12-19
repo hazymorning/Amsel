@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -79,6 +75,9 @@ internal fun Section(
     reorder: ReorderState,
     modifier: Modifier = Modifier,
     home: DragScrollArea? = null,
+    /** In Edit Home, its title is a field taking a new name. */
+    renaming: Boolean = false,
+    onRenaming: (Boolean) -> Unit = {},
 ) {
     val title = section.heading()
     if (!editing) {
@@ -104,7 +103,6 @@ internal fun Section(
     }
     val band = MaterialTheme.colorScheme.surfaceContainerLow
     val haptics = LocalHapticFeedback.current
-    var renaming by remember { mutableStateOf(false) }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
     val moves = listOfNotNull(
@@ -134,7 +132,7 @@ internal fun Section(
                     title,
                     section.titled,
                     renaming,
-                    onRenaming = { renaming = it },
+                    onRenaming,
                     actions.onRename,
                     moves,
                     onMore = actions.onSectionMore,

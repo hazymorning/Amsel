@@ -31,6 +31,23 @@ class RecommendationsApiTest {
         assertEquals("tidal--Hx7kQ2/custom_mixes_1", rows.single().key)
     }
 
+    @Test fun `a row carries the name its service goes by`() = withFakeApi("2.11", { command, _ ->
+        val tidal = JsonObject(
+            mapOf(
+                "domain" to JsonPrimitive("tidal"),
+                "instance_id" to JsonPrimitive("tidal--Hx7kQ2"),
+                "name" to JsonPrimitive("Tidal"),
+                "type" to JsonPrimitive("music"),
+            ),
+        )
+        when (command) {
+            "providers" -> listOf(FakeMaServer.result(JsonArray(listOf(tidal))))
+            else -> listOf(FakeMaServer.result(JsonArray(listOf(mixes))))
+        }
+    }) { api, _ ->
+        assertEquals("Tidal", api.recommendationRows().single().serviceName)
+    }
+
     @Test fun `Audiobookshelf's Continue listening is the one row of what is in progress`() {
         // As 2.10.9 and 2.11.0b7 name it, under an instance id of the domain and eight letters, or the domain alone.
         assertTrue(RecommendationRow("audiobookshelf--GYw84cJR", "continue-listening", "In progress").inProgress)

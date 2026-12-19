@@ -117,7 +117,7 @@ private fun Shell(
         bar = bar,
         slots = ShellSlots(
             screen = { _, _ ->
-                if (home != null) HomeScreen(home, {}, {}, {}, {}, onSettings = {}) else Library(rows, playing)
+                if (home != null) HomeScreen(home, { _, _ -> }, {}, {}, {}, onSettings = {}) else Library(rows, playing)
             },
             nowPlaying = { onClose, _ ->
                 NowPlayingScreen(

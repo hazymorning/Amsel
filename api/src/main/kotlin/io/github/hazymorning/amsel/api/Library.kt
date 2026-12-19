@@ -47,6 +47,21 @@ public suspend fun MaApi.mostPlayed(type: MediaType, limit: Int): List<MediaItem
     }
 }
 
+/** The caller's latest likes first; before schema 86 the last change to an item stands in for its like. */
+public suspend fun MaApi.favorites(type: MediaType, limit: Int): List<MediaItem> {
+    val typedSort = typedSort()
+    return list("music/${type.plural}/library_items", MediaItem.serializer()) {
+        put("limit", limit)
+        put("favorite", true)
+        albumArtistsOnly(type)
+        if (typedSort) {
+            putSort(field = "favorite_timestamp", direction = "desc", typed = true)
+        } else {
+            putSort(field = "timestamp_modified", direction = "desc", typed = false)
+        }
+    }
+}
+
 public suspend fun MaApi.libraryCount(type: MediaType, favoritesOnly: Boolean = false): Int {
     val count = client.call(
         "music/${type.plural}/count",

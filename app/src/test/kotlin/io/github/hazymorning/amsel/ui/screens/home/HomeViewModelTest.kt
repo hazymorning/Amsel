@@ -387,21 +387,21 @@ class HomeViewModelTest {
         vm.moveDown("s2")
         vm.move("s4", 0)
         vm.remove("s1")
-        vm.add()
+        vm.add(SectionOption.FavoriteSongs)
         val expected = classicLayout()
             .setOption("s4", SectionOption.FavoriteAlbums)
             .setLayout("s4", SectionLayout.List)
             .moveDown("s2")
             .move("s4", 0)
             .remove("s1")
-            .add()
+            .add(SectionOption.FavoriteSongs)
         assertEquals(expected, home.layout.value)
         assertEquals(expected.sections.map { it.id }, vm.state.value.sections.map { it.id })
     }
 
     @Test fun homeGoesOnTakingSectionsPastSix() = runTest {
         val vm = subscribed(FakeHome(items = snapshot))
-        repeat(4) { vm.add() }
+        repeat(4) { vm.add(SectionOption.Everything) }
         assertEquals(8, vm.state.value.sections.size)
     }
 

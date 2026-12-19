@@ -56,11 +56,9 @@ data class HomeLayout(
     fun rows(section: String? = null): List<RecommendationRow> =
         sections.filter { section == null || it.id == section }.mapNotNull { it.row }.distinctBy { it.key }
 
-    fun add(): HomeLayout {
-        val used = sections.map { it.option }.toSet()
-        val option = SUGGESTED.firstOrNull { it !in used } ?: SUGGESTED.first()
-        return copy(sections = sections + HomeSection(nextId(), option, SectionLayout.Row))
-    }
+    /** A section of [option], or of a music service's [row], after the last one. */
+    fun add(option: SectionOption, row: RecommendationRow? = null): HomeLayout =
+        copy(sections = sections + HomeSection(nextId(), option, SectionLayout.Row, row = row))
 
     fun remove(id: String): HomeLayout = copy(sections = sections.filterNot { it.id == id })
 
@@ -188,16 +186,6 @@ data class HomeLayout(
         // came, it is read as all stations.
         private val FAVOURITE_STATIONS_AS_THEY_CAME =
             HomeSection("s7", SectionOption.FavoriteStations, SectionLayout.Small)
-
-        private val SUGGESTED = listOf(
-            SectionOption.Everything,
-            SectionOption.YourPlaylists,
-            SectionOption.FavoriteAlbums,
-            SectionOption.TopArtists,
-            SectionOption.SmartPlaylists,
-            SectionOption.NewAlbums,
-            SectionOption.AllStations,
-        )
 
         /**
          * The defaults when nothing is stored or it cannot be read. A section this version does not know (a newer

@@ -39,6 +39,8 @@
     <string name="settings_sleep_shake_detail">Schütteln setzt einen laufenden Timer auf die volle Dauer zurück</string>
     <string name="settings_sleep_on_play">Mit der Wiedergabe starten</string>
     <string name="settings_sleep_on_play_detail">Stellt den Timer bei jedem Start der Wiedergabe</string>
+    <string name="settings_ask_before_playing">Vor dem Abspielen fragen</string>
+    <string name="settings_ask_before_playing_detail">Sender, Titel und Folgen auf der Startseite spielen erst nach einer Bestätigung</string>
     <string name="settings_volume_limit">Lautstärkegrenze</string>
     <string name="settings_volume_limit_detail">Lauter als diese Grenze wird ein Lautsprecher nur, wenn du es beim Einstellen der Lautstärke bestätigst. Die Lautstärketasten des Handys gehen nicht darüber hinaus.</string>
     <string name="settings_follow">Der Musik folgen</string>

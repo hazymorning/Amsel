@@ -41,6 +41,7 @@ class SettingsViewModel(
     private val saveVolumeLimit: suspend (Int) -> Unit = {},
     private val saveLookForUpdates: suspend (Boolean) -> Unit = {},
     private val saveDownloadOnWifi: suspend (Boolean) -> Unit = {},
+    private val saveAskBeforePlaying: suspend (Boolean) -> Unit = {},
     private val signOutAndForget: suspend () -> Unit,
     private val messages: MessageController,
     private val appScope: CoroutineScope,
@@ -80,6 +81,9 @@ class SettingsViewModel(
 
     fun onDownloadOnWifiChange(on: Boolean): Unit =
         save(again = { onDownloadOnWifiChange(on) }) { saveDownloadOnWifi(on) }
+
+    fun onAskBeforePlayingChange(on: Boolean): Unit =
+        save(again = { onAskBeforePlayingChange(on) }) { saveAskBeforePlaying(on) }
 
     private fun save(again: () -> Unit, undo: () -> Unit = {}, write: suspend () -> Unit) {
         viewModelScope.launch {
@@ -142,6 +146,7 @@ internal fun settingsState(
         volumeLimit = stored.volumeLimit,
         lookForUpdates = stored.lookForUpdates,
         downloadOnWifi = stored.downloadOnWifi,
+        askBeforePlaying = stored.askBeforePlaying,
     )
 }
 
@@ -163,6 +168,7 @@ data class SettingsUiState(
     val volumeLimit: Int = 0,
     val lookForUpdates: Boolean = false,
     val downloadOnWifi: Boolean = true,
+    val askBeforePlaying: Boolean = true,
     val connection: ServerStatus = ServerStatus.Connected,
 )
 
@@ -183,6 +189,7 @@ internal fun rememberSettingsViewModel(): SettingsViewModel {
             saveVolumeLimit = data.prefs::setVolumeLimit,
             saveLookForUpdates = data.prefs::setLookForUpdates,
             saveDownloadOnWifi = data.prefs::setDownloadOnWifi,
+            saveAskBeforePlaying = data.prefs::setAskBeforePlaying,
             // The data graph forgets the server's data once the session has ended.
             signOutAndForget = data.session::signOut,
             messages = graph.messages,

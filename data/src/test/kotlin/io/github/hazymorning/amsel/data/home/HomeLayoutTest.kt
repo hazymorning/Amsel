@@ -127,7 +127,7 @@ class HomeLayoutTest {
     }
 
     @Test fun continueListeningIsOfferedToAHomeOfAnyLength() {
-        val long = generateSequence(home) { it.add() }.elementAt(8).copy(listeningOffered = false)
+        val long = generateSequence(home) { it.add(Everything) }.elementAt(8).copy(listeningOffered = false)
         val offered = long.offerListening()
         assertEquals(ContinueListening, offered.sections.first().option)
         assertEquals(long.sections, offered.sections.drop(1))
@@ -140,25 +140,23 @@ class HomeLayoutTest {
         assertEquals(SectionSource.RecentlyPlayed, Everything.source)
     }
 
-    @Test fun addingOffersSomethingNotOnHomeYetAsARow() {
-        val added = home.add()
-        val section = added.sections.last()
-        assertEquals(SectionOption.YourPlaylists, section.option)
-        assertEquals(Row, section.layout)
-        assertEquals("s5", section.id)
-        assertEquals(SectionOption.FavoriteAlbums, added.add().sections.last().option)
+    @Test fun addingPutsTheChosenOptionAfterTheLastSectionAsARow() {
+        val added = home.add(SectionOption.RecentSongs)
+        assertEquals(HomeSection("s5", SectionOption.RecentSongs, Row), added.sections.last())
+        assertEquals(home.sections, added.sections.dropLast(1))
+        val mixes = RecommendationRow("tidal--1", "mixes", "Your mixes")
+        val row = added.add(SectionOption.Recommendations, mixes).sections.last()
+        assertEquals(HomeSection("s6", SectionOption.Recommendations, Row, row = mixes), row)
     }
 
     @Test fun homeTakesAsManySectionsAsThePersonAdds() {
-        val long = generateSequence(home) { it.add() }.elementAt(12)
+        val long = generateSequence(home) { it.add(Everything) }.elementAt(12)
         assertEquals(home.sections.size + 12, long.sections.size)
         assertEquals(long.ids().distinct(), long.ids())
-        // Every suggestion is on Home by then: the first of them comes again.
-        assertEquals(SectionOption.Everything, long.sections.last().option)
     }
 
     @Test fun newIdsNeverRepeatOneInUse() {
-        val gap = home.remove("s2").add()
+        val gap = home.remove("s2").add(Everything)
         assertEquals(listOf("s1", "s3", "s4", "s2"), gap.ids())
     }
 
@@ -310,7 +308,7 @@ class HomeLayoutTest {
     }
 
     @Test fun aNewSectionOfPinsTakesNoSectionAway() {
-        val long = home.remove("s1").add().add().add()
+        val long = home.remove("s1").add(Everything).add(NewAlbums).add(AllStations)
         val pinned = long.pinToNew("library://album/1", "Mine")
         assertEquals(Pinned, pinned.sections.first().option)
         assertEquals(long.sections, pinned.sections.drop(1))
@@ -334,7 +332,7 @@ class HomeLayoutTest {
     }
 
     @Test fun storedLayoutsReadBackTheSame() {
-        val edited = home.add().setLayout("s3", List).move("s4", 0).pin("library://radio/1", "s1")
+        val edited = home.add(SectionOption.TopSongs).setLayout("s3", List).move("s4", 0).pin("library://radio/1", "s1")
         assertEquals(edited, HomeLayout.decode(edited.encode()))
     }
 

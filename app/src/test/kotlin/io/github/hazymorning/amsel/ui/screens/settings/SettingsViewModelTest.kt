@@ -120,6 +120,28 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test fun homeAsksBeforePlayingUntilTurnedOff() = runTest {
+        assertEquals(true, settingsState(null, anna, address, annaUser, null, "0.1.0").askBeforePlaying)
+        val saved = mutableListOf<Boolean>()
+        val vm = SettingsViewModel(
+            session = session,
+            address = MutableStateFlow(address),
+            user = user,
+            prefs = prefs,
+            saveTheme = {},
+            saveAskBeforePlaying = { saved += it },
+            signOutAndForget = {},
+            messages = messages,
+            appScope = backgroundScope,
+            appVersion = "0.1.0",
+        )
+        shown(vm)
+        vm.onAskBeforePlayingChange(false)
+        assertEquals(listOf(false), saved)
+        prefs.value = stored.copy(askBeforePlaying = false)
+        assertEquals(false, vm.state.value.askBeforePlaying)
+    }
+
     @Test fun aThemeThatCannotBeSavedGoesBackAndSaysSo() = runTest {
         prefs.emit(stored)
         saveTheme = { throw IOException("disk full") }
