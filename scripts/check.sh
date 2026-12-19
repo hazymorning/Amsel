@@ -12,7 +12,7 @@ failed=()
 for part in "$@"; do
   echo "== $part" >&2
   case "$part" in
-    lint) ./gradlew ktlintCheck lintDebug ;;
+    lint) scripts/release/check-notes.sh && ./gradlew ktlintCheck lintDebug ;;
     tests) ./gradlew testDebugUnitTest test :sendspin:testAndroidHostTest verifyRoborazziDebug ;;
     budgets) ./gradlew :app:checkBudgets ;;
     apk) ./gradlew :app:assembleDebug ;;

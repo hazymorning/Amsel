@@ -22,7 +22,8 @@ Design: `docs/DESIGN.md`. Architecture: `docs/ARCHITECTURE.md`. Server behaviour
   Requirements, Installation, Privacy and Security, and small at its foot the blackbird's line.
 - Every release has a short name of its own with some character, from a bird's life, the heading of
   `release/NOTES.md`, a version counted from 1.0 (1.1, 1.2, …), and is titled "Nesting luck • 1.1";
-  its notes are a few short, plain lines under New, Better and Fixed (`docs/RELEASING.md`).
+  its notes are at most three short, general lines under each of New, Better and Fixed, never to the
+  reader and without details (`docs/RELEASING.md`, checked by `scripts/release/check-notes.sh`).
 
 ## How decisions are made
 
