@@ -142,7 +142,8 @@ internal fun WhatSheetContent(
     val placed = Modifier.onPlaced {
         chosenMiddle.intValue = (it.positionInParent().y + it.size.height / 2f).roundToInt()
     }
-    val betweenGroups = (Space.S8 - rowGlyphBottom(RowLead.None, twoLines = false)).coerceAtLeast(Space.S1)
+    // Groups visible (principle 3): a label's capitals 64 under the row before, clearly more than rows' own 45.
+    val betweenGroups = Space.S16 - rowGlyphBottom(RowLead.None, twoLines = false)
     val toRows = headerToRow(RowLead.None, twoLines = false)
     Column(Modifier.fillMaxWidth()) {
         SheetHeader(title)

@@ -401,17 +401,9 @@ class HomeScreenTest {
         assertEquals(listOf("add TopSongs"), editor.calls)
     }
 
-    @Test fun homeEndsWithAVisibleWayToEditIt() {
-        val editor = Recorder()
-        show(HomeSample.home, editor)
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Edit Home"))
-        compose.onNodeWithText("Edit Home").performClick()
-        assertEquals(listOf("start"), editor.calls)
-    }
-
     @Test fun editHomeSaysWhatATapAndAHoldOnATitleDo() {
         show(HomeSample.editing, Recorder())
-        compose.onNodeWithText("Tap a title to rename it. Hold and drag it to move the section.").assertIsDisplayed()
+        compose.onNodeWithText("Tap a heading to rename it. Hold and drag it to move the section.").assertIsDisplayed()
     }
 
     @Test fun aSectionsActionsRenameIt() {

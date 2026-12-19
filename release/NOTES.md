@@ -10,5 +10,5 @@
 
 - Choosing what a section shows is easier: a search at the top and clear groups, each music service under its own name.
 - Add section asks first what the new section should show.
-- Edit Home is now also at the end of Home, and tells you how to rename and move sections.
+- Edit Home tells you how to rename and move sections, and a section's menu can rename it too.
 - A song on Home plays on with the songs after it.

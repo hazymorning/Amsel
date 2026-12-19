@@ -56,9 +56,11 @@ data class HomeLayout(
     fun rows(section: String? = null): List<RecommendationRow> =
         sections.filter { section == null || it.id == section }.mapNotNull { it.row }.distinctBy { it.key }
 
-    /** A section of [option], or of a music service's [row], after the last one. */
-    fun add(option: SectionOption, row: RecommendationRow? = null): HomeLayout =
-        copy(sections = sections + HomeSection(nextId(), option, SectionLayout.Row, row = row))
+    /** A section of [option], or of a music service's [row], after the last one, laid out as a new Home has it. */
+    fun add(option: SectionOption, row: RecommendationRow? = null): HomeLayout {
+        val layout = DEFAULT_SECTIONS.firstOrNull { it.option == option }?.layout ?: SectionLayout.Row
+        return copy(sections = sections + HomeSection(nextId(), option, layout, row = row))
+    }
 
     fun remove(id: String): HomeLayout = copy(sections = sections.filterNot { it.id == id })
 
