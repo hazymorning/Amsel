@@ -18,8 +18,8 @@ Design: `docs/DESIGN.md`. Architecture: `docs/ARCHITECTURE.md`. Server behaviour
 - Commit messages: short imperative subject; a body only when it adds information.
 - Docs stay short and factual. The README is the owner's: the header (`docs/design/readme`, drawn
   by `scripts/design/readme-header.py`), what Amsel is, four screens in GitHub's light or dark
-  theme (laid out by `scripts/design/readme-screens.py`), the ideas behind it, and small at its foot
-  the blackbird's line.
+  theme (laid out by `scripts/design/readme-screens.py`), the ideas behind it, the toggles Features,
+  Requirements, Installation, Privacy and Security, and small at its foot the blackbird's line.
 - Every release has a short name of its own with some character, from a bird's life, the heading of
   `release/NOTES.md`, a version counted from 1.0 (1.1, 1.2, …), and is titled "Nesting luck • 1.1";
   its notes are a few short, plain lines under New, Better and Fixed (`docs/RELEASING.md`).
