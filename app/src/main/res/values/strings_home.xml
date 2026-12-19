@@ -40,7 +40,7 @@
     <string name="home_layout_list">List</string>
 
     <string name="home_edit">Edit Home</string>
-    <string name="home_edit_hint">Tap a title to rename it. Hold and drag it to move the section.</string>
+    <string name="home_edit_hint">Tap a heading to rename it. Hold and drag it to move the section.</string>
     <string name="home_edit_short">Edit</string>
     <string name="home_edit_done">Done</string>
     <string name="home_edit_sentence">Show %1$s as %2$s</string>

@@ -206,8 +206,7 @@ covers, the smart playlists in covers and the stations in small covers, each hid
 its top loads every section anew, random albums too (Pull to refresh). TalkBack, which cannot pull,
 finds Refresh on every heading and item; Edit Home has neither. A long
 press on a section's title, or on any free spot (as on the phone's home screen; a cover keeps its
-own long press), opens Edit Home, as Edit Home at Home's end does, the control those presses repeat,
-and Settings' Home row as a page of its own. A section whose
+own long press), opens Edit Home, as Settings' Home row does as a page of its own. A section whose
 title is hidden stands 32 under the one before, not a heading's room. Edit Home names itself in a slim bar with Done and
 opens with one sentence (Body Medium, secondary) on what a tap and a held press on a title do, 32 over the first title's
 capitals. There a section is its title, its sentence and ⋯
@@ -215,7 +214,8 @@ capitals. There a section is its title, its sentence and ⋯
 up, and in a section of pins a held press on a pin picks the pin up, the others making way; TalkBack
 moves both through their actions. What a section shows is chosen in a sheet whose search field stays over the list and
 keeps the choices that hold every word typed: Home's choices under their groups' names (General, Songs, Playlists,
-Albums, Artists, Radio, Audiobooks and podcasts) and,
+Albums, Artists, Radio, Audiobooks and podcasts; each a group label whose capitals stand 64 under the row before, far
+more than rows stand apart, its rows under it as under a heading) and,
 after them, the rows the music services offer, such as Tidal's mixes, under each service's name, by the
 names Music Assistant gives them; such a section takes its row's name for a title, and a row no longer
 offered stays listed while a section shows it. Cards given a choice that may hold more than books and episodes become big covers. A section of pins shows every pin there, so each can be put in its
@@ -223,11 +223,10 @@ place. Pin to Home asks where: each section of pins, by its title, its first pin
 covers two by two, then New section, which takes a name and adds a grid after the last section of
 pins. Each section holds its own pins, a pin one section at most; Unpin takes it from where it is. A
 section that goes with its pins, removed or given another choice, says so with Undo; Reset keeps the
-sections that hold pins. Add section asks in the same sheet what the new section shows and adds it as covers in a row
-after the last section; put away, the sheet adds nothing. Search
+sections that hold pins. Add section asks in the same sheet what the new section shows and adds it after the last section, laid out
+as on a new person's Home, else as covers in a row; put away, the sheet adds nothing. Search
 is a section too: Search's field at rest between the margins, with no heading; a tap opens Search,
-the keyboard up. Home ends with Edit Home (Body Medium, secondary, its pencil before it), 48 under the last section's
-end and 48 above the dock, a section's distance, as if the dock were the next
+the keyboard up. Home ends 48 above the dock, a section's distance, as if the dock were the next
 section. With Settings out of the bar, Home ends 48 above Settings instead, which lie behind it: a
 band of Surface 1, 112 high, the glyph and "Settings" (Body, secondary) in its middle and the whole
 band one button, which a press lights to its edges as the words press in. As Home scrolls to its

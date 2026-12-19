@@ -165,7 +165,7 @@ internal fun Sections(
                 if (state.editing) {
                     EditFooter(onAdd = { sheet = EditSheet.Add to "" }, onReset = { sheet = EditSheet.Reset to "" })
                 } else {
-                    EditHomeAction(editor::startEditing)
+                    Spacer(Modifier.height(Space.SectionToHeader))
                 }
             }
         }
@@ -198,25 +198,6 @@ private fun EditHint() {
             .capToBaseline(style)
             .trimStartBearing(hint, style),
     )
-}
-
-// The control that a long press on a heading or a free spot repeats.
-@Composable
-private fun EditHomeAction(onEdit: () -> Unit) {
-    val style = MaterialTheme.typography.bodyMedium
-    val cap = with(LocalDensity.current) { capHeight(style) }
-    Column(
-        Modifier.fillMaxWidth().baselineFrame(top = Space.SectionToHeader + cap, bottom = Space.SectionToHeader),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        TextAction(
-            stringResource(R.string.home_edit),
-            onEdit,
-            icon = R.drawable.ic_edit,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = style,
-        )
-    }
 }
 
 @Composable

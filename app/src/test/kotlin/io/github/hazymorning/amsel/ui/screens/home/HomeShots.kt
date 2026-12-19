@@ -54,7 +54,14 @@ class HomeShots : ScreenshotTest() {
         Home(longNames)
     }
 
-    @Test fun whatSheet() = snapScreen("home_what") { OverEditing { What(SectionOption.Everything) } }
+    @Test fun whatSheet() = snapScreen("home_what", listOf(Light, Dark)) {
+        OverEditing { What(SectionOption.Everything) }
+    }
+
+    // Groups stand clearly apart, at 200 % too, where a choice takes a second line.
+    @Test fun whatSheetInGerman() = snapScreen("home_what_narrow_german", listOf(Light, LargeFont), "de-w360dp") {
+        OverEditing { What(SectionOption.TopSongs) }
+    }
 
     // A music service's rows follow Home's own choices, a group for each service.
     @Test fun whatSheetWithRows() = snapScreen("home_what_rows") {

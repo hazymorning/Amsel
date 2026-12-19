@@ -99,8 +99,7 @@ class HomeSettingsFooterTest {
 
     @Test fun homeEndsWithSettingsWhileTheyHaveNoPlaceInTheBar() {
         show(HomeSample.home)
-        val early = compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty()
-        assertTrue("Settings show before Home's end", !early || settings.getUnclippedBoundsInRoot().top >= dockTop)
+        assertTrue("Settings show before Home's end", settings.getUnclippedBoundsInRoot().top >= dockTop)
         list.performScrollToKey("settings")
         settings.assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))

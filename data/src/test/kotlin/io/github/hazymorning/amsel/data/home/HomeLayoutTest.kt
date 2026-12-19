@@ -149,6 +149,12 @@ class HomeLayoutTest {
         assertEquals(HomeSection("s6", SectionOption.Recommendations, Row, row = mixes), row)
     }
 
+    @Test fun anAddedSectionIsLaidOutAsANewHomeHasIt() {
+        val options = listOf(ContinueListening, Pinned, SectionOption.YourPlaylists, AllStations)
+        val added = options.fold(HomeLayout(emptyList())) { layout, option -> layout.add(option) }
+        assertEquals(listOf(Cards, Grid, List, Small), added.sections.map { it.layout })
+    }
+
     @Test fun homeTakesAsManySectionsAsThePersonAdds() {
         val long = generateSequence(home) { it.add(Everything) }.elementAt(12)
         assertEquals(home.sections.size + 12, long.sections.size)
