@@ -46,25 +46,37 @@ class HomeUiStateTest {
     }
 
     @Test fun aChoiceIsNamedDifferentlyOnlyWhereItsTitleDoesNotSayItsKind() {
-        // Played here's title is Recently played's; Home adds the speaker's name after it.
+        // Played here's title is Recently played's; Home adds the speaker's name after it. Search is named a field
+        // there, under the sheet's own search field.
         assertEquals(
-            listOf(SectionOption.PlayedHere, SectionOption.NewAlbums, SectionOption.AllStations),
+            listOf(SectionOption.PlayedHere, SectionOption.NewAlbums, SectionOption.AllStations, SectionOption.Search),
             SectionOption.entries.filter { it.choice != it.title },
         )
     }
 
     // A music service's row is listed by its own name, after these.
     @Test fun everyOptionButTheRowsStandsOnceInTheWhatSheet() {
-        val listed = WhatGroups.flatten()
+        val listed = WhatGroup.entries.flatMap { it.options }
         val options = SectionOption.entries - SectionOption.Recommendations
         assertEquals(options.toSet(), listed.toSet())
         assertEquals(options.size, listed.size)
     }
 
+    @Test fun theWhatSheetsSearchMatchesEveryWordInAChoiceOrItsGroupWhateverTheAccents() {
+        val recent = WhatChoice("Recently played", SectionOption.RecentSongs, chosen = false)
+        val books = WhatChoice("Neue Hörbücher", SectionOption.NewAudiobooks, chosen = false)
+        val groups = listOf(WhatChoices("Songs", listOf(recent)), WhatChoices("Hörbücher", listOf(books)))
+        fun found(query: String) = groups.matching(query).flatMap { group -> group.choices.map { it.option } }
+        assertEquals(listOf(SectionOption.RecentSongs), found("songs RECENT"))
+        assertEquals(listOf(SectionOption.NewAudiobooks), found(" horbu "))
+        assertEquals(emptyList<SectionOption>(), found("songs neue"))
+        assertEquals(groups, groups.matching("  "))
+    }
+
     @Test fun aGroupOfTheWhatSheetHoldsOneKindOrTheSpokenWord() {
         val spoken = setOf(SectionSource.Audiobooks, SectionSource.Podcasts)
-        WhatGroups.drop(1).forEach { group ->
-            val sources = group.map { it.source }.toSet()
+        WhatGroup.entries.drop(1).forEach { group ->
+            val sources = group.options.map { it.source }.toSet()
             assertTrue("$group mixes $sources", sources.size == 1 || sources == spoken)
         }
     }

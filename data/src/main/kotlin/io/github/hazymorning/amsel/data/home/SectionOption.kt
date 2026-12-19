@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class SectionSource {
     Pinned,
     RecentlyPlayed,
+    Songs,
     Playlists,
     Albums,
     Artists,
@@ -25,6 +26,10 @@ enum class SectionOption(val source: SectionSource) {
     PlayedHere(SectionSource.RecentlyPlayed),
 
     ContinueListening(SectionSource.RecentlyPlayed),
+    RecentSongs(SectionSource.Songs),
+    FavoriteSongs(SectionSource.Songs),
+    TopSongs(SectionSource.Songs),
+    NewSongs(SectionSource.Songs),
     SmartPlaylists(SectionSource.Playlists),
     YourPlaylists(SectionSource.Playlists),
 
@@ -37,6 +42,7 @@ enum class SectionOption(val source: SectionSource) {
     @SerialName("FavouriteAlbums")
     FavoriteAlbums(SectionSource.Albums),
     RandomAlbums(SectionSource.Albums),
+    TopAlbums(SectionSource.Albums),
     TopArtists(SectionSource.Artists),
 
     @SerialName("FavouriteArtists")

@@ -15,6 +15,10 @@ internal val SectionOption.title: Int
         SectionOption.Pinned -> R.string.home_option_pinned
         SectionOption.Everything, SectionOption.PlayedHere -> PlaybackR.string.recently_played
         SectionOption.ContinueListening -> PlaybackR.string.continue_listening
+        SectionOption.RecentSongs -> R.string.home_option_recent_songs
+        SectionOption.FavoriteSongs -> R.string.home_option_favorite_songs
+        SectionOption.TopSongs -> R.string.home_option_top_songs
+        SectionOption.NewSongs -> R.string.home_option_new_songs
         SectionOption.SmartPlaylists -> R.string.home_option_smart_playlists
         SectionOption.YourPlaylists -> R.string.home_option_your_playlists
         SectionOption.FavoritePlaylists -> R.string.home_option_favorite_playlists
@@ -23,6 +27,7 @@ internal val SectionOption.title: Int
         SectionOption.RecentAlbums -> R.string.home_option_recent_albums
         SectionOption.FavoriteAlbums -> R.string.home_option_favorite_albums
         SectionOption.RandomAlbums -> R.string.home_option_random_albums
+        SectionOption.TopAlbums -> R.string.home_option_top_albums
         SectionOption.TopArtists -> R.string.home_option_top_artists
         SectionOption.FavoriteArtists -> R.string.home_option_favorite_artists
         SectionOption.RecentArtists -> R.string.home_option_recent_artists
@@ -44,6 +49,7 @@ internal val SectionOption.choice: Int
         SectionOption.NewAlbums -> R.string.home_option_new_albums_choice
         SectionOption.AllStations -> R.string.home_option_all_stations_choice
         SectionOption.PlayedHere -> R.string.home_option_played_here_choice
+        SectionOption.Search -> R.string.home_option_search_choice
         else -> title
     }
 
@@ -65,6 +71,10 @@ internal val SectionOption.inSentence: Int
         SectionOption.Everything -> R.string.home_sentence_option_everything
         SectionOption.PlayedHere -> R.string.home_sentence_option_played_here
         SectionOption.ContinueListening -> R.string.home_sentence_option_continue_listening
+        SectionOption.RecentSongs -> R.string.home_sentence_option_recent_songs
+        SectionOption.FavoriteSongs -> R.string.home_sentence_option_favorite_songs
+        SectionOption.TopSongs -> R.string.home_sentence_option_top_songs
+        SectionOption.NewSongs -> R.string.home_sentence_option_new_songs
         SectionOption.SmartPlaylists -> R.string.home_sentence_option_smart_playlists
         SectionOption.YourPlaylists -> R.string.home_sentence_option_your_playlists
         SectionOption.FavoritePlaylists -> R.string.home_sentence_option_favorite_playlists
@@ -73,6 +83,7 @@ internal val SectionOption.inSentence: Int
         SectionOption.RecentAlbums -> R.string.home_sentence_option_recent_albums
         SectionOption.FavoriteAlbums -> R.string.home_sentence_option_favorite_albums
         SectionOption.RandomAlbums -> R.string.home_sentence_option_random_albums
+        SectionOption.TopAlbums -> R.string.home_sentence_option_top_albums
         SectionOption.TopArtists -> R.string.home_sentence_option_top_artists
         SectionOption.FavoriteArtists -> R.string.home_sentence_option_favorite_artists
         SectionOption.RecentArtists -> R.string.home_sentence_option_recent_artists
@@ -109,32 +120,66 @@ internal val SectionLayout.label: Int
         SectionLayout.List -> R.string.home_layout_list
     }
 
-// The What sheet's groups have no heading, so each holds one kind, ordered: what there is,
-// favourites, recently played, then the kind's own. Books and podcasts share a group.
-internal val WhatGroups: List<List<SectionOption>> = listOf(
-    listOf(
-        SectionOption.Pinned,
-        SectionOption.Everything,
-        SectionOption.PlayedHere,
-        SectionOption.ContinueListening,
+/**
+ * The What sheet's groups, each under its label, in the order of Home's own sections; within a group what there is,
+ * favourites, recently played, then the kind's own. Books and podcasts share a group, named by what is offered.
+ */
+internal enum class WhatGroup(@StringRes val label: Int, val options: List<SectionOption>) {
+    General(
+        R.string.home_group_general,
+        listOf(
+            SectionOption.Pinned,
+            SectionOption.Everything,
+            SectionOption.PlayedHere,
+            SectionOption.ContinueListening,
+            SectionOption.Search,
+        ),
     ),
-    listOf(SectionOption.Search),
-    listOf(
-        SectionOption.YourPlaylists,
-        SectionOption.FavoritePlaylists,
-        SectionOption.RecentPlaylists,
-        SectionOption.SmartPlaylists,
+    Songs(
+        R.string.search_songs,
+        listOf(SectionOption.NewSongs, SectionOption.FavoriteSongs, SectionOption.RecentSongs, SectionOption.TopSongs),
     ),
-    listOf(
-        SectionOption.NewAlbums,
-        SectionOption.FavoriteAlbums,
-        SectionOption.RecentAlbums,
-        SectionOption.RandomAlbums,
+    Playlists(
+        PlaybackR.string.playlists,
+        listOf(
+            SectionOption.YourPlaylists,
+            SectionOption.FavoritePlaylists,
+            SectionOption.RecentPlaylists,
+            SectionOption.SmartPlaylists,
+        ),
     ),
-    listOf(SectionOption.FavoriteArtists, SectionOption.RecentArtists, SectionOption.TopArtists),
-    listOf(SectionOption.AllStations, SectionOption.FavoriteStations, SectionOption.RecentStations),
-    listOf(SectionOption.NewAudiobooks, SectionOption.NewEpisodes, SectionOption.YourPodcasts),
-)
+    Albums(
+        PlaybackR.string.albums,
+        listOf(
+            SectionOption.NewAlbums,
+            SectionOption.FavoriteAlbums,
+            SectionOption.RecentAlbums,
+            SectionOption.TopAlbums,
+            SectionOption.RandomAlbums,
+        ),
+    ),
+    Artists(
+        PlaybackR.string.artists,
+        listOf(SectionOption.FavoriteArtists, SectionOption.RecentArtists, SectionOption.TopArtists),
+    ),
+    Radio(
+        R.string.radio,
+        listOf(SectionOption.AllStations, SectionOption.FavoriteStations, SectionOption.RecentStations),
+    ),
+    Spoken(
+        R.string.home_group_spoken,
+        listOf(SectionOption.NewAudiobooks, SectionOption.NewEpisodes, SectionOption.YourPodcasts),
+    ),
+}
+
+/** The books and podcasts group is named by what it holds once the others are left out. */
+@StringRes
+internal fun WhatGroup.label(shown: List<SectionOption>): Int = when {
+    this != WhatGroup.Spoken -> label
+    shown.all { it.source == SectionSource.Audiobooks } -> PlaybackR.string.audiobooks
+    shown.all { it.source == SectionSource.Podcasts } -> PlaybackR.string.podcasts
+    else -> label
+}
 
 internal fun SectionOption.isOffered(spoken: SpokenWord): Boolean = when {
     this == SectionOption.ContinueListening -> spoken.books || spoken.podcasts

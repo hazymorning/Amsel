@@ -45,7 +45,7 @@ import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.navigation.BarItem
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
-import io.github.hazymorning.amsel.ui.navigation.rememberOpenItem
+import io.github.hazymorning.amsel.ui.navigation.rememberOpenInList
 import io.github.hazymorning.amsel.ui.navigation.rememberResume
 import io.github.hazymorning.amsel.ui.rememberRetry
 import io.github.hazymorning.amsel.ui.theme.Space
@@ -54,7 +54,8 @@ import kotlinx.coroutines.flow.combine
 @Composable
 fun HomeScreen(
     state: HomeUiState,
-    onOpen: (MediaUi) -> Unit,
+    /** A tap on an item, with the items of its section: a song plays on through the songs after it there. */
+    onOpen: (MediaUi, List<MediaUi>) -> Unit,
     onMore: (MediaUi) -> Unit,
     onSeeAll: (SectionUi) -> Unit,
     onOpenWebUi: () -> Unit,
@@ -62,7 +63,7 @@ fun HomeScreen(
     editor: HomeEditor = HomeEditor.None,
     onRetry: () -> Unit = {},
     /** A tap on an item of a section of what is in progress. */
-    onResume: (MediaUi) -> Unit = onOpen,
+    onResume: (MediaUi) -> Unit = { onOpen(it, emptyList()) },
     /** Settings at Home's end; null while they have their own place in the bar. */
     onSettings: (() -> Unit)? = null,
     /** A pull at Home's top; null for none. */
@@ -156,10 +157,7 @@ private fun NothingToShow(
             stringResource(R.string.home_no_sections),
             modifier,
             actionLabel = stringResource(R.string.home_edit_add_section),
-            onAction = {
-                editor.startEditing()
-                editor.add()
-            },
+            onAction = editor::startEditing,
         )
 
         state.libraryEmpty == true -> EmptyState(
@@ -226,7 +224,7 @@ fun HomeRoute(navigator: Navigator, modifier: Modifier = Modifier, editOnly: Boo
     ReportDrawnWhen { state.hasContent }
     HomeScreen(
         state = state,
-        onOpen = rememberOpenItem(navigator, asks = true),
+        onOpen = rememberOpenInList(navigator, asks = true),
         onMore = {
             tips.seen(Tip.More)
             actions.more(ActionTarget.Media(it))

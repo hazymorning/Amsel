@@ -50,7 +50,7 @@ fun SleepTimerScreen(
                         stringResource(R.string.settings_sleep_shake_detail),
                         state.sleepShake,
                         shape,
-                        onShakeChange,
+                        onChange = onShakeChange,
                     )
                 }
                 row { shape ->
@@ -59,7 +59,7 @@ fun SleepTimerScreen(
                         stringResource(R.string.settings_sleep_on_play_detail),
                         state.sleepOnPlay,
                         shape,
-                        onSleepOnPlayChange,
+                        onChange = onSleepOnPlayChange,
                     )
                 }
             }

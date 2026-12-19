@@ -4,6 +4,10 @@
 
     <string name="home_option_pinned">Pinned</string>
     <string name="home_your_albums">Your albums</string>
+    <string name="home_option_recent_songs">Recently played songs</string>
+    <string name="home_option_favorite_songs">Favourite songs</string>
+    <string name="home_option_top_songs">Songs you play most</string>
+    <string name="home_option_new_songs">New songs</string>
     <string name="home_option_smart_playlists">Smart playlists</string>
     <string name="home_option_your_playlists">Your playlists</string>
     <string name="home_option_favorite_playlists">Favourite playlists</string>
@@ -13,6 +17,7 @@
     <string name="home_option_recent_albums">Recently played albums</string>
     <string name="home_option_favorite_albums">Favourite albums</string>
     <string name="home_option_random_albums">Random albums</string>
+    <string name="home_option_top_albums">Albums you play most</string>
     <string name="home_option_top_artists">Artists you play most</string>
     <string name="home_option_favorite_artists">Favourite artists</string>
     <string name="home_option_recent_artists">Recently played artists</string>
@@ -22,8 +27,9 @@
     <string name="home_option_new_audiobooks">New audiobooks</string>
     <string name="home_option_new_episodes">New episodes</string>
     <string name="home_option_your_podcasts">Your podcasts</string>
-    <string name="home_option_played_here_choice">Recently played here</string>
+    <string name="home_option_played_here_choice">Recently played on the current speaker</string>
     <string name="home_option_search">Search</string>
+    <string name="home_option_search_choice">Search field</string>
     <string name="home_option_recommendations">From your music services</string>
 
     <string name="home_layout_grid">Grid</string>
@@ -34,6 +40,7 @@
     <string name="home_layout_list">List</string>
 
     <string name="home_edit">Edit Home</string>
+    <string name="home_edit_hint">Tap a title to rename it. Hold and drag it to move the section.</string>
     <string name="home_edit_short">Edit</string>
     <string name="home_edit_done">Done</string>
     <string name="home_edit_sentence">Show %1$s as %2$s</string>
@@ -41,12 +48,19 @@
     <string name="home_edit_how">Show as</string>
     <string name="home_edit_what_is">What to show: %1$s</string>
     <string name="home_edit_how_is">Show as: %1$s</string>
+    <string name="home_what_search">Search</string>
+    <string name="home_group_general">General</string>
+    <string name="home_group_spoken">Audiobooks and podcasts</string>
 
     <!-- The parts of home_edit_sentence, worded to fit into it: "Show your pins as a grid" -->
     <string name="home_sentence_option_pinned">your pins</string>
     <string name="home_sentence_option_everything">recently played</string>
     <string name="home_sentence_option_played_here">recently played here</string>
     <string name="home_sentence_option_continue_listening">what you started</string>
+    <string name="home_sentence_option_recent_songs">recently played songs</string>
+    <string name="home_sentence_option_favorite_songs">favourite songs</string>
+    <string name="home_sentence_option_top_songs">songs you play most</string>
+    <string name="home_sentence_option_new_songs">new songs</string>
     <string name="home_sentence_option_smart_playlists">smart playlists</string>
     <string name="home_sentence_option_your_playlists">your playlists</string>
     <string name="home_sentence_option_favorite_playlists">favourite playlists</string>
@@ -55,6 +69,7 @@
     <string name="home_sentence_option_recent_albums">recently played albums</string>
     <string name="home_sentence_option_favorite_albums">favourite albums</string>
     <string name="home_sentence_option_random_albums">random albums</string>
+    <string name="home_sentence_option_top_albums">albums you play most</string>
     <string name="home_sentence_option_top_artists">artists you play most</string>
     <string name="home_sentence_option_favorite_artists">favourite artists</string>
     <string name="home_sentence_option_recent_artists">recently played artists</string>

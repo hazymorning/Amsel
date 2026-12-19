@@ -74,7 +74,7 @@ class HomeSettingsFooterTest {
                 CompositionLocalProvider(LocalDockInset provides dockInset) {
                     HomeScreen(
                         home.value,
-                        onOpen = {},
+                        onOpen = { _, _ -> },
                         onMore = {},
                         onSeeAll = {},
                         onOpenWebUi = {},
@@ -99,7 +99,8 @@ class HomeSettingsFooterTest {
 
     @Test fun homeEndsWithSettingsWhileTheyHaveNoPlaceInTheBar() {
         show(HomeSample.home)
-        assertTrue("Settings show before Home's end", settings.getUnclippedBoundsInRoot().top >= dockTop)
+        val early = compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty()
+        assertTrue("Settings show before Home's end", !early || settings.getUnclippedBoundsInRoot().top >= dockTop)
         list.performScrollToKey("settings")
         settings.assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,11 +36,15 @@ import androidx.compose.ui.zIndex
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Tip
 import io.github.hazymorning.amsel.ui.components.TextAction
+import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.baselineFrame
+import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.moved
 import io.github.hazymorning.amsel.ui.components.plus
 import io.github.hazymorning.amsel.ui.components.rememberReorderState
+import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
+import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 
@@ -48,7 +53,7 @@ import io.github.hazymorning.amsel.ui.theme.capHeight
 @Composable
 internal fun Sections(
     state: HomeUiState,
-    onOpen: (MediaUi) -> Unit,
+    onOpen: (MediaUi, List<MediaUi>) -> Unit,
     onMore: (MediaUi) -> Unit,
     onSeeAll: (SectionUi) -> Unit,
     editor: HomeEditor,
@@ -84,7 +89,11 @@ internal fun Sections(
         onSwap = { from, to -> order = order.moved(order.indexOf(from), order.indexOf(to)) },
         onDrop = { key -> editor.move(key as String, order.indexOf(key)) },
     )
-    var sheet by rememberSaveable { mutableStateOf<Pair<EditSheet, String>?>(null) }
+    // Edit Home opened from an empty Home's Add section asks at once what the first section shows.
+    var sheet by rememberSaveable {
+        mutableStateOf(if (state.editing && state.sections.isEmpty()) EditSheet.Add to "" else null)
+    }
+    var renaming by rememberSaveable(state.editing) { mutableStateOf<String?>(null) }
     val loading = stringResource(R.string.loading)
     val sections = order.mapNotNull(byId::get)
     val haptics = LocalHapticFeedback.current
@@ -113,6 +122,7 @@ internal fun Sections(
         userScrollEnabled = !state.loading,
     ) {
         if (tip != null && !state.editing && !state.loading) tip(tip, onTipGone)
+        if (state.editing) item(key = EDIT_HINT, contentType = EDIT_HINT) { EditHint() }
         itemsIndexed(sections, key = { _, section -> section.id }, contentType = { _, s -> s.layout }) { i, section ->
             val lifted = reorder.draggingKey == section.id || reorder.settlingKey == section.id
             val placement = if (lifted) {
@@ -125,8 +135,10 @@ internal fun Sections(
                 first = i == 0,
                 editing = state.editing,
                 lifted = lifted,
+                renaming = renaming == section.id,
+                onRenaming = { on -> renaming = if (on) section.id else renaming.takeUnless { it == section.id } },
                 actions = SectionActions(
-                    onOpen = onOpen,
+                    onOpen = { onOpen(it, section.items) },
                     onMore = onMore,
                     onSeeAll = { onSeeAll(section) },
                     onStartEditing = editor::startEditing,
@@ -151,25 +163,70 @@ internal fun Sections(
             item(key = FOOTER, contentType = FOOTER) {
                 // Home ends one section gap above Settings or the dock, as if they were the next section.
                 if (state.editing) {
-                    EditFooter(editor, onReset = { sheet = EditSheet.Reset to "" })
+                    EditFooter(onAdd = { sheet = EditSheet.Add to "" }, onReset = { sheet = EditSheet.Reset to "" })
                 } else {
-                    Spacer(Modifier.height(Space.SectionToHeader))
+                    EditHomeAction(editor::startEditing)
                 }
             }
         }
         if (settings != null) settingsFooter(list, settings)
     }
-    EditSheets(sheet, sections, editor, onClose = { sheet = null }, spoken = state.spoken, rows = state.rows)
+    EditSheets(
+        sheet,
+        sections,
+        editor,
+        onClose = { sheet = null },
+        spoken = state.spoken,
+        rows = state.rows,
+        onRename = { renaming = it },
+    )
+}
+
+/** What Edit Home's gestures do, which nothing on the page shows. */
+@Composable
+private fun EditHint() {
+    val style = MaterialTheme.typography.bodyMedium
+    val hint = stringResource(R.string.home_edit_hint)
+    Words(
+        hint,
+        style,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = Int.MAX_VALUE,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Keyline.Margin, end = Keyline.Margin, bottom = Space.S8)
+            .capToBaseline(style)
+            .trimStartBearing(hint, style),
+    )
+}
+
+// The control that a long press on a heading or a free spot repeats.
+@Composable
+private fun EditHomeAction(onEdit: () -> Unit) {
+    val style = MaterialTheme.typography.bodyMedium
+    val cap = with(LocalDensity.current) { capHeight(style) }
+    Column(
+        Modifier.fillMaxWidth().baselineFrame(top = Space.SectionToHeader + cap, bottom = Space.SectionToHeader),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        TextAction(
+            stringResource(R.string.home_edit),
+            onEdit,
+            icon = R.drawable.ic_edit,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = style,
+        )
+    }
 }
 
 @Composable
-private fun EditFooter(editor: HomeEditor, onReset: () -> Unit) {
+private fun EditFooter(onAdd: () -> Unit, onReset: () -> Unit) {
     val cap = with(LocalDensity.current) { capHeight(MaterialTheme.typography.bodyLarge) }
     Column(
         Modifier.fillMaxWidth().baselineFrame(top = Space.SectionToHeader + cap, bottom = Space.ListEnd),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TextAction(stringResource(R.string.home_edit_add_section), editor::add, icon = R.drawable.ic_add)
+        TextAction(stringResource(R.string.home_edit_add_section), onAdd, icon = R.drawable.ic_add)
         Spacer(Modifier.height(Space.S8))
         TextAction(
             stringResource(R.string.home_reset),
@@ -181,6 +238,8 @@ private fun EditFooter(editor: HomeEditor, onReset: () -> Unit) {
 }
 
 private const val FOOTER = "footer"
+
+private const val EDIT_HINT = "edit_hint"
 
 internal fun (() -> Unit).done(): () -> Boolean = {
     this()

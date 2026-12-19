@@ -92,8 +92,15 @@ class HomeShots : ScreenshotTest() {
 }
 
 @Composable
-private fun Home(state: HomeUiState, tip: Tip? = null, onRefresh: (() -> Unit)? = null) =
-    HomeScreen(state, onOpen = {}, onMore = {}, onSeeAll = {}, onOpenWebUi = {}, tip = tip, onRefresh = onRefresh)
+private fun Home(state: HomeUiState, tip: Tip? = null, onRefresh: (() -> Unit)? = null) = HomeScreen(
+    state,
+    onOpen = { _, _ -> },
+    onMore = {},
+    onSeeAll = {},
+    onOpenWebUi = {},
+    tip = tip,
+    onRefresh = onRefresh,
+)
 
 @Composable
 private fun OverHome(sheet: @Composable () -> Unit) {

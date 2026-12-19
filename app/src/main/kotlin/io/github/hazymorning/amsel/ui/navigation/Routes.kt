@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import io.github.hazymorning.amsel.AppGraph
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Offer
 import io.github.hazymorning.amsel.app.OfferController
@@ -153,7 +154,7 @@ fun Navigator.openMedia(item: MediaUi) {
 
 /**
  * Opens Now Playing when the item already plays. With [asks], an item not playing right now (paused
- * on the speaker included) is first offered in a bar over the dock.
+ * on the speaker included) is first offered in a bar over the dock, unless the person turned that off.
  */
 @Composable
 fun rememberResume(asks: Boolean = false): (MediaUi) -> Unit {
@@ -163,7 +164,7 @@ fun rememberResume(asks: Boolean = false): (MediaUi) -> Unit {
     return remember(graph, openPlayer, asks, haptics) {
         { item ->
             val resume = { if (graph.playback.resume(item.key, item.title)) openPlayer() }
-            if (asks && !graph.playing.plays(item.key)) {
+            if (asks && graph.asksBeforePlaying && !graph.playing.plays(item.key)) {
                 graph.offers.offerOrTake(item.offer(R.string.resume, resume), haptics)
             } else {
                 resume()
@@ -172,36 +173,45 @@ fun rememberResume(asks: Boolean = false): (MediaUi) -> Unit {
     }
 }
 
+/** A station or a song plays and an episode resumes on tap; anything else goes to [openMedia]. */
+@Composable
+fun rememberOpenItem(navigator: Navigator): (MediaUi) -> Unit {
+    val open = rememberOpenInList(navigator)
+    return remember(open) { { item -> open(item, emptyList()) } }
+}
+
 /**
- * A station or a song plays and an episode resumes on tap; anything else goes to [openMedia]. [asks] is
- * for covers on Home, where a tap is expected to open a page: there a station, a song or an episode is
- * first offered in a bar over the dock and plays from its button or a second tap.
+ * As [rememberOpenItem], for an item [listed] with others: a song plays on through the songs after it there. [asks] is
+ * for covers on Home, where a tap is expected to open a page: there a station, a song or an episode is first offered
+ * in a bar over the dock and plays from its button or a second tap, unless the person turned that off in Settings.
  */
 @Composable
-fun rememberOpenItem(navigator: Navigator, asks: Boolean = false): (MediaUi) -> Unit {
+fun rememberOpenInList(navigator: Navigator, asks: Boolean = false): (MediaUi, List<MediaUi>) -> Unit {
     val resume = rememberResume(asks)
     val graph = LocalContext.current.graph
     val openPlayer = LocalOpenNowPlaying.current
     val haptics = LocalHapticFeedback.current
     return remember(navigator, graph, resume, haptics, asks, openPlayer) {
-        { item ->
+        { item, listed ->
+            val offers = asks && graph.asksBeforePlaying
             when (item.kind) {
                 MediaKind.Episode -> {
-                    if (!asks) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    if (!offers) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     resume(item)
                 }
 
                 MediaKind.Radio, MediaKind.Track -> {
-                    val play = { graph.playback.play(listOf(item.key), title = item.title) }
+                    val keys = if (item.kind == MediaKind.Track) songsFrom(item, listed) else listOf(item.key)
+                    val play = { graph.playback.play(keys, title = item.title) }
                     when {
-                        !asks -> {
+                        asks && graph.playing.plays(item.key) -> openPlayer()
+
+                        offers -> graph.offers.offerOrTake(item.offer(R.string.play, play), haptics)
+
+                        else -> {
                             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                             play()
                         }
-
-                        graph.playing.plays(item.key) -> openPlayer()
-
-                        else -> graph.offers.offerOrTake(item.offer(R.string.play, play), haptics)
                     }
                 }
 
@@ -209,6 +219,13 @@ fun rememberOpenItem(navigator: Navigator, asks: Boolean = false): (MediaUi) -> 
             }
         }
     }
+}
+
+/** [item] and the songs after it in [listed], as an album plays on from the song tapped. */
+internal fun songsFrom(item: MediaUi, listed: List<MediaUi>): List<String> {
+    val at = listed.indexOfFirst { it.key == item.key }
+    if (at < 0) return listOf(item.key)
+    return listed.drop(at).filter { it.kind == MediaKind.Track }.map { it.key }.distinct()
 }
 
 /** A second tap on the same item takes the offer, with the haptic tick every play gives. */
@@ -219,5 +236,8 @@ private fun OfferController.offerOrTake(offer: Offer, haptics: HapticFeedback) {
 
 private fun MediaUi.offer(@StringRes button: Int, take: () -> Unit) =
     Offer(about = key, title = title, button = button, art = art, kind = kind, secondTapTakes = true, take = take)
+
+// Read at the tap: a change in Settings counts from the next one.
+private val AppGraph.asksBeforePlaying: Boolean get() = data.prefs.prefs.value?.askBeforePlaying != false
 
 private fun PlaybackState.plays(key: String): Boolean = nowPlaying.value?.let { it.key == key && it.isPlaying } == true

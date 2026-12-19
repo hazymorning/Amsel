@@ -157,7 +157,14 @@ internal fun <T> ChoiceSheet(
 }
 
 @Composable
-internal fun ToggleRow(title: String, detail: String, checked: Boolean, shape: Shape, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    shape: Shape,
+    @DrawableRes glyph: Int? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     SettingRow(
         title,
@@ -169,6 +176,7 @@ internal fun ToggleRow(title: String, detail: String, checked: Boolean, shape: S
             haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
             onChange(!checked)
         },
+        glyph = glyph,
         trailing = { SettingSwitch(checked) },
     )
 }

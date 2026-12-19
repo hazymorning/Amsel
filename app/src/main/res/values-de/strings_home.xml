@@ -4,6 +4,10 @@
 
     <string name="home_option_pinned">Angeheftet</string>
     <string name="home_your_albums">Deine Alben</string>
+    <string name="home_option_recent_songs">Zuletzt gehörte Titel</string>
+    <string name="home_option_favorite_songs">Lieblingstitel</string>
+    <string name="home_option_top_songs">Meistgehörte Titel</string>
+    <string name="home_option_new_songs">Neue Titel</string>
     <string name="home_option_smart_playlists">Intelligente Playlists</string>
     <string name="home_option_your_playlists">Deine Playlists</string>
     <string name="home_option_favorite_playlists">Lieblingsplaylists</string>
@@ -13,6 +17,7 @@
     <string name="home_option_recent_albums">Zuletzt gehörte Alben</string>
     <string name="home_option_favorite_albums">Lieblingsalben</string>
     <string name="home_option_random_albums">Zufällige Alben</string>
+    <string name="home_option_top_albums">Meistgehörte Alben</string>
     <string name="home_option_top_artists">Meistgehörte Künstler</string>
     <string name="home_option_favorite_artists">Lieblingskünstler</string>
     <string name="home_option_recent_artists">Zuletzt gehörte Künstler</string>
@@ -22,8 +27,9 @@
     <string name="home_option_new_audiobooks">Neue Hörbücher</string>
     <string name="home_option_new_episodes">Neue Folgen</string>
     <string name="home_option_your_podcasts">Deine Podcasts</string>
-    <string name="home_option_played_here_choice">Zuletzt hier gehört</string>
+    <string name="home_option_played_here_choice">Zuletzt auf dem aktuellen Lautsprecher gehört</string>
     <string name="home_option_search">Suche</string>
+    <string name="home_option_search_choice">Suchfeld</string>
     <string name="home_option_recommendations">Aus deinen Musikdiensten</string>
 
     <string name="home_layout_grid">Raster</string>
@@ -34,19 +40,27 @@
     <string name="home_layout_list">Liste</string>
 
     <string name="home_edit">Startseite bearbeiten</string>
+    <string name="home_edit_hint">Tippe auf eine Überschrift, um sie umzubenennen. Halte und ziehe sie, um den Abschnitt zu verschieben.</string>
     <string name="home_edit_short">Bearbeiten</string>
     <string name="home_edit_done">Fertig</string>
     <string name="home_edit_sentence">Zeigt %1$s als %2$s</string>
-    <string name="home_edit_what">Inhalt</string>
+    <string name="home_edit_what">Was anzeigen</string>
     <string name="home_edit_how">Anzeigen als</string>
-    <string name="home_edit_what_is">Inhalt: %1$s</string>
+    <string name="home_edit_what_is">Was anzeigen: %1$s</string>
     <string name="home_edit_how_is">Anzeigen als: %1$s</string>
+    <string name="home_what_search">Suchen</string>
+    <string name="home_group_general">Allgemein</string>
+    <string name="home_group_spoken">Hörbücher und Podcasts</string>
 
     <!-- The parts of home_edit_sentence, worded to fit into it: "Show your pins as a grid" -->
     <string name="home_sentence_option_pinned">Angeheftetes</string>
     <string name="home_sentence_option_everything">zuletzt Gehörtes</string>
     <string name="home_sentence_option_played_here">hier zuletzt Gehörtes</string>
     <string name="home_sentence_option_continue_listening">Angefangenes</string>
+    <string name="home_sentence_option_recent_songs">zuletzt gehörte Titel</string>
+    <string name="home_sentence_option_favorite_songs">Lieblingstitel</string>
+    <string name="home_sentence_option_top_songs">meistgehörte Titel</string>
+    <string name="home_sentence_option_new_songs">neue Titel</string>
     <string name="home_sentence_option_smart_playlists">intelligente Playlists</string>
     <string name="home_sentence_option_your_playlists">deine Playlists</string>
     <string name="home_sentence_option_favorite_playlists">Lieblingsplaylists</string>
@@ -55,6 +69,7 @@
     <string name="home_sentence_option_recent_albums">zuletzt gehörte Alben</string>
     <string name="home_sentence_option_favorite_albums">Lieblingsalben</string>
     <string name="home_sentence_option_random_albums">zufällige Alben</string>
+    <string name="home_sentence_option_top_albums">meistgehörte Alben</string>
     <string name="home_sentence_option_top_artists">meistgehörte Künstler</string>
     <string name="home_sentence_option_favorite_artists">Lieblingskünstler</string>
     <string name="home_sentence_option_recent_artists">zuletzt gehörte Künstler</string>

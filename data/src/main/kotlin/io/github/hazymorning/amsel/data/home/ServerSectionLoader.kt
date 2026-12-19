@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.artistAlbums
 import io.github.hazymorning.amsel.api.artistTracks
+import io.github.hazymorning.amsel.api.favorites
 import io.github.hazymorning.amsel.api.inProgress
 import io.github.hazymorning.amsel.api.itemByUri
 import io.github.hazymorning.amsel.api.latestEpisodes
@@ -63,6 +64,10 @@ class ServerSectionLoader(
         SectionOption.Everything -> recentOrAlbums(limit)
         SectionOption.PlayedHere -> playedHere(limit)
         SectionOption.ContinueListening -> continueListening(limit, previous)
+        SectionOption.RecentSongs -> recent(MediaType.Track, limit)
+        SectionOption.FavoriteSongs -> server(api.favorites(MediaType.Track, limit))
+        SectionOption.TopSongs -> server(api.mostPlayed(MediaType.Track, limit))
+        SectionOption.NewSongs -> server(api.libraryItems(MediaType.Track, LibrarySort.RecentlyAdded, limit = limit))
         SectionOption.SmartPlaylists -> index(library().smartPlaylists(limit))
         SectionOption.YourPlaylists -> index(library().ownPlaylists(limit))
         SectionOption.FavoritePlaylists -> favorites(MediaType.Playlist, limit)
@@ -71,6 +76,7 @@ class ServerSectionLoader(
         SectionOption.RecentAlbums -> recent(MediaType.Album, limit)
         SectionOption.FavoriteAlbums -> favorites(MediaType.Album, limit)
         SectionOption.RandomAlbums -> randomAlbums(limit, previous)
+        SectionOption.TopAlbums -> server(api.mostPlayed(MediaType.Album, limit))
         SectionOption.TopArtists -> server(api.mostPlayed(MediaType.Artist, limit))
         SectionOption.FavoriteArtists -> favorites(MediaType.Artist, limit)
         SectionOption.RecentArtists -> recent(MediaType.Artist, limit)
@@ -224,7 +230,7 @@ val SectionOption.indexKind: MediaType?
             SectionSource.Radio -> MediaType.Radio
             SectionSource.Audiobooks -> MediaType.Audiobook
             SectionSource.Podcasts -> MediaType.Podcast
-            SectionSource.Pinned, SectionSource.Recommendations, SectionSource.Search -> null
+            SectionSource.Pinned, SectionSource.Songs, SectionSource.Recommendations, SectionSource.Search -> null
         }
     }
 
@@ -238,8 +244,13 @@ private val FROM_SERVER = setOf(
     SectionOption.Recommendations,
     SectionOption.ContinueListening,
     SectionOption.NewEpisodes,
+    SectionOption.RecentSongs,
+    SectionOption.FavoriteSongs,
+    SectionOption.TopSongs,
+    SectionOption.NewSongs,
     SectionOption.RecentPlaylists,
     SectionOption.RecentAlbums,
+    SectionOption.TopAlbums,
     SectionOption.TopArtists,
     SectionOption.RecentArtists,
     SectionOption.RecentStations,

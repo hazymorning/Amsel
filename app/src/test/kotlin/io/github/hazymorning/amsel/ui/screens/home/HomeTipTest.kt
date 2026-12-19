@@ -24,10 +24,15 @@ class HomeTipTest {
 
     private fun show(state: HomeUiState, tip: Tip?) = compose.setContent {
         AmselTheme {
-            HomeScreen(state, onOpen = {}, onMore = {}, onSeeAll = {}, onOpenWebUi = {}, tip = tip, onTipGone = {
-                gone +=
-                    it
-            })
+            HomeScreen(
+                state,
+                onOpen = { _, _ -> },
+                onMore = {},
+                onSeeAll = {},
+                onOpenWebUi = {},
+                tip = tip,
+                onTipGone = { gone += it },
+            )
         }
     }
 

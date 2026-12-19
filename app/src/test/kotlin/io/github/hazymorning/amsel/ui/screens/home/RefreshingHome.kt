@@ -69,7 +69,7 @@ internal class RefreshingHome(private val compose: AndroidComposeTestRule<*, out
                 Surface(Modifier.fillMaxSize(), color = paper) {
                     HomeScreen(
                         state,
-                        onOpen = {},
+                        onOpen = { _, _ -> },
                         onMore = {},
                         onSeeAll = {},
                         onOpenWebUi = {},

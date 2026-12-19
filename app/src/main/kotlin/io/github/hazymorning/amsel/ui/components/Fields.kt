@@ -107,6 +107,8 @@ fun SearchField(
     busy: Boolean = false,
     busyLabel: String? = null,
     onSearch: () -> Unit = {},
+    /** A sheet is already surfaceContainerLow, so a field on one passes a higher tone. */
+    fill: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val colors = MaterialTheme.colorScheme
     val glyph = wordGlyph(MaterialTheme.typography.bodyLarge)
@@ -120,7 +122,7 @@ fun SearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
         decorationBox = { field ->
-            FieldBox(error = false, MaterialTheme.colorScheme.surfaceContainerLow) {
+            FieldBox(error = false, fill) {
                 Spacer(Modifier.width(Space.Sibling))
                 Box(contentAlignment = Alignment.Center) {
                     if (busy) {

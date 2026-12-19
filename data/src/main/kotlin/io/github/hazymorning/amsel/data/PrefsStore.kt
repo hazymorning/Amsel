@@ -54,6 +54,8 @@ data class Prefs(
     val followSkipped: Set<String> = emptySet(),
     /** Above this level a volume change needs a confirmation; 0 for no limit. */
     val volumeLimit: Int = 0,
+    /** On Home a station, a song or an episode is first offered in a bar, not played at the first tap. */
+    val askBeforePlaying: Boolean = true,
     val lookForUpdates: Boolean = false,
     /** Any unmetered network counts as Wi-Fi. */
     val downloadOnWifi: Boolean = true,
@@ -101,6 +103,7 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
             followPlaying = p[FOLLOW_PLAYING] ?: unset.followPlaying,
             followSkipped = p[FOLLOW_SKIPPED].orEmpty(),
             volumeLimit = p[VOLUME_LIMIT] ?: unset.volumeLimit,
+            askBeforePlaying = p[ASK_BEFORE_PLAYING] ?: unset.askBeforePlaying,
             lookForUpdates = p[LOOK_FOR_UPDATES] ?: unset.lookForUpdates,
             downloadOnWifi = p[DOWNLOAD_ON_WIFI] ?: unset.downloadOnWifi,
             absUrl = p[ABS_URL],
@@ -192,6 +195,10 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
 
     suspend fun setVolumeLimit(level: Int) {
         store.edit { it[VOLUME_LIMIT] = level }
+    }
+
+    suspend fun setAskBeforePlaying(on: Boolean) {
+        store.edit { it[ASK_BEFORE_PLAYING] = on }
     }
 
     suspend fun setSleepShake(on: Boolean) {
@@ -320,6 +327,7 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         val FOLLOW_PLAYING = booleanPreferencesKey("follow_playing")
         val FOLLOW_SKIPPED = stringSetPreferencesKey("follow_skipped")
         val VOLUME_LIMIT = intPreferencesKey("volume_limit")
+        val ASK_BEFORE_PLAYING = booleanPreferencesKey("ask_before_playing")
         val LOOK_FOR_UPDATES = booleanPreferencesKey("look_for_updates")
         val DOWNLOAD_ON_WIFI = booleanPreferencesKey("download_on_wifi")
         val ABS_URL = stringPreferencesKey("abs_url")

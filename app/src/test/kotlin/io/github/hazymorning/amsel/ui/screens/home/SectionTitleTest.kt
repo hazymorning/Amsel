@@ -37,7 +37,7 @@ class SectionTitleTest {
         AmselTheme {
             HomeScreen(
                 state,
-                onOpen = {},
+                onOpen = { _, _ -> },
                 onMore = {},
                 onSeeAll = {},
                 onOpenWebUi = {},

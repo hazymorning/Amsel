@@ -77,6 +77,25 @@ class ServerSectionLoaderTest {
         }
     }
 
+    @Test fun songSectionsAskTheServerForTheSongsTheyName() = withLibrary { sources, fake ->
+        suspend fun asked(option: SectionOption): JsonObject {
+            assertTrue("$option found nothing", sources.names(option).isNotEmpty())
+            return fake.args("music/tracks/library_items")
+        }
+        val recent = asked(SectionOption.RecentSongs)
+        assertEquals("true", recent["played_only"]!!.jsonPrimitive.content)
+        assertEquals("last_played", recent["sort_field"]!!.jsonPrimitive.content)
+        val liked = asked(SectionOption.FavoriteSongs)
+        assertEquals("true", liked["favorite"]!!.jsonPrimitive.content)
+        assertEquals("favorite_timestamp", liked["sort_field"]!!.jsonPrimitive.content)
+        val most = asked(SectionOption.TopSongs)
+        assertEquals("true", most["played_only"]!!.jsonPrimitive.content)
+        assertEquals("play_count", most["sort_field"]!!.jsonPrimitive.content)
+        val added = asked(SectionOption.NewSongs)
+        assertFalse(added.containsKey("played_only"))
+        assertEquals("timestamp_added", added["sort_field"]!!.jsonPrimitive.content)
+    }
+
     @Test fun smartPlaylistsAreMusicAssistantsOwnFromTheIndex() = withLibrary { sources, _ ->
         val smart = sources.names(SectionOption.SmartPlaylists)
         assertEquals(8, smart.size)
