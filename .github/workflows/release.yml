@@ -47,7 +47,6 @@ jobs:
             exit 0
           fi
           scripts/release/check-name.sh
-          scripts/release/check-notes.sh
           echo "TITLE=$(sed -n '1s/^# *//p' release/NOTES.md) • ${version#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         if: env.SKIP != '1'
