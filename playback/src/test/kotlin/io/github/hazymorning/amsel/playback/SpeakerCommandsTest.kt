@@ -1,28 +1,20 @@
 package io.github.hazymorning.amsel.playback
 
-import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.FakeMaServer
-import io.github.hazymorning.amsel.api.MaApi
-import io.github.hazymorning.amsel.api.MaClient
-import io.github.hazymorning.amsel.api.fixture
+import io.github.hazymorning.amsel.api.withFakeApi
 import io.github.hazymorning.amsel.data.CurrentItemStatus
 import io.github.hazymorning.amsel.data.ItemPosition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -40,7 +32,6 @@ class SpeakerCommandsTest {
         override suspend fun awaitConnected(): String = joined.await()
     }
 
-    /** The server holds its answer to these commands, as it does while it starts a play, until [answer]. */
     private var held = emptySet<String>()
     private var server: FakeMaServer? = null
 
@@ -53,31 +44,14 @@ class SpeakerCommandsTest {
     private fun withCommands(
         phone: LocalOutput = NoPhone,
         block: suspend CoroutineScope.(MaSpeakerCommands, sent: () -> List<String>) -> Unit,
-    ) = runBlocking {
-        val fake = FakeMaServer(fixture("2.11", "server_info").getValue("response")) { command, _ ->
-            when (command) {
-                "auth" -> listOf(FakeMaServer.recorded("2.11", "auth"))
-                in held -> emptyList()
-                else -> listOf(FakeMaServer.result(null))
-            }
+    ) {
+        val unlessHeld = { command: String, _: JsonObject? ->
+            if (command in held) emptyList() else listOf(FakeMaServer.result(null))
         }
-        server = fake
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope)
-        try {
-            client.start(fake.address, "t", fake.serverId)
-            withTimeout(5000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
-            val api = MaApi(client)
-            val now = { System.nanoTime() / 1_000_000 }
-            val seekDispatcher = SeekDispatcher(api, {}, seeks, phone, scope, now)
-            val dispatcher =
-                PlayDispatcher(api, phone, scope, starting = seekDispatcher::starting, elapsedRealtime = now)
-            val commands = MaSpeakerCommands(api, dispatcher, {}, seeks, seekDispatcher, scope)
-            block(commands) { fake.received.mapNotNull(::sentAs) }
-        } finally {
-            client.stop()
-            scope.cancel()
-            fake.close()
+        withFakeApi("2.11", unlessHeld) { api, fake ->
+            server = fake
+            val commands = speakerCommands(api, seeks, this, phone)
+            coroutineScope { block(commands) { fake.received.mapNotNull(::sentAs) } }
         }
     }
 

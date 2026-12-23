@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The cells and the text are added by WidgetDrawing. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -20,9 +19,6 @@
         android:orientation="horizontal"
         android:padding="@dimen/widget_padding">
 
-        <!-- Negative margins: the 52dp targets reach half a gap into the frame at the row's end, and
-             the row reaches to 4dp from the edge above and below (WidgetSizes.REACH), so a low bar's
-             targets keep their height (WidgetDrawing.bar). -->
         <LinearLayout
             android:id="@+id/widget_cells_start"
             android:layout_width="wrap_content"

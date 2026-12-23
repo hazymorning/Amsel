@@ -36,20 +36,18 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Home's edit sheets in a box shorter than their lists, so they scroll. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class HomeEditSheetsTest {
     @get:Rule val compose = createComposeRule()
 
-    // The space a choice row keeps under its glyphs; the sheet's bottom is measured from them.
     private var under = 0.dp
 
     private fun show(current: SectionOption) = compose.setContent {
         AmselTheme {
             under = rowGlyphBottom(RowLead.None, twoLines = false)
             Box(Modifier.height(SHEET)) {
-                WhatSheetContent(current, SpokenWord(books = true, podcasts = true, newEpisodes = true)) {}
+                TestSectionOptions(current)
             }
         }
     }
@@ -64,7 +62,6 @@ class HomeEditSheetsTest {
     @Test fun theLastChoiceOpensWholeAboveTheSheetsFoot() {
         show(SectionOption.YourPodcasts)
         val row = compose.onNodeWithText("Your podcasts").assertIsDisplayed().getUnclippedBoundsInRoot()
-        // Its glyphs end Space.SheetEdge above the bottom, as the title's capitals start that far below the top.
         assertEquals((SHEET - Space.SheetEdge).value, (row.bottom - under).value, 1f)
     }
 
@@ -77,7 +74,7 @@ class HomeEditSheetsTest {
         show(SectionOption.Everything)
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .assertCountEquals(SectionOption.entries.size - 1)
-        compose.onAllNodes(isHeading()).assertCountEquals(1 + WhatGroup.entries.size)
+        compose.onAllNodes(isHeading()).assertCountEquals(1 + OptionGroup.entries.size)
         compose.onNodeWithText("New albums").assertExists()
     }
 
@@ -96,22 +93,21 @@ class HomeEditSheetsTest {
         compose.setContent {
             AmselTheme {
                 Box(Modifier.height(SHEET)) {
-                    WhatSheetContent(SectionOption.Recommendations, SpokenWord(), listOf(mixes), flow) {}
+                    TestSectionOptions(SectionOption.Recommendations, SpokenWord(), listOf(mixes), flow)
                 }
             }
         }
         compose.onNodeWithText("Flow").assertIsSelected().assertIsDisplayed()
         compose.onNodeWithText("Custom mixes").assertIsNotSelected()
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-            .assertCountEquals(WhatGroup.entries.flatMap { it.options }.count { it.isOffered(SpokenWord()) } + 2)
+            .assertCountEquals(OptionGroup.entries.flatMap { it.options }.count { it.isOffered(SpokenWord()) } + 2)
     }
 
-    // As short as the How sheet gets held sideways at a large type size: it scrolls to its last layout.
     @Test fun theHowSheetScrollsToItsLastChoice() {
         compose.setContent {
             AmselTheme {
                 under = rowGlyphBottom(RowLead.None, twoLines = false)
-                Box(Modifier.height(SHORT)) { HowSheetContent(SectionLayout.Grid, offersCards = true) {} }
+                Box(Modifier.height(SHORT)) { SectionLayoutSheetContent(SectionLayout.Grid, offersCards = true) {} }
             }
         }
         compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }

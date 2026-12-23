@@ -29,7 +29,6 @@ object WidgetSample {
         shuffle = false,
         repeat = RepeatMode.Off,
         durationMs = 222_000,
-        // A paused position, not a running clock, so screenshots stay the same.
         restMs = 83_000,
     )
 
@@ -65,7 +64,6 @@ object WidgetSample {
     val bar = SizeF(356f, 96f)
     val player = SizeF(356f, 204f)
 
-    /** One row on a phone with low rows (about 65 dp). */
     val strip = SizeF(356f, 66f)
 
     val tallCard = SizeF(172f, 312f)
@@ -78,34 +76,40 @@ object WidgetSample {
     internal fun drawn(
         context: Context,
         setup: WidgetSetup,
-        look: WidgetContent,
+        content: WidgetContent,
         size: SizeF,
         clearInk: Boolean = false,
         kind: WidgetKind = WidgetKind.NowPlaying,
         theme: WidgetTheme = WidgetTheme(),
     ): RemoteViews = runBlocking {
-        WidgetRenderer(context, SingletonImageLoader.get(context))
-            .draw(1, kind, setup, look, listOf(size), taps = false, clearInk = clearInk, theme = theme)
+        WidgetRenderer(context, SingletonImageLoader.get(context)) { clearInk }
+            .draw(1, kind, setup, content, listOf(size), theme, taps = false)
     }
 
-    /** Without cover images (blank shapes instead), for tests of the views alone. */
     fun plain(
         context: Context,
         setup: WidgetSetup,
-        look: WidgetContent,
+        content: WidgetContent,
         size: SizeF = card,
         kind: WidgetKind = WidgetKind.NowPlaying,
     ): RemoteViews {
         val views = WidgetViews(context)
-        val fit = views.fit(size.width, size.height, kind, setup, look)
+        val fit = views.fit(size.width, size.height, kind, setup, content)
         val side = views.px(fit.art)
         val density = context.resources.displayMetrics.density
         val blanks = listOf(side).filter { it > 0 }.associateWith { WidgetArt.blank(it, density) }
-        return views.build(1, setup, look, listOf(fit), WidgetBitmaps(blanks = blanks), clearInk = false, taps = false)
+        return views.build(
+            1,
+            setup,
+            content,
+            listOf(fit),
+            WidgetBitmaps(blanks = blanks),
+            clearInk = false,
+            taps = false,
+        )
     }
 }
 
-/** Visible button cells in reading order: rows from the top, each from its start. */
 fun View.cells(): List<View> = when {
     visibility != View.VISIBLE -> emptyList()
     id == R.id.widget_cell -> listOf(this)

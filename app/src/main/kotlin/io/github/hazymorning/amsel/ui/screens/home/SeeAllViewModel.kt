@@ -22,37 +22,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [inProgress]: the page lists only what is in progress, which an item leaves once finished. */
 class SeeAllViewModel(
     private val option: SectionOption,
     home: HomeSource,
     private val load: suspend (SectionOption) -> SectionItems,
     private val media: (HomeItem) -> MediaUi,
-    progress: Flow<ProgressUpdate> = emptyFlow(),
-    private val inProgress: Boolean = false,
-    private val worker: CoroutineDispatcher = Dispatchers.Default,
+    progress: Flow<ProgressUpdate>,
+    private val inProgress: Boolean,
+    private val background: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
-    // Home's cached fallback titles the page until it loads: Recently played may list the library's
-    // albums.
-    private val _state =
-        MutableStateFlow(
-            SeeAllUiState(
-                option,
-                loading = true,
-                fallback =
-                    home.items.value?.get(option)?.fallback == true,
-            ),
-        )
+    private val fromFallback = home.items.value?.get(option)?.fallback == true
+    private val _state = MutableStateFlow(SeeAllUiState(option, loading = true, fallback = fromFallback))
     val state: StateFlow<SeeAllUiState> = _state.asStateFlow()
     private var asking: Job? = null
 
-    // What the page shows, as loaded, so a progress update maps one item again.
     private var listed: List<HomeItem> = emptyList()
 
     init {
@@ -64,13 +52,11 @@ class SeeAllViewModel(
 
     fun retry() = reload()
 
-    /** Shows the skeleton until the answer: on open and on Retry. */
     private fun reload() {
         _state.update { it.copy(loading = true, failure = null) }
         ask()
     }
 
-    /** The latest ask wins; the current list stays until its answer. */
     private fun ask() {
         asking?.cancel()
         asking = viewModelScope.launch {
@@ -79,8 +65,7 @@ class SeeAllViewModel(
             } catch (e: MaException) {
                 return@launch failed(e)
             }
-            // A full listing is mapped off the main thread.
-            val items = withContext(worker) { loaded.items.map(media) }
+            val items = withContext(background) { loaded.items.map(media) }
             listed = loaded.items
             _state.value = SeeAllUiState(option, items, fallback = loaded.fallback)
         }
@@ -96,7 +81,7 @@ class SeeAllViewModel(
         }
     }
 
-    private fun failed(error: Exception) = _state.update {
+    private fun failed(error: MaException) = _state.update {
         if (it.items.isEmpty()) it.copy(loading = false, failure = failureText(error)) else it.copy(loading = false)
     }
 }
@@ -107,8 +92,7 @@ data class SeeAllUiState(
     val items: List<MediaUi> = emptyList(),
     val loading: Boolean = false,
     @StringRes val failure: Int? = null,
-    /** Recently played found nothing and lists the library's albums ("Your albums"). */
-    val fallback: Boolean = false,
+    val fallback: Boolean,
 ) {
     // A music service's row of albums lists as albums do; a row of other kinds or of several, as rows.
     val grid: Boolean

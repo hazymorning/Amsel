@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Whose listening each queue's item counts for (docs/API-NOTES.md, "Queue owner"). From Schema.ITEM_OWNER the
- * item names its user; before, only the server's played reports do, every 30 s while it plays and at each pause.
+ * Whose listening each queue's item counts for (docs/API-NOTES.md, "Queue owner"). Before Schema.ITEM_OWNER only the
+ * server's played reports name the user, every 30 s while it plays and at each pause.
  */
 class QueueOwnerTracker(private val events: Flow<MaEvent>, private val scope: CoroutineScope) {
     private val reported = ConcurrentHashMap<String, ItemOwner>()

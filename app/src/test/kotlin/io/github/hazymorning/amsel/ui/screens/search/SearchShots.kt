@@ -4,17 +4,16 @@ import androidx.compose.runtime.Composable
 import io.github.hazymorning.amsel.sample.SearchSampleData
 import io.github.hazymorning.amsel.testing.ScreenshotTest
 import io.github.hazymorning.amsel.testing.ShotVariant
+import io.github.hazymorning.amsel.ui.model.FoundItem
 import org.junit.Test
 
 class SearchShots : ScreenshotTest() {
     private val results = SearchResultsUi(
         query = SearchSampleData.QUERY,
-        top = TopResult.Item(SearchSampleData.topAlbum),
+        top = FoundItem.Other(SearchSampleData.topAlbum),
         songs = SearchSampleData.songs,
-        albums = SearchSampleData.albums,
-        artists = SearchSampleData.artists,
-        playlists = SearchSampleData.playlists,
-        radio = SearchSampleData.radio,
+        items = SearchSampleData.albums + SearchSampleData.artists + SearchSampleData.playlists +
+            SearchSampleData.radio,
     )
 
     private val found = SearchUiState(query = SearchSampleData.QUERY, results = results)

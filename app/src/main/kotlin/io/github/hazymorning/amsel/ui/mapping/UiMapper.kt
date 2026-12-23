@@ -9,9 +9,11 @@ import io.github.hazymorning.amsel.api.Player
 import io.github.hazymorning.amsel.api.PlayerQueue
 import io.github.hazymorning.amsel.api.QueueItem
 import io.github.hazymorning.amsel.api.endlessMixOf
-import io.github.hazymorning.amsel.api.listening
+import io.github.hazymorning.amsel.data.SECOND_MS
 import io.github.hazymorning.amsel.data.downloads.downloadable
 import io.github.hazymorning.amsel.data.home.HomeItem
+import io.github.hazymorning.amsel.data.home.toHomeItem
+import io.github.hazymorning.amsel.data.inMs
 import io.github.hazymorning.amsel.data.library.ALBUM_COVERS
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.playback.QueueEntry
@@ -24,14 +26,13 @@ import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.QueueItemUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
-import kotlin.math.roundToLong
 
 class UiMapper(private val images: () -> ImageUrls?) {
     fun art(image: MediaItemImage?): ArtRef? = images()?.url(image)?.let(::ArtRef)
 
     fun artFromProxyId(proxyId: String?): ArtRef? = proxyId?.let { art(MediaItemImage(proxyId = it)) }
 
-    /** For an item without a picture, which the server sends no fallback for; see docs/API-NOTES.md, "Images". */
+    /** For an item without a picture, which the server sends no fallback for. */
     fun albumsArt(covers: List<String>): ArtRef? {
         val parts = covers.distinct().take(ALBUM_COVERS).mapNotNull(::artFromProxyId)
         return parts.firstOrNull()?.copy(quarters = parts.takeIf { it.size == ALBUM_COVERS }.orEmpty())
@@ -49,69 +50,24 @@ class UiMapper(private val images: () -> ImageUrls?) {
         else -> MediaKind.Track
     }
 
-    private fun length(mediaType: String?, seconds: Int?): Int? =
-        seconds?.takeIf { MediaType.isSpokenWord(mediaType) && it > 0 }
+    fun media(item: MediaItem): MediaUi = media(item.toHomeItem()).copy(downloadable = item.downloadable)
 
-    fun media(item: MediaItem): MediaUi {
-        val where = listening(item.duration, item.resumePositionMs, item.fullyPlayed == true)
-        return MediaUi(
-            key = item.uri,
-            kind = kind(item.mediaType),
-            title = item.name,
-            subtitle = item.subtitle,
-            art = art(item.cover)?.copy(mosaic = item.isSmartPlaylist),
-            favorite = item.favorite == true,
-            progress = where?.first,
-            remainingSec = where?.second,
-            resumeMs = item.resumePositionMs,
-            durationSec = length(item.mediaType, item.duration),
-            fullyPlayed = item.fullyPlayed == true,
-            parentKey = item.podcast?.uri,
-            artistKey = item.artistUri,
-            downloadable = item.downloadable,
-            dynamic = item.isDynamic,
-        )
-    }
+    fun media(row: LibraryItemEntity): MediaUi = media(row.toHomeItem())
 
-    fun media(entity: LibraryItemEntity): MediaUi {
-        val where = listening(entity.durationSec, entity.resumeMs, entity.fullyPlayed == true)
-        return MediaUi(
-            key = entity.uri,
-            kind = kind(entity.mediaType),
-            title = entity.name,
-            subtitle = entity.subtitle,
-            art = artFromProxyId(entity.imageProxyId)?.copy(mosaic = entity.isSmart)
-                ?: albumsArt(entity.albumCovers?.lines().orEmpty()),
-            favorite = entity.favorite,
-            progress = where?.first,
-            remainingSec = where?.second,
-            resumeMs = entity.resumeMs,
-            durationSec = length(entity.mediaType, entity.durationSec),
-            fullyPlayed = entity.fullyPlayed == true,
-            artistKey = entity.artistUri,
-            dynamic = entity.isDynamic,
-        )
-    }
-
-    fun media(item: HomeItem): MediaUi {
-        val where = listening(item.durationSec, item.resumeMs, item.fullyPlayed)
-        return MediaUi(
-            key = item.uri,
-            kind = kind(item.mediaType),
-            title = item.name,
-            subtitle = item.subtitle,
-            art = art(item.image)?.copy(mosaic = item.smart) ?: albumsArt(item.covers),
-            favorite = item.favorite,
-            progress = where?.first,
-            remainingSec = where?.second,
-            resumeMs = item.resumeMs,
-            durationSec = length(item.mediaType, item.durationSec),
-            parentKey = item.parentUri,
-            fullyPlayed = item.fullyPlayed,
-            artistKey = item.artistUri,
-            dynamic = item.dynamic,
-        )
-    }
+    fun media(item: HomeItem): MediaUi = MediaUi(
+        key = item.uri,
+        kind = kind(item.mediaType),
+        title = item.name,
+        subtitle = item.subtitle,
+        art = art(item.image)?.copy(mosaic = item.smart) ?: albumsArt(item.covers),
+        favorite = item.favorite,
+        resumeMs = item.resumeMs,
+        durationSec = item.durationSec?.takeIf { MediaType.isSpokenWord(item.mediaType) && it > 0 },
+        parentKey = item.parentUri,
+        fullyPlayed = item.fullyPlayed,
+        artistKey = item.artistUri,
+        dynamic = item.dynamic,
+    )
 
     fun track(item: MediaItem): TrackUi = TrackUi(
         key = item.uri,
@@ -153,23 +109,17 @@ class UiMapper(private val images: () -> ImageUrls?) {
     }
 
     /**
-     * What plays and the transport come from [snapshot], as in the notification; links come only from
-     * the queue's current item, and only while that is what plays.
+     * What plays and the transport come from [snapshot], as in the notification; links come only from the queue's
+     * current item, and only while that is what plays.
      */
     fun nowPlaying(player: Player, queue: PlayerQueue?, snapshot: SpeakerSnapshot, speaker: SpeakerUi): NowPlayingUi? {
         val current = snapshot.current ?: return null
         val item = queue?.currentItem?.takeIf { it.queueItemId == current.queueItemId }
         val shown = playing(current, item, snapshot, speaker, queue?.endlessMixOf).onAir(player)
-        return if (shown.art !=
-            null
-        ) {
-            shown
-        } else {
-            shown.copy(art = images()?.rebase(player.currentMedia?.imageUrl)?.let(::ArtRef))
-        }
+        if (shown.art != null) return shown
+        return shown.copy(art = images()?.rebase(player.currentMedia?.imageUrl)?.let(::ArtRef))
     }
 
-    /** What a skip shows at once: the queue's next item from its start; null when none follows. */
     fun nowPlayingNext(queue: PlayerQueue?, snapshot: SpeakerSnapshot, speaker: SpeakerUi): NowPlayingUi? {
         val next = snapshot.next ?: return null
         val item = queue?.nextItem?.takeIf { it.queueItemId == next.queueItemId }
@@ -189,10 +139,10 @@ class UiMapper(private val images: () -> ImageUrls?) {
             artist = entry.artist.orEmpty(),
             album = albumBesides(entry.title, entry.album),
             art = art(media?.cover ?: item?.image),
-            durationMs = (entry.durationSeconds ?: 0) * 1000L,
-            positionMs = (snapshot.elapsedSeconds * 1000).roundToLong(),
+            durationMs = (entry.durationSeconds ?: 0) * SECOND_MS,
+            positionMs = snapshot.elapsedSeconds.inMs(),
             positionAtMs = snapshot.elapsedAtMs,
-            // A seek starts playback; see docs/API-NOTES.md, "A seek starts playback".
+            // A seek starts playback.
             isPlaying = snapshot.playing || snapshot.seeking,
             arriving = snapshot.seeking,
             canSkip = snapshot.canSkip && snapshot.available,
@@ -219,7 +169,7 @@ class UiMapper(private val images: () -> ImageUrls?) {
     }
 }
 
-/** The DJ plugin queues what it says as items of their own; see docs/API-NOTES.md, "DJ changes". */
+/** The DJ plugin queues what it says as items of their own. */
 private val MediaItem.isDjBreak: Boolean get() = mediaType == SOUND_EFFECT && provider == DJ_PLUGIN
 
 private const val SOUND_EFFECT = "sound_effect"

@@ -25,7 +25,6 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
     PageSource {
     private var gate = CompletableDeferred<Unit>().apply { if (!gated) complete(Unit) }
 
-    // Holds only the popular songs, the slow call on a real server.
     val popularGate = CompletableDeferred<Unit>().apply { if (!popularHeld) complete(Unit) }
 
     val similarGate = CompletableDeferred<Unit>().apply { if (!similarHeld) complete(Unit) }
@@ -39,13 +38,10 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
     var similarFailure: Throwable? = null
     var similarCalls = 0
 
-    // A podcast's episodes, one list per page.
     var pages: List<List<MediaItem>> = emptyList()
 
-    // Playlist pages held back until completed, by offset.
     val held = mutableMapOf<Int, CompletableDeferred<Unit>>()
 
-    // The offsets episodes were asked from.
     val asked = mutableListOf<Int>()
     override val progress = MutableSharedFlow<ProgressUpdate>(extraBufferCapacity = 4)
     var failure: Throwable? = null
@@ -54,16 +50,13 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
     // Thrown by the item call only, as for a music service slow to describe it.
     var itemFailure: Throwable? = null
 
-    // Cached pages by key; never gated, as the phone answers them.
     val shownPages = mutableMapOf<String, CachedPage>()
 
-    // The index's covers for items without a picture, by URI.
     var covers: Map<String, List<String>> = emptyMap()
     val askedCovers = mutableListOf<String>()
 
     fun open() = gate.complete(Unit)
 
-    // Holds every answer from now until [open].
     fun close() {
         gate = CompletableDeferred()
     }
@@ -110,7 +103,6 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
         return covers.filterKeys { it in keys }
     }
 
-    // Each emission is a new connection.
     val connections = MutableSharedFlow<Unit>()
 
     override suspend fun connectedAgain() = connections.first()
@@ -133,7 +125,6 @@ internal class FakePageSource(gated: Boolean = false, popularHeld: Boolean = fal
     }
 }
 
-// Keeps [state] collected for the test's lifetime, as a screen would.
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun <T> TestScope.watch(state: StateFlow<T>): StateFlow<T> {
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { state.collect {} }
@@ -143,7 +134,6 @@ internal fun <T> TestScope.watch(state: StateFlow<T>): StateFlow<T> {
 internal const val ALBUM = "library://album/4"
 internal const val ARTIST = "library://artist/3"
 
-// A recorded 2.11 result.
 internal fun result(name: String): JsonElement =
     fixture("2.11", name).getValue("response").jsonObject.getValue("result")
 

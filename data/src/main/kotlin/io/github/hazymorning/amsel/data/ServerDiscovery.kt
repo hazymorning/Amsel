@@ -31,7 +31,6 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
     fun servers(): Flow<List<FoundServer>> = callbackFlow {
         val nsd = context.getSystemService(NsdManager::class.java)
         val found = linkedMapOf<String, FoundServer>()
-        // Resolved one at a time: before Android 14 a second resolve fails while one runs.
         val announced = Channel<NsdServiceInfo>(Channel.UNLIMITED)
         var started = true
         val listener = object : NsdManager.DiscoveryListener {
@@ -57,7 +56,9 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
                 val resolved = resolve(nsd, service) ?: continue
                 launch {
                     val server = confirm(resolved) ?: return@launch
-                    if (found.put(server.info.serverId, server) == null) trySend(found.values.toList())
+                    synchronized(found) {
+                        if (found.put(server.info.serverId, server) == null) trySend(found.values.toList())
+                    }
                 }
             }
         }
@@ -66,7 +67,6 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
         awaitClose { if (started) nsd.stopServiceDiscovery(listener) }
     }
 
-    // resolveService is deprecated from API 34, where registerServiceInfoCallback replaces it.
     @Suppress("DEPRECATION")
     private suspend fun resolve(nsd: NsdManager, service: NsdServiceInfo): NsdServiceInfo? =
         suspendCancellableCoroutine { cont ->
@@ -74,7 +74,6 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
                 val registered = AtomicBoolean(true)
                 val callback = object : NsdManager.ServiceInfoCallback {
                     override fun onServiceUpdated(info: NsdServiceInfo) {
-                        // Updates keep coming while registered; the first one is the answer.
                         if (registered.compareAndSet(true, false)) {
                             nsd.unregisterServiceInfoCallback(this)
                             cont.resume(info)
@@ -106,11 +105,9 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
             }
         }
 
-    // Resolved addresses, IPv4 first, then TXT `base_url`, which can be container-internal. Every server announces
-    // `mass.local`, so one host can carry several servers' addresses: keep the first with the announced `server_id`.
-    // See docs/API-NOTES.md, "Discovery".
+    // IPv4 first, then TXT `base_url`, which can be container-internal. Every server announces `mass.local`, so one
+    // host can carry several servers' addresses: the first with the announced `server_id` counts.
     private suspend fun confirm(service: NsdServiceInfo): FoundServer? {
-        // NsdServiceInfo.host is deprecated from API 34, where hostAddresses replaces it.
         @Suppress("DEPRECATION")
         val hosts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             service.hostAddresses

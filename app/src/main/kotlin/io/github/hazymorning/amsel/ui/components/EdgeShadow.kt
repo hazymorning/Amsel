@@ -12,9 +12,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.theme.isNight
 
-/** A short shadow along an edge that stands above what lies beside it: over the dock's top edge, or [below] Home's end. */
 @Composable
-fun EdgeShadow(modifier: Modifier = Modifier, below: Boolean = false) {
+fun EdgeShadow(modifier: Modifier, below: Boolean = false) {
     val strength = if (MaterialTheme.colorScheme.isNight) NIGHT_SHADOW else DAY_SHADOW
     Spacer(
         modifier
@@ -30,7 +29,6 @@ fun EdgeShadow(modifier: Modifier = Modifier, below: Boolean = false) {
     )
 }
 
-/** Alpha share = distance from the far end squared: a falloff that reads as depth, not as a line. */
 private val ShadowStops = listOf(0f to 0f, 0.4f to 0.16f, 0.7f to 0.49f, 0.9f to 0.81f, 1f to 1f)
 
 internal val ShadowHeight = 12.dp

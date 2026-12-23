@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,15 +26,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.graph
+import io.github.hazymorning.amsel.ui.components.AlignedText
 import io.github.hazymorning.amsel.ui.components.GroupLabel
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.PrimaryButton
 import io.github.hazymorning.amsel.ui.components.Words
-import io.github.hazymorning.amsel.ui.components.capToBaseline
-import io.github.hazymorning.amsel.ui.components.moved
 import io.github.hazymorning.amsel.ui.components.rememberReorderState
-import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.screens.settings.LabelToBlock
 import io.github.hazymorning.amsel.ui.screens.settings.RowWords
 import io.github.hazymorning.amsel.ui.screens.settings.SettingsBlock
@@ -76,11 +73,8 @@ fun WidgetSetupRoute(widgetId: Int, wallpaper: Color?, onDone: () -> Unit, onBac
     WidgetSetupScreen(
         state,
         wallpaper,
+        actions = viewModel,
         onSheet = { sheet = it },
-        onRemove = viewModel::remove,
-        onReorder = viewModel::reorder,
-        onShowWords = viewModel::showWords,
-        onMoveWords = viewModel::moveWords,
         onDone = { viewModel.done(onDone) },
         onBack = onBack,
     )
@@ -101,9 +95,10 @@ fun WidgetSetupRoute(widgetId: Int, wallpaper: Color?, onDone: () -> Unit, onBac
                 volumeLimit = state.volumeLimit,
                 onChoose = { button ->
                     close {
-                        when (button) {
-                            WidgetButton.PlayItem -> picking = open.slot
-                            else -> viewModel.choose(open.slot, button)
+                        if (button == WidgetButton.PlayItem) {
+                            picking = open.slot
+                        } else {
+                            viewModel.choose(open.slot, button)
                         }
                     }
                 },
@@ -116,70 +111,43 @@ fun WidgetSetupRoute(widgetId: Int, wallpaper: Color?, onDone: () -> Unit, onBac
 fun WidgetSetupScreen(
     state: WidgetSetupUiState,
     wallpaper: Color?,
+    actions: WidgetSetupActions,
     onSheet: (WidgetSheet) -> Unit,
-    onRemove: (Int) -> Unit,
-    onReorder: (List<Int>) -> Unit,
-    onShowWords: (Boolean) -> Unit,
-    onMoveWords: (WidgetWordsPosition) -> Unit,
     onDone: () -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val slots = state.setup.slots
-    // The order during a drag; the saved setup replaces it after the drop.
     val at = state.setup.words
-    var parts by remember(slots, at) { mutableStateOf(widgetParts(slots, at)) }
+    val order = remember(slots, at) { mutableStateOf(widgetParts(slots, at)) }
+    var parts by order
     val list = rememberLazyListState()
-    val reorder = rememberReorderState(
-        list,
-        // Only buttons are swap targets: a dragged button never passes the text row.
-        movable = { key -> parts.any { it is WidgetPart.Button && it.key == key } },
-        onSwap = { from, to ->
-            val a = parts.indexOfFirst { it.key == from }
-            val b = parts.indexOfFirst { it.key == to }
-            parts = parts.moved(a, b)
-        },
-        onDrop = { key ->
-            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-            if (key == WidgetPart.Words.key) {
-                val place = wordsPositionAt(parts.indexOf(WidgetPart.Words), parts.size)
-                parts = widgetParts(slots, place)
-                onMoveWords(place)
-            } else {
-                onReorder(parts.filterIsInstance<WidgetPart.Button>().map { it.place })
-            }
-        },
-    )
-    MaterialScreen(modifier, narrow = true, bar = {
-        PageTopBar(stringResource(R.string.widget_setup_title), onBack)
-    }) { insets ->
+    val reorder = rememberReorderState(list, order, { it.key }, { parts[it] is WidgetPart.Button }) { part, to ->
+        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+        if (part == WidgetPart.Words) {
+            val place = wordsPositionAt(to, parts.size)
+            parts = widgetParts(slots, place)
+            actions.moveWords(place)
+        } else {
+            actions.reorder(parts.buttonPlaces())
+        }
+    }
+    val title = stringResource(R.string.widget_setup_title)
+    MaterialScreen(narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             LazyColumn(Modifier.weight(1f), state = list) {
                 item(key = STAGE) {
-                    WidgetStage(listOf(state.picture), state.size, wallpaper, Modifier.padding(top = Space.S4))
+                    WidgetOnWallpaper(listOf(state.picture), state.size, wallpaper, Modifier.padding(top = Space.S4))
                 }
                 item(key = SETTINGS) {
                     Column(Modifier.padding(top = Space.Group)) { WidgetSettings(state, onSheet) }
                 }
                 item(key = PARTS) { PartsLabel(state) }
-                partRows(
-                    state,
-                    parts,
-                    reorder,
-                    onSlot = { onSheet(WidgetSheet.Button(it)) },
-                    onRemove = onRemove,
-                    onMove = { from, to ->
-                        val order = parts.filterIsInstance<WidgetPart.Button>().map { it.place }
-                        onReorder(order.moved(from, to))
-                    },
-                    onShowWords = onShowWords,
-                    onMoveWords = onMoveWords,
-                )
+                partRows(state, parts, reorder, actions, onButton = { onSheet(WidgetSheet.Button(it)) })
                 item(key = END) { Spacer(Modifier.height(Space.Group)) }
             }
             PrimaryButton(
-                stringResource(R.string.widget_setup_done),
+                stringResource(R.string.done),
                 onClick = onDone,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Keyline.Margin, vertical = Space.Group),
             )
@@ -192,7 +160,7 @@ private fun WidgetSettings(state: WidgetSetupUiState, onSheet: (WidgetSheet) -> 
     row { shape ->
         val name = state.speakers.firstOrNull { it.id == state.setup.speaker }?.name
             ?: stringResource(R.string.widget_speaker_amsel)
-        ValueRow(stringResource(R.string.widget_speaker), name, shape) { onSheet(WidgetSheet.Speaker) }
+        ValueRow(stringResource(R.string.speaker), name, shape) { onSheet(WidgetSheet.Speaker) }
     }
     row { shape ->
         ValueRow(stringResource(R.string.widget_style), stringResource(state.setup.style.label), shape) {
@@ -222,21 +190,12 @@ private fun PartsLabel(state: WidgetSetupUiState) {
             } else {
                 pluralStringResource(R.plurals.widget_fits, state.fits, state.fits)
             }
-            WidgetHint(hint, Modifier.padding(start = RowWords, end = Keyline.Margin, bottom = LabelToBlock))
+            AlignedText(
+                hint,
+                Modifier.fillMaxWidth().padding(start = RowWords, end = Keyline.Margin, bottom = LabelToBlock),
+            )
         }
     }
-}
-
-@Composable
-private fun WidgetHint(text: String, modifier: Modifier = Modifier) {
-    val style = MaterialTheme.typography.bodyMedium
-    Words(
-        text,
-        style,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = Int.MAX_VALUE,
-        modifier = modifier.fillMaxWidth().capToBaseline(style).trimStartBearing(text, style),
-    )
 }
 
 private const val STAGE = "stage"

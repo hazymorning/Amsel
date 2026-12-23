@@ -47,21 +47,13 @@ class MaApiTest {
         )
         val first = args!!["offset"]!!.jsonPrimitive.int == 0
         val page = if (first) {
-            List(500) {
-                if (it ==
-                    0
-                ) {
-                    JsonPrimitive("not an item")
-                } else {
-                    album(it)
-                }
-            }
+            List(500) { if (it == 0) JsonPrimitive("not an item") else album(it) }
         } else {
             listOf(album(500))
         }
         listOf(FakeMaServer.result(JsonArray(page)))
     }) { api, _ ->
-        assertEquals(500, api.allLibraryItems(MediaType.Album).size)
+        assertEquals(500, api.allLibraryItems(MediaType.Album, LibrarySort.AToZ).size)
     }
 
     @Test fun `2_11 favourites use set_item`() = withFakeApi("2.11", { _, _ ->
@@ -109,21 +101,19 @@ class MaApiTest {
         )
     }) { api, _ ->
         val expected = (
-            fixture(
-                "2.10",
-                "music_playlists_playlist_tracks",
-            )["response"]!!.jsonObject["result"] as JsonArray
+            fixture("2.10", "music_playlists_playlist_tracks")["response"]!!.jsonObject["result"] as JsonArray
             ).size
         val page = api.playlistTracks("1", "library")
         assertEquals(expected, page.items.size)
         assertTrue(page.complete)
     }
 
-    @Test fun `play media sends uris and option`() = withFakeApi("2.10", { _, _ ->
+    @Test fun `play media sends uris, option and shuffle`() = withFakeApi("2.10", { _, _ ->
         listOf(FakeMaServer.result(null))
     }) { api, fake ->
-        api.playMedia("kitchen", listOf("library://album/4"), QueueOption.Replace, shuffle = true)
+        api.playMedia("kitchen", listOf("library://album/4"), shuffle = true)
         val args = fake.args("player_queues/play_media")
+        assertEquals("library://album/4", (args["media"] as JsonArray).single().jsonPrimitive.content)
         assertEquals("replace", args["option"]!!.jsonPrimitive.content)
         assertEquals("true", args["shuffle"]!!.jsonPrimitive.content)
     }
@@ -203,15 +193,6 @@ class MaApiTest {
                 assertEquals("timestamp_added", args["sort_field"]!!.jsonPrimitive.content)
             }
         }
-    }
-
-    @Test fun `a radio station plays by its uri`() = withFakeApi("2.11", { _, _ ->
-        listOf(FakeMaServer.result(null))
-    }) { api, fake ->
-        api.playMedia("kitchen", listOf("library://radio/1"))
-        val args = fake.args("player_queues/play_media")
-        assertEquals("library://radio/1", (args["media"] as JsonArray).single().jsonPrimitive.content)
-        assertEquals("replace", args["option"]!!.jsonPrimitive.content)
     }
 
     @Test fun `artists you play most sort by play count, played ones only`() = listOf("2.10", "2.11").forEach { v ->

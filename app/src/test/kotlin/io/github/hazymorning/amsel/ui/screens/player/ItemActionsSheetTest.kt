@@ -23,7 +23,7 @@ import io.github.hazymorning.amsel.testing.fade
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
+import io.github.hazymorning.amsel.ui.model.mediaActions
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.Space
 import org.junit.Assert.assertEquals
@@ -35,7 +35,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Now Playing's menu for a book, held sideways: taller than the sheet, which holds the window less its top. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w891dp-h411dp-xxhdpi")
@@ -44,8 +43,8 @@ class ItemActionsSheetTest {
 
     private val book = PlayerSample.book.copy(downloadable = true)
 
-    private val state = (book.moreTarget() as ActionTarget.Media).let {
-        ItemActionsUiState.forMedia(it.item, pinned = false, context = it.context)
+    private val state = (book.moreTarget(yours = true) as ActionTarget.Media).let {
+        mediaActions(it.item, pinned = false, context = it.context)
     }
 
     private var under = 0.dp
@@ -59,7 +58,6 @@ class ItemActionsSheetTest {
         }
     }
 
-    /** Each action's row, in the menu's order, in pixels, where it lies whether in sight or not. */
     private fun rows(): List<Rect> =
         compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { Rect(it.positionInRoot, it.size.toSize()) }
 
@@ -68,7 +66,6 @@ class ItemActionsSheetTest {
         assertTrue(ItemAction.Download in state.actions)
     }
 
-    // Cut between two rows, the last one in sight would read as the menu's end: it fades, as more follows.
     @Test fun theLastRowInSightFadesWhileMoreFollows() {
         show()
         val rows = rows()
@@ -80,7 +77,6 @@ class ItemActionsSheetTest {
         assertTrue("the last row in sight is %.2f faded".format(faded), faded > MIN_FADE)
     }
 
-    // At its end, the last row stands whole and unfaded, its glyphs the sheet's frame above the foot.
     @Test fun atItsEndTheMenuShowsItsLastRowWhole() {
         show()
         repeat(3) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() } }
@@ -93,10 +89,8 @@ class ItemActionsSheetTest {
     }
 
     private companion object {
-        // The window less the sheet's top frame, which its handle holds.
         val SHEET = 411.dp - Space.SheetEdge
 
-        // Its strongest ink, at its capitals, two thirds of a row above the foot.
         const val MIN_FADE = 0.15f
     }
 }

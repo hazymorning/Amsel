@@ -2,7 +2,6 @@ package io.github.hazymorning.amsel.playback
 
 import android.os.Looper
 import androidx.annotation.OptIn
-import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
@@ -24,10 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * One instance per target, swapped by the service with `MediaSession.setPlayer`. A speaker's volume is
- * its own ([DeviceInfo.PLAYBACK_TYPE_REMOTE]), This phone's the phone's media volume. Main thread only.
- */
+/** A speaker's volume is its own; This phone's is the phone's media volume. */
 @OptIn(UnstableApi::class)
 class RemotePlayer(
     private val playerId: String,
@@ -36,18 +32,14 @@ class RemotePlayer(
     private val elapsedRealtime: () -> Long,
     private val local: LocalOutput?,
     private val onCommandFailed: (CommandFailure) -> Unit,
-    /**
-     * Commands outlive the player: the service swaps players when the speaker changes, and on This
-     * phone's first join its id changes while a command still waits for that join.
-     */
+    /** A command on its way still goes through when another speaker is picked meanwhile. */
     appScope: CoroutineScope,
     /** Keys and the system slider never raise a speaker past it (0 for none); only the volume sheet does. */
-    private val volumeLimit: () -> Int = { 0 },
+    private val volumeLimit: () -> Int,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val commandScope = appScope + Dispatchers.Main.immediate
 
-    /** Never cached: a seek shows in it before its command goes out. */
     private val snapshot: SpeakerSnapshot? get() = snapshots.value
 
     private var queuing: ListenableFuture<*>? = null
@@ -71,19 +63,7 @@ class RemotePlayer(
 
     override fun getState(): State {
         val state = speakerState(snapshot, phone = local != null, elapsedRealtime)
-        val item = standIn ?: return state
-        return state.buildUpon()
-            .setAvailableCommands(
-                state.availableCommands.buildUpon().addAll(
-                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                    Player.COMMAND_GET_TIMELINE,
-                    Player.COMMAND_GET_METADATA,
-                ).build(),
-            ).setPlaylist(listOf(MediaItemData.Builder(BrowseIds.RESUME).setMediaItem(item).build()))
-            .setCurrentMediaItemIndex(0)
-            .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaybackState(Player.STATE_BUFFERING)
-            .build()
+        return standIn?.let(state::withStandIn) ?: state
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
@@ -133,8 +113,6 @@ class RemotePlayer(
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        // Called even when Media3 ignores the seek (mediaItemIndex == C.INDEX_UNSET, e.g. "next"
-        // with no next item in the window), so the intent always reaches the server.
         val before = snapshot?.current?.queueItemId
         val chapter = chapterTarget(seekCommand)
         if (chapter != null) {
@@ -142,17 +120,13 @@ class RemotePlayer(
             return seek(chapter, step = true, intoSecond = true).also { if (it.isDone) steppingTo = null }
         }
         return when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ->
                 send({ it.current?.queueItemId != before }) { id -> next(id) }
-            }
 
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
                 send({ it.current?.queueItemId != before || it.elapsedSeconds < 2 }) { id -> previous(id) }
-            }
 
-            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD -> {
-                seek(positionMs, step = true)
-            }
+            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD -> seek(positionMs, step = true)
 
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> {
                 // A tapped chapter start rounds up into the chapter, as a step to it does.
@@ -162,12 +136,8 @@ class RemotePlayer(
 
             Player.COMMAND_SEEK_TO_MEDIA_ITEM -> {
                 val timeline = currentTimeline
-                val target =
-                    if (mediaItemIndex in 0 until timeline.windowCount) {
-                        timeline.getWindow(mediaItemIndex, Timeline.Window()).uid as? String
-                    } else {
-                        null
-                    }
+                val target = mediaItemIndex.takeIf { it in 0 until timeline.windowCount }
+                    ?.let { timeline.getWindow(it, Timeline.Window()).uid as? String }
                 if (target == null || target == before) {
                     Futures.immediateVoidFuture()
                 } else {
@@ -175,9 +145,7 @@ class RemotePlayer(
                 }
             }
 
-            else -> {
-                Futures.immediateVoidFuture()
-            }
+            else -> Futures.immediateVoidFuture()
         }
     }
 
@@ -188,41 +156,41 @@ class RemotePlayer(
         // The system's slider goes no louder than the limit, nor louder than a level above it the
         // volume sheet allowed; it can always go quieter.
         val level = if (limit in 1..<asked && asked > before) maxOf(limit, before) else asked
-        if (level == before) return Futures.immediateVoidFuture()
-        return send({ it.volumeLevel == level }, CONFIRM_VOLUME_MS) { id -> setVolume(id, level) }
+        return if (level == before) Futures.immediateVoidFuture() else sendVolume(level)
     }
 
     override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> {
         val before = snapshot?.volumeLevel ?: 0
         val limit = volumeLimit()
-        if (limit > 0) {
-            if (before >= limit) return Futures.immediateVoidFuture()
+        return when {
+            limit in 1..before -> Futures.immediateVoidFuture()
+
             // Within one server step of the limit, the limit is set instead of stepping past it.
-            if (before + MAX_SERVER_STEP > limit) {
-                return send({ it.volumeLevel == limit }, CONFIRM_VOLUME_MS) { id -> setVolume(id, limit) }
-            }
+            limit > 0 && before + MAX_SERVER_STEP > limit -> sendVolume(limit)
+
+            else -> send({ (it.volumeLevel ?: 0) > before }, CONFIRM_VOLUME_MS) { id -> volumeUp(id) }
         }
-        return send({ (it.volumeLevel ?: 0) > before }, CONFIRM_VOLUME_MS) { id -> volumeUp(id) }
     }
+
+    private fun sendVolume(level: Int) =
+        send({ it.volumeLevel == level }, CONFIRM_VOLUME_MS) { id -> setVolume(id, level) }
 
     override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> {
         val before = snapshot?.volumeLevel ?: 0
         return send({ (it.volumeLevel ?: 0) < before }, CONFIRM_VOLUME_MS) { id -> volumeDown(id) }
     }
 
-    // COMMAND_ADJUST_DEVICE_VOLUME covers mute too; Amsel offers no mute.
     override fun handleSetDeviceMuted(muted: Boolean, flags: Int): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> =
         send({ it.shuffle == shuffleModeEnabled }) { id -> setShuffle(id, shuffleModeEnabled) }
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
-        val mode =
-            when (repeatMode) {
-                Player.REPEAT_MODE_ONE -> RepeatMode.One
-                Player.REPEAT_MODE_ALL -> RepeatMode.All
-                else -> RepeatMode.Off
-            }
+        val mode = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> RepeatMode.One
+            Player.REPEAT_MODE_ALL -> RepeatMode.All
+            else -> RepeatMode.Off
+        }
         return send({ it.repeat == mode }) { id -> setRepeat(id, mode) }
     }
 
@@ -243,18 +211,10 @@ class RemotePlayer(
         return Futures.immediateVoidFuture()
     }
 
-    private fun playMedia(request: PlayRequest): ListenableFuture<*> {
-        // Completes once the speaker reports the play starting, not when it plays: play_media can
-        // take tens of seconds, and while a handle* future is pending, SimpleBasePlayer ignores
-        // invalidateState() (no server updates reach Media3).
-        val sent = send({ it.playActionInProgress }) { id ->
-            playMedia(request.copy(queueId = id, onPhone = local != null))
-        }
-        queuing = sent
-        return sent
-    }
+    private fun playMedia(request: PlayRequest): ListenableFuture<*> = send({ it.playActionInProgress }) { id ->
+        playMedia(request.copy(queueId = id, onPhone = local != null))
+    }.also { queuing = it }
 
-    /** Media3's placeholder for next or previous is the neighbouring item; a chapter step stays on this one. */
     override fun getPlaceholderState(suggestedPlaceholderState: State): State {
         val chapter = steppingTo ?: return suggestedPlaceholderState
         steppingTo = null
@@ -266,10 +226,7 @@ class RemotePlayer(
         return Futures.immediateVoidFuture()
     }
 
-    /**
-     * The target shows in the snapshot as soon as it is asked ([SpeakerCommands.seek]); the future
-     * covers only the hop until then, while Media3 shows it, so a tap right after steps on from it.
-     */
+    /** The target shows as soon as it is asked, so a tap right after steps on from it. */
     private fun seek(positionMs: Long, step: Boolean, intoSecond: Boolean = false): ListenableFuture<*> {
         val item = snapshot?.current ?: return Futures.immediateVoidFuture()
         val seconds = item.seekSeconds(positionMs, intoSecond)
@@ -287,51 +244,43 @@ class RemotePlayer(
     }
 
     /**
-     * From Media3's position, which includes a seek just asked for; null when the step leaves the item
-     * (past its first or last chapter) or the command is not a step.
+     * From a position that includes a seek just asked for; null when the step leaves the item or the command is not a
+     * step.
      */
     private fun chapterTarget(command: Int): Long? {
         val starts = snapshot?.current?.chapterStartsMs?.takeIf { it.size >= 2 } ?: return null
+        val at = currentPosition
         return when (command) {
-            Player.COMMAND_SEEK_TO_NEXT -> ChapterNavigation.nextStart(starts, currentPosition)
-
-            Player.COMMAND_SEEK_TO_PREVIOUS -> ChapterNavigation.previousStart(
-                starts,
-                currentPosition,
-                MA_RESTART_THRESHOLD_MS,
-            )
-
+            Player.COMMAND_SEEK_TO_NEXT -> ChapterNavigation.nextStart(starts, at)
+            Player.COMMAND_SEEK_TO_PREVIOUS -> ChapterNavigation.previousStart(starts, at, MA_RESTART_THRESHOLD_MS)
             else -> null
         }
     }
 
-    /**
-     * The future keeps Media3's placeholder state until [confirm] matches a snapshot, [timeoutMs]
-     * passes or the command fails. For This phone it waits for the join: the server unregisters a
-     * disconnected phone's player.
-     */
+    /** Done once the speaker reports what [confirm] waits for, or after [timeoutMs]. */
     private fun send(
-        confirm: ((SpeakerSnapshot) -> Boolean)?,
+        confirm: (SpeakerSnapshot) -> Boolean,
         timeoutMs: Long = CONFIRM_TIMEOUT_MS,
         command: suspend SpeakerCommands.(playerId: String) -> Unit,
     ): ListenableFuture<*> {
         val done = SettableFuture.create<Unit>()
         commandScope.launch {
             try {
-                val id = local?.awaitConnected() ?: playerId
-                commands.command(id)
-                if (confirm != null) {
-                    withTimeoutOrNull(timeoutMs) { snapshots.first { it != null && confirm(it) } }
-                }
-            } catch (e: MaException) {
-                onCommandFailed(CommandFailure(playerId, e) { send(null, timeoutMs, command) })
-            } catch (e: PhoneNotReadyException) {
-                onCommandFailed(CommandFailure(playerId, e) { send(null, timeoutMs, command) })
+                if (sent(command)) withTimeoutOrNull(timeoutMs) { snapshots.first { it != null && confirm(it) } }
             } finally {
                 done.set(Unit)
             }
         }
         return done
+    }
+
+    /** For This phone it waits for the join: the server unregisters a disconnected phone's player. */
+    private suspend fun sent(command: suspend SpeakerCommands.(playerId: String) -> Unit): Boolean = try {
+        commands.command(local?.awaitConnected() ?: playerId)
+        true
+    } catch (e: MaException) {
+        onCommandFailed(CommandFailure(playerId, e) { commandScope.launch { sent(command) } })
+        false
     }
 
     companion object {
@@ -343,7 +292,6 @@ class RemotePlayer(
         /** The largest volume_step the server can be set to. See docs/API-NOTES.md, 5.3 "Player commands". */
         const val MAX_SERVER_STEP = 10
 
-        /** How long a seek's target may take to show in the snapshot: one hop between threads. */
         private const val SHOWN_TIMEOUT_MS = 500L
     }
 }

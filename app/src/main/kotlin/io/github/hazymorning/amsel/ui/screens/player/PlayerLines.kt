@@ -30,6 +30,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.data.wholeSeconds
 import io.github.hazymorning.amsel.playback.ChapterNavigation
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.formatDuration
@@ -43,9 +44,6 @@ import io.github.hazymorning.amsel.ui.theme.Space
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-// Advances only as often as it shows: about a pixel of the line, at least four times a second for the
-// times, sleeping in between. Each step waits for an infinite-animation frame, which Compose pauses
-// in tests, so screenshots hold at [NowPlayingUi.positionMs].
 @Composable
 internal fun rememberPlaybackPosition(state: NowPlayingUi): State<Long> {
     val position = remember { mutableLongStateOf(state.positionMs) }
@@ -57,7 +55,6 @@ internal fun rememberPlaybackPosition(state: NowPlayingUi): State<Long> {
             withInfiniteAnimationFrameMillis { }
             val now = state.positionAt(SystemClock.elapsedRealtime())
             if (abs(now - position.longValue) >= step) position.longValue = now
-            // At the end the position holds until the next report.
             if (state.durationMs in 1..now) break
             delay(((position.longValue + step - now) / pace).toLong().coerceAtLeast(1))
         }
@@ -65,26 +62,14 @@ internal fun rememberPlaybackPosition(state: NowPlayingUi): State<Long> {
     return position
 }
 
-// About the line's width in pixels on a phone.
 private const val LINE_STEPS = 1000L
 private const val MIN_STEP_MS = 16L
 private const val MAX_STEP_MS = 250L
 
-// After a seek the line holds the released place until the next report. The times show always for
-// spoken word, and for music while seeking and shortly after; they take no height, so nothing
-// below moves.
 @Composable
-internal fun SeekBar(
-    state: NowPlayingUi,
-    position: State<Long>,
-    /** The chapter [position] is in ([rememberChapter]). */
-    chapter: State<ChapterUi?>,
-    onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun SeekBar(state: NowPlayingUi, position: State<Long>, chapter: State<ChapterUi?>, onSeek: (Long) -> Unit) {
     var held by remember { mutableStateOf(false) }
     val live by chapter
-    // While held, the line keeps the chapter it was grabbed in, though playback moves on.
     var taken by remember { mutableStateOf<ChapterUi?>(null) }
     val shown = if (held) taken ?: live else live
     val from = shown?.startMs ?: 0L
@@ -94,12 +79,12 @@ internal fun SeekBar(
     LaunchedEffect(state.positionMs, state.positionAtMs) { if (!held) scrub = null }
     val seconds by remember(from, duration) {
         derivedStateOf {
-            scrub?.let { (it * duration).toLong() / 1000 } ?: ((position.value - from).coerceAtLeast(0) / 1000)
+            (scrub?.let { (it * duration).toLong() } ?: (position.value - from)).wholeSeconds()
         }
     }
-    val total = (duration / 1000).toInt()
-    val elapsed = formatDuration(seconds.toInt())
-    val left = if (seekable) MINUS + formatDuration((total - seconds.toInt()).coerceAtLeast(0)) else ""
+    val total = duration.wholeSeconds()
+    val elapsed = formatDuration(seconds)
+    val left = if (seekable) MINUS + formatDuration((total - seconds).coerceAtLeast(0)) else ""
     val fraction = {
         if (seekable) scrub ?: ((position.value - from).toFloat() / duration).coerceIn(0f, 1f) else 0f
     }
@@ -116,7 +101,6 @@ internal fun SeekBar(
     }
     val timed = state.spoken || held || lately
     val times by animateFloatAsState(if (timed) 1f else 0f, Motion.effects(), label = "times")
-    // A station is a live stream: line and times are invisible but keep their space, so nothing moves.
     val stream = state.kind == MediaKind.Radio
     Layout(
         content = {
@@ -145,9 +129,7 @@ internal fun SeekBar(
                 restingThumb = false,
                 pending = state.arriving,
             )
-            // Composed only while visible, so TalkBack never focuses hidden times.
             if (timed || times > 0f) {
-                // The line itself says both times to TalkBack.
                 Row(Modifier.fillMaxWidth().graphicsLayer { alpha = times }.clearAndSetSemantics { }) {
                     TimeLabel(elapsed)
                     Spacer(Modifier.weight(1f))
@@ -155,7 +137,7 @@ internal fun SeekBar(
                 }
             }
         },
-        modifier = if (stream) modifier.alpha(0f).clearAndSetSemantics {} else modifier,
+        modifier = if (stream) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
     ) { measurables, constraints ->
         val line = measurables[0].measure(constraints)
         val labels = measurables.getOrNull(1)?.measure(constraints.copy(minHeight = 0))
@@ -169,23 +151,16 @@ internal fun SeekBar(
 
 private const val TIMES_LINGER_MS = 1_500L
 
-// A true minus, which sits at the figures' height, unlike a hyphen.
 private const val MINUS = "\u2212"
 private const val MINUS_TIGHTEN = -0.12f
 
-/** Null unless the item has two or more chapters. */
 @Composable
 internal fun rememberChapter(state: NowPlayingUi, position: State<Long>): State<ChapterUi?> {
     val starts = remember(state.chapters) { state.chapters.map { it.startMs } }
     return remember(state.chapters) {
         derivedStateOf {
-            if (!state.hasChapters) {
-                null
-            } else {
-                state.chapters.getOrNull(
-                    ChapterNavigation.indexAt(starts, position.value),
-                )
-            }
+            val chapter = ChapterNavigation.indexAt(starts, position.value)
+            state.chapters.getOrNull(chapter).takeIf { state.hasChapters }
         }
     }
 }
@@ -193,7 +168,6 @@ internal fun rememberChapter(state: NowPlayingUi, position: State<Long>): State<
 @Composable
 private fun TimeLabel(text: String) {
     val style = MaterialTheme.typography.labelMedium
-    // The minus is as wide as a figure; tightened a little, it reads as part of its time.
     val words = if (text.startsWith(MINUS)) {
         buildAnnotatedString {
             withStyle(SpanStyle(letterSpacing = MINUS_TIGHTEN.em)) { append(MINUS) }

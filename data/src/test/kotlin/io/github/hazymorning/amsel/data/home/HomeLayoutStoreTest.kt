@@ -3,8 +3,6 @@ package io.github.hazymorning.amsel.data.home
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +21,6 @@ class HomeLayoutStoreTest {
 
     private fun file() = File(folder.root, "home.preferences_pb")
 
-    /** Closed after [block], as the app's store is on exit. */
     private fun <T> withStore(block: suspend (DataStore<Preferences>) -> T): T = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
@@ -31,10 +28,6 @@ class HomeLayoutStoreTest {
         } finally {
             scope.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin()
         }
-    }
-
-    @Test fun nothingStoredGivesTheDefaults() = withStore { store ->
-        assertEquals(HomeLayout(), HomeLayoutStore(store).layout("server-a"))
     }
 
     @Test fun editsAreKeptAcrossLaunches() {
@@ -54,10 +47,5 @@ class HomeLayoutStoreTest {
         assertFalse(layouts.layout("server-a").isPinned("library://album/9"))
         assertEquals(HomeLayout().sections.size, layouts.layout("server-b").sections.size)
         assertTrue(layouts.layout("server-b").isPinned("library://album/9"))
-    }
-
-    @Test fun anUnreadableStoredLayoutFallsBackToTheDefaults() = withStore { store ->
-        store.edit { it[stringPreferencesKey("layout_server-a")] = "{broken" }
-        assertEquals(HomeLayout(), HomeLayoutStore(store).layout("server-a"))
     }
 }

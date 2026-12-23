@@ -5,8 +5,10 @@ import java.net.ConnectException
 import java.net.InetAddress
 import java.net.Proxy
 import java.security.cert.CertificateException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -83,10 +85,33 @@ class AbsClientTest {
         assertTrue(abs.requests.toString(), "POST /auth/refresh" in abs.requests)
     }
 
+    @Test fun `a renewed token that cannot be kept still serves`() = runBlocking {
+        accounts.save(AbsAccount(abs.url, "root"), abs.refreshToken)
+        accounts.full = true
+        val client = client()
+        repeat(2) { assertNull(client.progress("book1", null)) }
+        assertEquals(1, abs.requests.count { it == "POST /auth/refresh" })
+    }
+
     @Test fun `an https address needs no word about home`() {
         val asked = client(reachesHome = { error("Asked about home for https") })
         runBlocking { accounts.save(AbsAccount("https://$NAME", "root"), "refresh-0") }
         assertEquals(AbsException.Reason.Unreachable, reason { asked.progress("book1", null) })
+    }
+
+    @Test fun `an address typed without a scheme is tried with https, then plain http`() = runBlocking(Dispatchers.IO) {
+        // This test server answers a TLS hello with silence, where Audiobookshelf says 400 at once.
+        val quick = AbsClient(OkHttpClient.Builder().readTimeout(1, TimeUnit.SECONDS).build(), accounts) { true }
+        quick.signIn(abs.url.removePrefix("http://"), "root", "pw")
+        assertEquals(abs.url, accounts.account.value?.url)
+    }
+
+    @Test fun `progress goes to Audiobookshelf and comes back`() = runBlocking {
+        val client = client()
+        client.signIn(abs.url, "root", "pw")
+        client.saveProgress("book1", null, 61.5, 200.0, finished = false)
+        assertTrue(abs.progress.orEmpty().contains("\"currentTime\":61.5"))
+        assertEquals(61.5, client.progress("book1", null)?.currentTime ?: 0.0, 0.0)
     }
 
     private companion object {

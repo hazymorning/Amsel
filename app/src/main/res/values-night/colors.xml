@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Night.Background, so the first frame does not flash light. -->
     <color name="splash_background">#FF131412</color>
 </resources>

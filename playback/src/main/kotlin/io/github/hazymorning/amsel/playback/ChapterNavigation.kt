@@ -3,10 +3,7 @@ package io.github.hazymorning.amsel.playback
 const val SKIP_BACK_MS: Long = 15_000L
 const val SKIP_FORWARD_MS: Long = 30_000L
 
-/**
- * Chapter starts must be ascending. The server names no current chapter: it is the last one starting
- * at or before the position. Every controller goes through these, so they agree.
- */
+/** The server names no current chapter: it is the last one starting at or before the position. */
 object ChapterNavigation {
     fun indexAt(startsMs: List<Long>, positionMs: Long): Int {
         if (startsMs.isEmpty()) return -1

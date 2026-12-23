@@ -3,7 +3,6 @@ package io.github.hazymorning.amsel.ui.screens.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +28,11 @@ import io.github.hazymorning.amsel.ui.components.AlignedGlyph
 import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.PrimaryButton
 import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
-import io.github.hazymorning.amsel.ui.components.sheetScroll
+import io.github.hazymorning.amsel.ui.model.PlayOnUiState
 import io.github.hazymorning.amsel.ui.model.displayName
+import io.github.hazymorning.amsel.ui.model.glyph
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -44,26 +44,18 @@ internal fun GroupList(
     onDone: (leaderId: String, add: List<String>, remove: List<String>) -> Unit,
 ) {
     val leader = state.leader ?: return
-    // Done's changes count from the group as it was when this list opened.
-    val before = rememberSaveable(leader.id) { state.group.filter { it.member }.map { it.id } }
+    val before = rememberSaveable(leader.id) { state.members.toList() }
     var chosen by rememberSaveable(leader.id) { mutableStateOf(before) }
-    Column(Modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
-        // The phone has its own string: German needs "mit diesem Handy", not the phone's name.
-        SheetHeader(
-            if (leader.isPhone) {
-                stringResource(
-                    R.string.group_with_phone,
-                )
-            } else {
-                stringResource(R.string.group_with, leader.displayName())
-            },
-        )
-        Spacer(Modifier.height(Space.HeaderToRows))
-        state.group.forEach { choice ->
+    // The phone has its own string: German needs "mit diesem Handy", not the phone's name.
+    val title = when {
+        leader.isPhone -> stringResource(R.string.group_with_phone)
+        else -> stringResource(R.string.group_with, leader.name)
+    }
+    SheetColumn(title, end = Space.SheetEdge) {
+        state.choices.forEach { choice ->
             val ticked = choice.id in chosen
-            val name = if (choice.isPhone) stringResource(R.string.this_phone) else choice.name
             ListRow(
-                title = name,
+                title = choice.displayName(),
                 lead = RowLead.Glyph,
                 role = Role.Checkbox,
                 modifier = Modifier.semantics { toggleableState = ToggleableState(ticked) },
@@ -71,20 +63,16 @@ internal fun GroupList(
                 onClick = { chosen = if (ticked) chosen - choice.id else chosen + choice.id },
                 leading = {
                     val colors = MaterialTheme.colorScheme
-                    AlignedGlyph(
-                        if (choice.isPhone) R.drawable.ic_phone else R.drawable.ic_speaker,
-                        tint = if (ticked) colors.onSurface else colors.onSurfaceVariant,
-                    )
+                    AlignedGlyph(choice.glyph, tint = if (ticked) colors.onSurface else colors.onSurfaceVariant)
                 },
                 trailing = { RoundCheck(ticked) },
             )
         }
-        // Done is Space.BeforeList below the last speaker's name, as Group is in the list.
         Spacer(
             Modifier.height((Space.BeforeList - rowGlyphBottom(RowLead.Glyph, twoLines = false)).coerceAtLeast(0.dp)),
         )
         PrimaryButton(
-            stringResource(R.string.home_edit_done),
+            stringResource(R.string.done),
             onClick = { onDone(leader.id, chosen - before.toSet(), before - chosen.toSet()) },
             modifier = Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth(),
         )

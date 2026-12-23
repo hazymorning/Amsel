@@ -2,10 +2,9 @@ package io.github.hazymorning.amsel.data
 
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MaEvent
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.PlayProgress
 import io.github.hazymorning.amsel.api.PlayerQueue
-import java.io.IOException
+import io.github.hazymorning.amsel.api.orNullOnFailure
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -14,9 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Up to 2.11.0b7 a pause or a stop soon after a seek, the server's sleep timer's too, is saved at the seek's
- * target plus the time the replaced stream had run, minutes or hours ahead and even finished, while the queue
- * itself rests at the right place (docs/API-NOTES.md, "A pause after a seek"): that place is saved over it.
+ * Up to 2.11.0b7 a pause or a stop soon after a seek is saved minutes or hours ahead, even as finished, while the queue
+ * itself rests at the right place: that place is saved over it (docs/API-NOTES.md, "A pause after a seek").
  */
 class PausedPlaceCheck(
     private val events: Flow<MaEvent>,
@@ -52,13 +50,8 @@ class PausedPlaceCheck(
         val place = restingPlace(queueId)?.takeIf { it.uri == played.uri } ?: return
         val item = ItemUri.parse(played.uri) ?: return
         if (place.seconds < 1 || reported - place.seconds <= TOLERANCE_S) return
-        try {
-            save(item, played.name, place.seconds.toInt(), queueId)
-        } catch (e: MaException) {
-            // Without library.write or a connection the server's report stands.
-        } catch (e: IOException) {
-            // As above.
-        }
+        // Without library.write or a connection the server's report stands.
+        orNullOnFailure { save(item, played.name, place.seconds.toInt(), queueId) }
     }
 
     private fun MaEvent.pauseReport(): PlayProgress? {
@@ -74,7 +67,6 @@ class PausedPlaceCheck(
     }
 }
 
-/** Where the book or episode on the queue rests, paused or stopped, by the server's own report; null while it plays. */
 internal fun PlayerQueue.restingPlace(): ItemPosition? {
     if (isPlaying || playActionInProgress) return null
     val uri = currentItem?.mediaItem?.takeIf { it.isSpokenWord }?.uri ?: return null

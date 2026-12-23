@@ -2,21 +2,11 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    id("amsel.robolectric")
+    id("amsel.android")
 }
 
 android {
     namespace = "io.github.hazymorning.amsel.data"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-    defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    testOptions { unitTests.isIncludeAndroidResources = true }
-    lint { warningsAsErrors = true }
 }
 
 dependencies {

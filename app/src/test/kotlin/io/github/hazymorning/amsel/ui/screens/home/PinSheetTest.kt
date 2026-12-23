@@ -38,7 +38,6 @@ class PinSheetTest {
     private fun section(id: String, vararg pins: Int, title: String? = null) =
         HomeSection(id, SectionOption.Pinned, SectionLayout.Grid, title, pins = pins.map(::uri))
 
-    // Album 5 has no cover.
     private fun sections(vararg sections: HomeSection, loaded: List<Int> = (1..6).toList()) = pinSections(
         HomeLayout(sections.toList() + HomeSection("n", SectionOption.NewAlbums, SectionLayout.Row)),
         mapOf(SectionOption.Pinned to SectionItems(loaded.map { HomeItem(uri(it), "album", "Album $it") })),

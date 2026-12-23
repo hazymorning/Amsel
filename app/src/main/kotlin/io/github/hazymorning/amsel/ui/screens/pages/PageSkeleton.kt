@@ -13,9 +13,6 @@ import io.github.hazymorning.amsel.ui.components.TilePlaceholder
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 
-// Built from the shared placeholders, so each block matches its content's height at every font scale.
-
-// About a screenful.
 private const val SKELETON_ROWS = 6
 
 internal fun LazyListScope.trackRowBlocks(lead: RowLead, withSubtitle: Boolean, count: Int = SKELETON_ROWS) {
@@ -24,9 +21,8 @@ internal fun LazyListScope.trackRowBlocks(lead: RowLead, withSubtitle: Boolean, 
     }
 }
 
-// Laid out like a row of the artist page's album grid.
 @Composable
-internal fun TileRowBlock(columns: Int, modifier: Modifier = Modifier) {
+internal fun TileRowBlock(columns: Int, modifier: Modifier) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = Keyline.Margin),
         horizontalArrangement = Arrangement.spacedBy(Space.Tiles),

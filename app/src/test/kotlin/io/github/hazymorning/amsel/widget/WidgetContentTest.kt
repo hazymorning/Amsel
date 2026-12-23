@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.sample.PlayerSample
 import io.github.hazymorning.amsel.sample.SampleData
+import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,29 +16,34 @@ class WidgetContentTest {
     private val ready = SessionState.Ready(ServerInfo("s1", "2.11.0", 99), user = null)
     private val kitchen = SampleData.speakers[1]
 
+    private fun widgetContent(speaker: SpeakerUi, name: String, nowPlaying: NowPlayingUi?, session: SessionState) =
+        widgetContent(speaker, name, nowPlaying, session, canWrite = false, current = session is SessionState.Ready)
+
     @Test fun showsWhatPlaysWhereWhileConnected() {
-        val look = widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, ready)
-        assertEquals("Kitchen", look.speaker)
-        assertEquals("Lanterns", look.title)
-        assertEquals("Marlene Vogt", look.subtitle)
-        assertTrue(look.playing)
-        assertEquals(40, look.volume)
-        assertEquals(SampleData.nowPlaying.art?.sized(COVER_PX), look.art)
+        val content = widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, ready)
+        assertEquals("Kitchen", content.speaker)
+        assertEquals("Lanterns", content.title)
+        assertEquals("Marlene Vogt", content.subtitle)
+        assertTrue(content.playing)
+        assertEquals(40, content.volume)
+        assertEquals(SampleData.nowPlaying.art?.sized(COVER_PX), content.art)
     }
 
+    private val waiting = SessionState.Waiting("Home")
+
     @Test fun restsAsLastHeardOnceTheServerIsOutOfReach() {
-        val look =
-            widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, SessionState.Waiting("Home"), current = false)
-        assertFalse(look.playing)
-        assertNull(look.clockMs)
-        assertEquals("Lanterns", look.title)
-        assertTrue(look.signedIn)
+        val content =
+            widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, waiting, canWrite = false, current = false)
+        assertFalse(content.playing)
+        assertNull(content.clockMs)
+        assertEquals("Lanterns", content.title)
+        assertTrue(content.signedIn)
     }
 
     @Test fun playsOnWhileWhatTheServerSaidHolds() {
-        val look =
-            widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, SessionState.Waiting("Home"), current = true)
-        assertTrue(look.playing)
+        val content =
+            widgetContent(kitchen, "Kitchen", SampleData.nowPlaying, waiting, canWrite = false, current = true)
+        assertTrue(content.playing)
     }
 
     @Test fun signedOutSaysSo() {
@@ -53,33 +59,33 @@ class WidgetContentTest {
 
     @Test fun thisPhoneHasNoLevelOfItsOwn() {
         val phone = SpeakerUi("phone", "", isPhone = true, volume = 30)
-        val look = widgetContent(phone, "This phone", SampleData.nowPlaying.copy(speaker = phone), ready)
-        assertNull(look.volume)
-        assertTrue(look.phone)
+        val content = widgetContent(phone, "This phone", SampleData.nowPlaying.copy(speaker = phone), ready)
+        assertNull(content.volume)
+        assertTrue(content.phone)
     }
 
     @Test fun aBookIsSpoken() {
-        val look = widgetContent(kitchen, "Kitchen", PlayerSample.book, ready)
-        assertTrue(look.spoken)
-        assertEquals("Herman Melville", look.subtitle)
+        val content = widgetContent(kitchen, "Kitchen", PlayerSample.book, ready)
+        assertTrue(content.spoken)
+        assertEquals("Herman Melville", content.subtitle)
     }
 
     @Test fun nothingPlayingShowsNoTitle() {
-        val look = widgetContent(kitchen, "Kitchen", null, ready)
-        assertNull(look.title)
-        assertNull(look.art)
-        assertFalse(look.playing)
+        val content = widgetContent(kitchen, "Kitchen", null, ready)
+        assertNull(content.title)
+        assertNull(content.art)
+        assertFalse(content.playing)
     }
 
     @Test fun aPlayStartingWithoutItsTitleShowsNone() {
         val starting = SampleData.nowPlaying.copy(title = "", artist = "", album = null)
-        val look = widgetContent(kitchen, "Kitchen", starting, ready)
-        assertNull(look.title)
-        assertNull(look.subtitle)
+        val content = widgetContent(kitchen, "Kitchen", starting, ready)
+        assertNull(content.title)
+        assertNull(content.subtitle)
     }
 
     @Test fun withoutAnArtistTheAlbumStandsUnder() {
-        val look = widgetContent(kitchen, "Kitchen", SampleData.nowPlaying.copy(artist = ""), ready)
-        assertEquals("Blue Hour", look.subtitle)
+        val content = widgetContent(kitchen, "Kitchen", SampleData.nowPlaying.copy(artist = ""), ready)
+        assertEquals("Blue Hour", content.subtitle)
     }
 }

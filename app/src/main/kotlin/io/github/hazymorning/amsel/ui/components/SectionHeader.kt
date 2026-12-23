@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,17 +28,12 @@ import io.github.hazymorning.amsel.ui.theme.lineHeight
 import io.github.hazymorning.amsel.ui.theme.rememberPress
 import io.github.hazymorning.amsel.ui.theme.spaced
 
-/**
- * [above]: how far the previous content's visible bottom sits inside its layout, so the cap top is
- * [Space.SectionToHeader] below it; null puts the cap top at the layout's top. [below] runs from the
- * baseline to the next content's layout top.
- */
 @Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
-    above: Dp? = 0.dp,
+    above: Dp?,
     below: Dp = Space.HeadingToRow,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
@@ -94,20 +88,15 @@ fun SectionHeader(
     }
 }
 
-/** [above] is measured to the cap top, [below] from the baseline. */
 @Composable
 fun GroupLabel(text: String, above: Dp, below: Dp, start: Dp = Keyline.Margin) {
-    val style = groupLabelStyle()
-    Text(
+    AlignedText(
         text,
-        style = style,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
             .padding(start = start, end = Keyline.Margin, top = above, bottom = below)
-            .capToBaseline(style)
-            .trimStartBearing(text, style)
             .semantics { heading() },
+        groupLabelStyle(),
     )
 }
 

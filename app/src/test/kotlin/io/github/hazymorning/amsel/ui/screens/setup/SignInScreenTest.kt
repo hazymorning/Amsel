@@ -15,7 +15,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** TalkBack and the live first-run journey test find each field by its label. */
 @RunWith(RobolectricTestRunner::class)
 class SignInScreenTest {
     @get:Rule val compose = createComposeRule()
@@ -30,7 +29,6 @@ class SignInScreenTest {
                     onSignInWithHomeAssistant = {},
                     onUsernameChange = { state = state.copy(username = it) },
                     onPasswordChange = { state = state.copy(password = it) },
-                    onPasswordVisibleChange = {},
                     onSignIn = {},
                 )
             }

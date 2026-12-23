@@ -26,7 +26,9 @@ class ShelfRowTest {
     @Test fun aFlingComesToRestOnAWholeCover() {
         val state = LazyListState()
         compose.setContent {
-            ShelfRow((1..20).toList(), key = { it }, Modifier.testTag("shelf"), state) { Box(Modifier.size(152.dp)) }
+            Box(Modifier.testTag("shelf")) {
+                ShelfRow((1..20).toList(), key = { it }, state) { Box(Modifier.size(152.dp)) }
+            }
         }
         compose.onNodeWithTag("shelf").performTouchInput { swipeLeft(durationMillis = 120) }
         compose.waitForIdle()

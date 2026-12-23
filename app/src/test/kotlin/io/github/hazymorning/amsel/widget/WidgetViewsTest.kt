@@ -28,14 +28,13 @@ class WidgetViewsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     private fun drawn(
-        look: WidgetContent,
+        content: WidgetContent,
         slots: List<WidgetSlot> = DefaultSlots,
         size: SizeF = WidgetSample.card,
         setup: WidgetSetup = WidgetSetup(slots = slots),
         kind: WidgetKind = WidgetKind.NowPlaying,
-    ): View = WidgetSample.plain(context, setup, look, size, kind).apply(context, FrameLayout(context))
+    ): View = WidgetSample.plain(context, setup, content, size, kind).apply(context, FrameLayout(context))
 
-    /** Button [n], counted from 1. */
     private fun View.button(n: Int): CharSequence? = cells()[n - 1].contentDescription
 
     private fun View.said(id: Int): CharSequence? = findViewById<View>(id).contentDescription
@@ -70,7 +69,6 @@ class WidgetViewsTest {
     @Test fun playAndTheEndStayWhereFewFit() {
         val shown = { size: SizeF -> drawn(WidgetSample.music, size = size).cells().map { it.contentDescription } }
         assertEquals(listOf("Speakers", "Pause", "Next"), shown(WidgetSample.card))
-        // A phone whose two cells are 162 dp wide.
         assertEquals(listOf("Pause", "Next"), shown(SizeF(162f, 204f)))
         assertEquals(listOf("Shuffle, off", "Favourite, on", "Speakers", "Pause", "Next"), shown(WidgetSample.player))
         assertEquals("Pause", drawn(WidgetSample.music, size = WidgetSample.tile).contentDescription)
@@ -94,16 +92,15 @@ class WidgetViewsTest {
         style: WidgetStyle,
         pictures: WidgetBitmaps,
         size: SizeF,
-        look: WidgetContent = WidgetSample.music,
+        content: WidgetContent = WidgetSample.music,
         setup: WidgetSetup = WidgetSetup(style = style),
     ): View {
         val views = WidgetViews(context)
-        val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, look)
-        return views.build(1, setup, look, listOf(fit), pictures, clearInk = false, taps = false)
+        val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, content)
+        return views.build(1, setup, content, listOf(fit), pictures, clearInk = false, taps = false)
             .apply(context, FrameLayout(context))
     }
 
-    /** The whole cover behind, lifted by day and dimmed at night, its colour over it; no second cover, no cell. */
     @Test fun aFadeWidgetLiesOnItsCoverUnderItsColour() {
         val pictures = WidgetBitmaps(scheme = blue, backdrop = picture())
         val widget = built(WidgetStyle.Fade, pictures, WidgetSample.player)
@@ -124,7 +121,6 @@ class WidgetViewsTest {
         )
     }
 
-    /** Words at the foot take the colour from the bottom corner. */
     @Test fun aFadeWidgetsColourComesFromItsWords() {
         val pictures = WidgetBitmaps(scheme = blue, backdrop = picture())
         val setup = WidgetSetup(style = WidgetStyle.Fade, words = WidgetWordsPosition.After)
@@ -144,8 +140,8 @@ class WidgetViewsTest {
             WidgetSample.music,
         )
         val side = views.px(fit.art)
-        val pictures =
-            WidgetBitmaps(scheme = blue, glow = WidgetGlow(picture(), picture()), art = mapOf(side to picture(side)))
+        val glow = DayNightBitmap(picture(), picture())
+        val pictures = WidgetBitmaps(scheme = blue, glow = glow, art = mapOf(side to picture(side)))
         val widget = built(WidgetStyle.Glow, pictures, size)
         assertEquals(true, widget.shows(R.id.widget_backdrop_cover))
         assertEquals(false, widget.shows(R.id.widget_backdrop_cover_night))
@@ -154,7 +150,6 @@ class WidgetViewsTest {
         assertEquals(true, widget.shows(R.id.widget_art))
     }
 
-    /** The cover in dots on Amsel's paper; its colour only on play. */
     @Test fun aDotsWidgetDrawsItsCoverInDots() {
         val size = WidgetSample.player
         val views = WidgetViews(context)
@@ -166,7 +161,7 @@ class WidgetViewsTest {
             WidgetSample.music,
         )
         val side = views.px(fit.art)
-        val pictures = WidgetBitmaps(scheme = blue, dots = mapOf(side to DottedCover(picture(side), picture(side))))
+        val pictures = WidgetBitmaps(scheme = blue, dots = mapOf(side to DayNightBitmap(picture(side), picture(side))))
         val widget = built(WidgetStyle.Dots, pictures, size)
         assertEquals(true, widget.shows(R.id.widget_art))
         assertEquals(false, widget.shows(R.id.widget_art_night))
@@ -186,7 +181,6 @@ class WidgetViewsTest {
         assertEquals(blue.accent(40.0), speaker.imageTintList?.defaultColor)
     }
 
-    /** Every cell shaded in the words' colour at 12 %, not the resource's shade tinted down to nothing. */
     @Test fun shadedCellsTakeTheCoversWords() {
         val setup = WidgetSetup(cells = WidgetCells.All)
         val views = WidgetViews(context)
@@ -233,8 +227,8 @@ class WidgetViewsTest {
     }
 
     @Test fun aLongNameIsCutBeforeTheLevel() {
-        val look = WidgetSample.music.copy(speaker = "The long room downstairs by the garden door")
-        val widget = drawn(look).apply { measured(WidgetSample.card) }
+        val content = WidgetSample.music.copy(speaker = "The long room downstairs by the garden door")
+        val widget = drawn(content).apply { measured(WidgetSample.card) }
         val level = widget.findViewById<TextView>(R.id.widget_level)
         assertEquals(0, level.layout.getEllipsisCount(0))
         assertEquals(true, widget.findViewById<TextView>(R.id.widget_speaker).layout.getEllipsisCount(0) > 0)
@@ -302,18 +296,13 @@ class WidgetViewsTest {
     }
 
     @Test fun buttonsWithNothingToActOnGiveWay() {
-        val shown = { look: WidgetContent -> drawn(look, size = WidgetSample.player).cells().size }
+        val shown = { content: WidgetContent -> drawn(content, size = WidgetSample.player).cells().size }
         assertEquals(5, shown(WidgetSample.music))
         assertEquals(3, shown(WidgetSample.book))
     }
 
     @Test fun shuffleAndRepeatSayWhetherTheyAreOn() {
-        val slots =
-            listOf(
-                WidgetSlot(WidgetButton.Shuffle),
-                WidgetSlot(WidgetButton.Repeat),
-                WidgetSlot(WidgetButton.Favourite),
-            )
+        val slots = listOf(WidgetButton.Shuffle, WidgetButton.Repeat, WidgetButton.Favourite).map { WidgetSlot(it) }
         val widget = drawn(WidgetSample.music.copy(shuffle = true, repeat = RepeatMode.One), slots)
         assertEquals("Shuffle, on", widget.button(1))
         assertEquals("Repeat, One song", widget.button(2))
@@ -327,7 +316,6 @@ class WidgetViewsTest {
         )
     }
 
-    /** WidgetLine and WordSize match the text sizes the three words layouts set. */
     @Test fun theTypeIsTheLayouts() {
         val px = { sp: Float ->
             TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
@@ -338,7 +326,6 @@ class WidgetViewsTest {
             WidgetSample.strip to WordSize.Small.scale,
         )
         for ((size, scale) in sizes) {
-            // One row of buttons, so a tall card's height goes to the text.
             val widget = drawn(WidgetSample.music.copy(failure = "x"), DefaultSlots.takeLast(3), size)
             for ((id, line) in listOf(
                 R.id.widget_speaker to WidgetLine.Speaker,
@@ -347,10 +334,34 @@ class WidgetViewsTest {
                 R.id.widget_time_still to WidgetLine.Subtitle,
             )) {
                 val view = widget.findViewById<TextView>(id)
-                assertEquals("$size", px(line.size * scale), view.textSize, 0.5f)
-                assertEquals("$size", px(line.line * scale), view.lineHeight.toFloat(), 1f)
+                assertEquals("$size", px(line.sizeSp * scale), view.textSize, 0.5f)
+                assertEquals("$size", px(line.lineHeightSp * scale), view.lineHeight.toFloat(), 1f)
                 assertEquals("$size", line.weight, view.typeface.weight)
             }
+        }
+    }
+
+    @Test fun theSizesAreTheLayouts() {
+        val sizes = listOf(
+            R.dimen.widget_padding to WidgetSizes.PADDING,
+            R.dimen.widget_padding_out to -WidgetSizes.PADDING,
+            R.dimen.widget_reach_out to WidgetSizes.REACH - WidgetSizes.PADDING,
+            R.dimen.widget_cell_gap to WidgetSizes.GAP,
+            R.dimen.widget_cell_inset to WidgetSizes.GAP / 2,
+            R.dimen.widget_cell_inset_out to -WidgetSizes.GAP / 2,
+            R.dimen.widget_cell_height to WidgetSizes.CELL_HEIGHT,
+            R.dimen.widget_bar_cell to WidgetSizes.BAR_CELL,
+            R.dimen.widget_tile_side to WidgetSizes.PADDING - WidgetSizes.GAP / 2,
+            R.dimen.widget_words_lead to WidgetSizes.LEAD,
+            R.dimen.widget_words_lead_out to -WidgetSizes.LEAD,
+            R.dimen.widget_words_lead_out_half to -WidgetSizes.LEAD / 2,
+            R.dimen.widget_art_to_words to WidgetSizes.ART_TO_WORDS,
+            R.dimen.widget_art_to_words_lead to WidgetSizes.ART_TO_WORDS - WidgetSizes.LEAD,
+        )
+        val resources = context.resources
+        for ((id, dp) in sizes) {
+            val drawn = resources.getDimension(id) / resources.displayMetrics.density
+            assertEquals(resources.getResourceEntryName(id), dp, drawn, 0.01f)
         }
     }
 

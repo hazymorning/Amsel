@@ -29,7 +29,6 @@
     <string name="player_no_chapters_episode">Diese Folge hat keine Kapitel.</string>
     <string name="player_chapter_position">Kapitel %1$d von %2$d, %3$s</string>
 
-    <string name="player_now_playing">Läuft gerade</string>
     <string name="player_up_next_empty">Als Nächstes kommt nichts</string>
     <string name="player_up_next_loading">„Als Nächstes“ wird geladen</string>
 
@@ -73,7 +72,6 @@
     <string name="player_confirm_cancel">Abbrechen</string>
     <string name="player_like">Gefällt mir</string>
     <string name="player_repeat">Wiederholen</string>
-    <string name="player_repeat_off">Aus</string>
     <string name="player_repeat_all">Alle</string>
     <string name="player_repeat_one">Ein Titel</string>
     <string name="group">Gruppieren</string>

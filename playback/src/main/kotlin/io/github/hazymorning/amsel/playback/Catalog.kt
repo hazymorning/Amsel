@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.playback
 
 import android.provider.MediaStore
+import io.github.hazymorning.amsel.api.ItemPage
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.api.MaApi
@@ -25,7 +26,7 @@ data class BrowseNode(
     val subtitle: String?,
     val cover: MediaItemImage?,
     val browsable: Boolean,
-    val mediaType: String = MediaType.Track.api,
+    val mediaType: String,
     val played: Double? = null,
     val finished: Boolean = false,
 )
@@ -35,7 +36,6 @@ interface Catalog {
 
     suspend fun inProgress(limit: Int): List<BrowseNode>
 
-    /** [tab] is a media type such as "audiobook" or "podcast". */
     suspend fun holds(tab: String): Boolean
 
     suspend fun library(tab: String, offset: Int, limit: Int): List<BrowseNode>
@@ -46,22 +46,17 @@ interface Catalog {
     suspend fun search(query: String, focus: String?): String?
 }
 
-/**
- * Each read [wake]s the session, as the car browses with the phone locked and nothing playing.
- * [covers] gives an item without a picture one of its covers from the index, where the app shows
- * four: the car loads a cover as one proxied image.
- */
+/** [covers] gives an item without a picture one of its covers from the index: the car loads a cover as one image. */
 class DataCatalog(
     private val api: MaApi,
     private val wake: () -> Unit,
     private val indexed: suspend (MediaType) -> Boolean,
-    private val covers: suspend (uris: List<String>) -> Map<String, String> = { emptyMap() },
+    private val covers: suspend (uris: List<String>) -> Map<String, String>,
 ) : Catalog {
     override suspend fun recent(limit: Int): List<BrowseNode> {
         wake()
-        return api.recentlyPlayed(limit, listOf(MediaType.Album, MediaType.Playlist, MediaType.Artist)).map {
-            it.node()
-        }.withCovers()
+        val kinds = listOf(MediaType.Album, MediaType.Playlist, MediaType.Artist)
+        return api.recentlyPlayed(limit, kinds).map { it.node() }.withCovers()
     }
 
     override suspend fun inProgress(limit: Int): List<BrowseNode> {
@@ -70,35 +65,35 @@ class DataCatalog(
         return api.started(limit).map { (listed, fresh) -> (fresh ?: listed).node() }
     }
 
-    override suspend fun holds(tab: String): Boolean {
-        val type = MediaType.entries.firstOrNull { it.api == tab } ?: return false
-        return indexed(type)
-    }
+    override suspend fun holds(tab: String): Boolean = typeOf(tab)?.let { indexed(it) } == true
 
     override suspend fun library(tab: String, offset: Int, limit: Int): List<BrowseNode> {
-        val type = MediaType.entries.firstOrNull { it.api == tab } ?: return emptyList()
+        val type = typeOf(tab) ?: return emptyList()
         wake()
         return api.libraryItems(type, LibrarySort.AToZ, offset = offset, limit = limit).map { it.node() }.withCovers()
     }
 
+    private val listings = mapOf<String, suspend (of: ItemUri, offset: Int, limit: Int) -> ItemPage<MediaItem>>(
+        MediaType.Podcast.api to { of, offset, limit -> api.podcastEpisodes(of.itemId, of.provider, offset, limit) },
+        MediaType.Playlist.api to { of, offset, limit -> api.playlistTracks(of.itemId, of.provider, offset, limit) },
+        MediaType.Album.api to { of, offset, limit -> api.albumTracks(of.itemId, of.provider, offset, limit) },
+        MediaType.Artist.api to { of, offset, limit -> api.artistAlbums(of.itemId, of.provider, offset, limit) },
+    )
+
     override suspend fun children(parentUri: String, offset: Int, limit: Int): List<BrowseNode> {
         val parent = ItemUri.parse(parentUri) ?: return emptyList()
+        val listing = listings[parent.mediaType] ?: return emptyList()
         wake()
-        val page = when (parent.mediaType) {
-            MediaType.Podcast.api -> api.podcastEpisodes(parent.itemId, parent.provider, offset, limit)
-            MediaType.Playlist.api -> api.playlistTracks(parent.itemId, parent.provider, offset, limit)
-            MediaType.Album.api -> api.albumTracks(parent.itemId, parent.provider, offset, limit)
-            MediaType.Artist.api -> api.artistAlbums(parent.itemId, parent.provider, offset, limit)
-            else -> return emptyList()
-        }
         // A server that cannot page a listing sends everything from the offset on.
-        return page.items.take(limit).map { it.node() }.withCovers()
+        return listing(parent, offset, limit).items.take(limit).map { it.node() }.withCovers()
     }
 
     override suspend fun search(query: String, focus: String?): String? {
         wake()
         return bestMatch(query, focus, api.search(query, limitPerType = SEARCH_LIMIT))?.uri
     }
+
+    private fun typeOf(tab: String): MediaType? = MediaType.entries.firstOrNull { it.api == tab }
 
     private suspend fun List<BrowseNode>.withCovers(): List<BrowseNode> {
         val bare = filter { it.cover == null }.map { it.uri }
@@ -115,25 +110,17 @@ class DataCatalog(
         title = name,
         subtitle = subtitle,
         cover = cover,
-        browsable = mediaType in BROWSABLE,
+        browsable = mediaType in listings,
         mediaType = mediaType,
-        played = if (isSpokenWord) {
-            listening(
-                duration,
-                resumePositionMs,
-                fullyPlayed == true,
-            )?.first?.toDouble() ?: 0.0
-        } else {
-            null
-        },
+        played = if (isSpokenWord) playedFraction() else null,
         finished = fullyPlayed == true,
     )
+
+    private fun MediaItem.playedFraction(): Double =
+        listening(duration, resumePositionMs, fullyPlayed == true)?.share?.toDouble() ?: 0.0
 }
 
-/**
- * An exact name match first (of the kind the assistant names, else an artist before an album, a
- * playlist or a song), then the first result of the named kind, or with none named the first song.
- */
+/** An exact name match first, then the first result of the named kind, or with none named the first song. */
 internal fun bestMatch(query: String, focus: String?, results: SearchResults): MediaItem? {
     val focused = when (focus) {
         MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE -> results.artists
@@ -151,11 +138,6 @@ internal fun bestMatch(query: String, focus: String?, results: SearchResults): M
         ?: kinds.firstNotNullOfOrNull { it.firstOrNull() }
 }
 
-/** Must match the kinds [DataCatalog.children] lists. */
-private val BROWSABLE = setOf(MediaType.Album, MediaType.Playlist, MediaType.Artist, MediaType.Podcast).map { it.api }
-
-/** Enough per kind to find an exact name among near ones. */
 private const val SEARCH_LIMIT = 5
 
-/** MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE, deprecated with the playlists table; the assistant still sends it. */
 private const val PLAYLIST_FOCUS = "vnd.android.cursor.item/playlist"

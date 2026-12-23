@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
@@ -18,13 +17,11 @@ import io.github.hazymorning.amsel.ui.theme.Space
 fun <T> ShelfRow(
     items: List<T>,
     key: (T) -> Any,
-    modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     gap: Dp = Space.Tiles,
     tile: @Composable (T) -> Unit,
 ) {
     LazyRow(
-        modifier,
         state = state,
         contentPadding = PaddingValues(horizontal = Keyline.Margin),
         horizontalArrangement = Arrangement.spacedBy(gap),

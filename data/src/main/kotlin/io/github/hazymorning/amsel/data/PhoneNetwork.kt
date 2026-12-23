@@ -5,16 +5,14 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.SystemClock
 import android.provider.Settings
+import io.github.hazymorning.amsel.data.downloads.NetworkState
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * The default network's handle and, under a VPN, the handles of the networks under it, within one boot.
- * A handle belongs to one connection: the same Wi-Fi joined again is another key.
- */
 data class NetworkKey(val boot: Int, val handles: List<Long>) {
     val text: String get() = "$boot:" + handles.joinToString(",")
 
@@ -34,46 +32,61 @@ interface PhoneNetwork {
     fun plainHttpAllowed(): Boolean
 }
 
-class AndroidPhoneNetwork(context: Context) : PhoneNetwork {
+class AndroidPhoneNetwork(context: Context) :
+    PhoneNetwork,
+    NetworkState {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
-
-    // Network handles repeat after a reboot.
     private val boot = try {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)
     } catch (e: Settings.SettingNotFoundException) {
-        // Negative, so never a real boot count: keys stored in this run match no later one.
         Random.nextInt(Int.MIN_VALUE, 0)
     }
-    private var default: Network? = null
-    private var underVpn = false
-    private val beneath = mutableSetOf<Network>()
+    private val startedAt = SystemClock.elapsedRealtime()
+
+    private var default = manager.activeNetwork?.let { network ->
+        manager.getNetworkCapabilities(network)?.let { network to it }
+    }
+
+    // Without VPNs: the networks that carry one are here too.
+    private val physical = mutableMapOf<Network, NetworkCapabilities>()
+
     private val _current = MutableStateFlow<NetworkKey?>(null)
+    private val _online = MutableStateFlow(false)
+    private val _unmetered = MutableStateFlow(false)
 
     override val current: StateFlow<NetworkKey?> = _current.asStateFlow()
 
+    /** Validated or not: a home server answers where Android's internet check fails. */
+    override val online: StateFlow<Boolean> = _online.asStateFlow()
+
+    /** Under a VPN, which Android counts as metered itself, the network beneath decides. */
+    override val unmetered: StateFlow<Boolean> = _unmetered.asStateFlow()
+
+    /** Since when the phone is on Wi-Fi or a cable, on the elapsed clock; null while it is on neither. */
+    @Volatile var wifiSince: Long? = null
+        private set
+
     init {
+        publish()
         manager.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = update {
-                    default = network
-                    underVpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                    update { default = network to capabilities }
 
-                override fun onLost(network: Network) = update { if (default == network) default = null }
+                override fun onLost(network: Network) = update { default = null }
             },
         )
-        // A NetworkRequest excludes VPNs by default (NOT_VPN), so this reports the networks under one.
         manager.registerNetworkCallback(
             NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
             object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = update { beneath += network }
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                    update { physical[network] = capabilities }
 
-                override fun onLost(network: Network) = update { beneath -= network }
+                override fun onLost(network: Network) = update { physical -= network }
             },
         )
     }
 
-    // Read at each plain http connection, not from the callbacks, which can lag behind.
     override fun plainHttpAllowed(): Boolean {
         val capabilities = manager.activeNetwork?.let(manager::getNetworkCapabilities) ?: return true
         return !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
@@ -83,9 +96,31 @@ class AndroidPhoneNetwork(context: Context) : PhoneNetwork {
     @Synchronized
     private fun update(change: () -> Unit) {
         change()
-        _current.value = default?.let { network ->
-            val under = if (underVpn) beneath.map { it.networkHandle }.sorted() else emptyList()
-            NetworkKey(boot, listOf(network.networkHandle) + under)
+        publish()
+    }
+
+    private fun publish() {
+        _online.value = default?.second?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        _unmetered.value = physical.values.any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+        _current.value = default?.let { (network, capabilities) ->
+            val underVpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            val beneath = if (underVpn) physical.keys.map { it.networkHandle }.sorted() else emptyList()
+            NetworkKey(boot, listOf(network.networkHandle) + beneath)
         }
+        val onWifi = physical.values.any {
+            it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
+        wifiSince = if (onWifi) wifiSince ?: arrivedAt() else null
+    }
+
+    // A network the phone was on before the app started is not one it has just come to.
+    private fun arrivedAt(): Long {
+        val now = SystemClock.elapsedRealtime()
+        return if (now - startedAt < ALREADY_THERE_MS) Long.MIN_VALUE / 2 else now
+    }
+
+    private companion object {
+        const val ALREADY_THERE_MS = 1_000L
     }
 }

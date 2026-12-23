@@ -204,8 +204,7 @@ class SetupViewModelTest {
     }
 
     @Test fun `password sign-in shows each outcome in plain words, then finishes`() = runTest(dispatcher) {
-        val results =
-            ArrayDeque(listOf(SignInResult.WrongPassword, SignInResult.Failed, SignInResult.Success("t")))
+        val results = ArrayDeque(listOf(SignInResult.WrongPassword, SignInResult.Failed, SignInResult.Success("t")))
         val vm = atSignIn(signIn = { results.removeFirst() })
         vm.onUsernameChange("anna ")
         vm.onPasswordChange("blackbird")
@@ -365,9 +364,7 @@ class SetupViewModelTest {
     }
 
     private fun TestScope.atAddress(
-        probe: suspend (ServerAddress) -> ServerProbe = {
-            error("unused")
-        },
+        probe: suspend (ServerAddress) -> ServerProbe = { error("unused") },
     ): SetupViewModel {
         val vm = setup(discover = { flow { throw SecurityException("no local network") } }, probe = probe)
         vm.findServer()
@@ -419,7 +416,6 @@ class SetupViewModelTest {
         messages = messages,
     )
 
-    /** Each server answers at its time after the search starts; the flow then stays open, as discovery does. */
     private fun answering(vararg answers: Pair<Long, FoundServer>): () -> Flow<List<FoundServer>> = {
         flow {
             emit(emptyList())
@@ -443,9 +439,6 @@ class SetupViewModelTest {
 
     private fun probeOf(info: ServerInfo, homeAssistant: Boolean = false) = ServerProbe(
         info,
-        listOfNotNull(
-            AuthProvider("builtin"),
-            AuthProvider("homeassistant").takeIf { homeAssistant },
-        ),
+        listOfNotNull(AuthProvider("builtin"), AuthProvider("homeassistant").takeIf { homeAssistant }),
     )
 }

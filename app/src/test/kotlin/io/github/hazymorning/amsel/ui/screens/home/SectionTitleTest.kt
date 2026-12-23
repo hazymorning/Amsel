@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.height
+import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.sample.HomeSample
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
@@ -34,20 +35,10 @@ class SectionTitleTest {
     private val named = mutableListOf<String?>()
 
     private fun show(state: HomeUiState = HomeSample.editing) = compose.setContent {
-        AmselTheme {
-            HomeScreen(
-                state,
-                onOpen = { _, _ -> },
-                onMore = {},
-                onSeeAll = {},
-                onOpenWebUi = {},
-                editor = object : HomeEditor {
-                    override fun setTitle(id: String, title: String?) {
-                        named += title
-                    }
-                },
-            )
-        }
+        val actions = homeActions(edit = { change ->
+            named += state.stored().change().sections.first { it.option == SectionOption.Pinned }.title
+        })
+        AmselTheme { TestHome(state, actions) }
     }
 
     @Test fun aTitleAndItsRenameFieldTakeTheSameLinesInTheSamePlace() {
@@ -63,7 +54,6 @@ class SectionTitleTest {
         val field = compose.onNodeWithContentDescription("Section name")
         val typed = field.textLayout()
         assertEquals(2, typed.lineCount)
-        // A title's touch target extends equally above its capitals and below its last baseline.
         val reach = (oneLine.height.value - CAPITALS) / 2
         val fieldTop = field.getUnclippedBoundsInRoot().top.value
         val density = compose.density.density
@@ -95,7 +85,6 @@ class SectionTitleTest {
         compose.onNode(title("Pinned")).assert(isHeading())
     }
 
-    // The section's title node is the only one carrying TalkBack's move actions.
     private fun title(text: String) = hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
 
     private fun control(description: String) =
@@ -113,5 +102,4 @@ class SectionTitleTest {
 
 private const val A_PIXEL = 0.34f
 
-// titleLarge's cap height: 20.5 sp times the font's 0.713 cap ratio, in dp at font scale 1.
 private const val CAPITALS = 20.5f * 0.713f

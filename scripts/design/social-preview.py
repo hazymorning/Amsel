@@ -15,17 +15,15 @@ header = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(header)
 
 OUT = header.ROOT / "docs/design/social-preview.png"
-W, H = 1280, 640  # GitHub's size for the sharpest display
-NAME_SIZE, NAME_TOP = 116, 84  # the name's size and the top of its capitals
-SCENE_X, SCENE_Y, SCENE_SCALE = 640, 458, 1.08  # the disc's middle
-# Low hills in the palest moss carry the scene out to both edges: crest x, crest y, radius.
+W, H = 1280, 640
+NAME_SIZE, NAME_TOP = 116, 84
+SCENE_X, SCENE_Y, SCENE_SCALE = 640, 458, 1.08
 HILLS = ((200, 578, 480), (1100, 584, 440))
 
 
 def words(theme, name_face, call_face):
-    """The name over the call, centred, the call as wide as the name, as in the header."""
-    width = name_face.ink(header.NAME, NAME_SIZE, header.NAME_TRACKING)
-    call_size = 100 * width / call_face.ink(header.CALL, 100)
+    width = name_face.ink_width(header.NAME, NAME_SIZE, header.NAME_TRACKING)
+    call_size = 100 * width / call_face.ink_width(header.CALL, 100)
     name_base = NAME_TOP + name_face.cap * NAME_SIZE
     call_base = name_base + header.NAME_TO_CALL * NAME_SIZE / header.NAME_SIZE + call_face.cap * call_size
     left = (W - width) / 2

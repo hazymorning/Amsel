@@ -11,44 +11,40 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.graph
+import io.github.hazymorning.amsel.ui.components.AlignedText
 import io.github.hazymorning.amsel.ui.components.Artwork
 import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SheetHeader
-import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.sheetEdges
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.MediaUi
+import io.github.hazymorning.amsel.ui.navigation.Navigator
+import io.github.hazymorning.amsel.ui.navigation.Route
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/** [playlists] is null while they load. */
 @Composable
-fun PlaylistPicker(playlists: List<MediaUi>?, onPick: (MediaUi) -> Unit, modifier: Modifier = Modifier) {
+fun PlaylistPicker(playlists: List<MediaUi>?, onPick: (MediaUi) -> Unit) {
     val end = if (playlists.isNullOrEmpty()) Space.SheetEdge else sheetEnd(RowLead.Cover, twoLines = true)
-    Column(modifier.fillMaxWidth().padding(bottom = end)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = end)) {
         SheetHeader(stringResource(R.string.add_to_playlist))
         if (playlists == null) return@Column
         if (playlists.isEmpty()) {
-            val style = MaterialTheme.typography.bodyLarge
-            val text = stringResource(R.string.no_editable_playlists)
             Spacer(Modifier.height(Space.Group))
-            Text(
-                text,
-                style = style,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(horizontal = Keyline.Margin)
-                    .widthIn(max = Sizes.Measure)
-                    .capToBaseline(style)
-                    .trimStartBearing(text, style),
+            AlignedText(
+                stringResource(R.string.no_editable_playlists),
+                Modifier.padding(horizontal = Keyline.Margin).widthIn(max = Sizes.Measure),
+                MaterialTheme.typography.bodyLarge,
             )
             return@Column
         }
@@ -68,4 +64,17 @@ fun PlaylistPicker(playlists: List<MediaUi>?, onPick: (MediaUi) -> Unit, modifie
             }
         }
     }
+}
+
+@Composable
+fun PlaylistsRoute(uri: String, navigator: Navigator, onClose: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val playlists by produceState<List<MediaUi>?>(null) { value = graph.playlists.editable() }
+    PlaylistPicker(
+        playlists,
+        onPick = { playlist ->
+            graph.playlists.add(uri, playlist, open = { navigator.open(Route.Playlist(playlist.key)) })
+            onClose()
+        },
+    )
 }

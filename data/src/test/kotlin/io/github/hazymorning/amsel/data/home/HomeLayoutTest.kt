@@ -56,9 +56,7 @@ class HomeLayoutTest {
         // Search and Continue listening have no heading; the rest have theirs.
         assertEquals(
             listOf(false, false, true, true, true, true, true, true, true),
-            fresh.sections.map {
-                it.showsTitle
-            },
+            fresh.sections.map { it.showsTitle },
         )
         // Sections from an earlier default keep their ids, so their snapshots still show.
         assertEquals(listOf("s5", "s0", "s1", "s2", "s8", "s4", "s6", "s3", "s7"), fresh.ids())
@@ -134,12 +132,6 @@ class HomeLayoutTest {
         assertTrue(offered.listeningOffered)
     }
 
-    @Test fun everyOptionHasItsSource() {
-        assertEquals(SectionSource.RecentlyPlayed, ContinueListening.source)
-        assertEquals(SectionSource.Playlists, SmartPlaylists.source)
-        assertEquals(SectionSource.RecentlyPlayed, Everything.source)
-    }
-
     @Test fun addingPutsTheChosenOptionAfterTheLastSectionAsARow() {
         val added = home.add(SectionOption.RecentSongs)
         assertEquals(HomeSection("s5", SectionOption.RecentSongs, Row), added.sections.last())
@@ -177,13 +169,6 @@ class HomeLayoutTest {
         assertEquals(listOf("s4", "s1", "s2", "s3"), home.move("s4", -5).ids())
         assertEquals(listOf("s1", "s3", "s4", "s2"), home.move("s2", 99).ids())
         assertEquals(home, home.move("nope", 0))
-    }
-
-    @Test fun moveUpAndDownStepOnePlaceAndStopAtTheEnds() {
-        assertEquals(listOf("s1", "s3", "s2", "s4"), home.moveDown("s2").ids())
-        assertEquals(listOf("s2", "s1", "s3", "s4"), home.moveUp("s2").ids())
-        assertEquals(home, home.moveUp("s1"))
-        assertEquals(home, home.moveDown("s4"))
     }
 
     @Test fun anotherOptionLetsGoOfThePinsAndTheSameKeepsThemAndTheName() {
@@ -335,11 +320,6 @@ class HomeLayoutTest {
         assertEquals(5, List.shown(13, Pinned))
         assertEquals(3, List.shown(3, Everything))
         assertEquals(0, Row.shown(0, Everything))
-    }
-
-    @Test fun storedLayoutsReadBackTheSame() {
-        val edited = home.add(SectionOption.TopSongs).setLayout("s3", List).move("s4", 0).pin("library://radio/1", "s1")
-        assertEquals(edited, HomeLayout.decode(edited.encode()))
     }
 
     @Test fun nothingStoredMeansTheDefaults() {

@@ -29,7 +29,8 @@ class WidgetTapHandlerTest {
 
     private suspend fun said(connected: Boolean): List<String> {
         val said = mutableListOf<String>()
-        val handler = WidgetTapHandler(context, StateButtonHandler(WidgetActions.None) { 0L }, { null }) { connected }
+        val source = FakeWidgetSource().also { it.connected = connected }
+        val handler = WidgetTapHandler(context, StateButtonHandler(NoWidgetActions) { 0L }, source)
         handler.tap(WidgetSlot(WidgetButton.Next), NotOffered, shownPlaying = true, shown = { null }) { said += it }
         return said
     }

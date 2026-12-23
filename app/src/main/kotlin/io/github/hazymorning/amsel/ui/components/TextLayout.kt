@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -27,14 +26,12 @@ import io.github.hazymorning.amsel.ui.theme.Radius
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import kotlin.math.roundToInt
 
-/** Insets text by the corner radius ([Radius.caption]) of a cover as wide as the incoming max width. */
 fun Modifier.underCover(): Modifier = layout { measurable, constraints ->
     val inset = if (constraints.hasBoundedWidth) Radius.caption(constraints.maxWidth.toDp()).roundToPx() else 0
     val placeable = measurable.measure(constraints.offset(horizontal = -inset))
     layout(placeable.width + inset, placeable.height) { placeable.placeRelative(inset, 0) }
 }
 
-/** Draws and takes touches beyond its layout by these amounts. */
 fun Modifier.overhang(start: Dp = 0.dp, top: Dp = 0.dp, end: Dp = 0.dp, bottom: Dp = 0.dp): Modifier =
     layout { measurable, constraints ->
         val s = start.roundToPx()
@@ -50,31 +47,17 @@ fun Modifier.overhang(start: Dp = 0.dp, top: Dp = 0.dp, end: Dp = 0.dp, bottom: 
         }
     }
 
-/**
- * Places the first baseline [top] below the layout's top and ends the layout [bottom] below the last
- * baseline. [line], if given, stands for both (a title among actions that carry text).
- */
-fun Modifier.baselineFrame(top: Dp, bottom: Dp, line: HorizontalAlignmentLine? = null): Modifier =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints.copy(minHeight = 0))
-        val first = placeable[line ?: FirstBaseline]
-        val last = placeable[line ?: LastBaseline]
-        if (first == AlignmentLine.Unspecified || last == AlignmentLine.Unspecified) {
-            return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-        }
-        val y = top.roundToPx() - first
-        layout(placeable.width, (y + last + bottom.roundToPx()).coerceAtLeast(0)) { placeable.place(0, y) }
+fun Modifier.baselineFrame(top: Dp, bottom: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    val first = placeable[FirstBaseline]
+    val last = placeable[LastBaseline]
+    if (first == AlignmentLine.Unspecified || last == AlignmentLine.Unspecified) {
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
-
-/** Offers this text's first baseline as [line] too, for a parent that must tell it from its siblings'. */
-fun Modifier.providesBaseline(line: HorizontalAlignmentLine): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val lines = mapOf<AlignmentLine, Int>(line to placeable[FirstBaseline])
-        .filterValues { it != AlignmentLine.Unspecified }
-    layout(placeable.width, placeable.height, lines) { placeable.place(0, 0) }
+    val y = top.roundToPx() - first
+    layout(placeable.width, (y + last + bottom.roundToPx()).coerceAtLeast(0)) { placeable.place(0, y) }
 }
 
-/** A Paint set up as Text sets [style], to read glyph bounds from the font; null while the font loads. */
 @Composable
 private fun rememberTextPaint(style: TextStyle): Paint? {
     val resolver = LocalFontFamilyResolver.current
@@ -101,7 +84,6 @@ private fun rememberTextPaint(style: TextStyle): Paint? {
 
 private fun Paint.glyphBounds(text: String): Rect = Rect().also { getTextBounds(text, 0, text.length, it) }
 
-/** The space before the first glyph of [text] and after its last, in px, from the font. */
 @Composable
 internal fun rememberSideBearings(text: String, style: TextStyle): Pair<Float, Float> {
     val paint = rememberTextPaint(style)
@@ -112,7 +94,6 @@ internal fun rememberSideBearings(text: String, style: TextStyle): Pair<Float, F
     }
 }
 
-/** The width [trimSideBearings] gives [text] on one line. */
 @Composable
 fun textGlyphWidth(text: String, style: TextStyle): Dp {
     if (text.isEmpty()) return 0.dp
@@ -123,7 +104,6 @@ fun textGlyphWidth(text: String, style: TextStyle): Dp {
     return with(density) { (width - start.roundToInt() - end.roundToInt()).toDp() }
 }
 
-/** Shifts start-aligned text by its first side bearing, so the first glyph sits on the keyline; the width stays. */
 @Composable
 fun Modifier.trimStartBearing(text: String, style: TextStyle): Modifier {
     val start = rememberSideBearings(text, style).first.roundToInt()
@@ -133,7 +113,6 @@ fun Modifier.trimStartBearing(text: String, style: TextStyle): Modifier {
     }
 }
 
-/** For one-line text: the layout spans its glyphs, without the side bearings. */
 @Composable
 fun Modifier.trimSideBearings(text: String, style: TextStyle): Modifier {
     val (start, end) = rememberSideBearings(text, style).let { it.first.roundToInt() to it.second.roundToInt() }
@@ -145,10 +124,6 @@ fun Modifier.trimSideBearings(text: String, style: TextStyle): Modifier {
     }
 }
 
-/**
- * Centres centred one-line text by its glyphs: centred by its advance, it sits off by half the
- * difference of its side bearings ("B" has more on the left than "r" on the right).
- */
 @Composable
 fun Modifier.centreOnGlyphs(text: String, style: TextStyle): Modifier {
     val (start, end) = rememberSideBearings(text, style)
@@ -160,7 +135,6 @@ fun Modifier.centreOnGlyphs(text: String, style: TextStyle): Modifier {
     }
 }
 
-/** Trims the layout to the first line's cap top ([top]) and to the last baseline ([bottom]). */
 fun Modifier.capToBaseline(style: TextStyle, top: Boolean = true, bottom: Boolean = true): Modifier =
     layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
@@ -175,7 +149,6 @@ fun Modifier.capToBaseline(style: TextStyle, top: Boolean = true, bottom: Boolea
         layout(placeable.width, end - trim) { placeable.place(0, -trim) }
     }
 
-/** What [capToBaseline] trims above the first line's cap top; accents and ascenders ("Ä", "l") draw there. */
 @Composable
 fun aboveCap(style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
@@ -185,7 +158,6 @@ fun aboveCap(style: TextStyle): Dp {
     }
 }
 
-/** One-line text laid out from its highest glyph to its lowest, for text without capitals ("or"). */
 @Composable
 fun Modifier.trimToGlyphHeight(text: String, style: TextStyle): Modifier {
     val paint = rememberTextPaint(style)

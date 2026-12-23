@@ -56,7 +56,6 @@ class SettingsViewModelTest {
         appVersion = "0.1.0",
     )
 
-    /** Collects the state as the screen does, so the WhileSubscribed state stays live. */
     private fun TestScope.shown(vm: SettingsViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
@@ -72,7 +71,8 @@ class SettingsViewModelTest {
 
     @Test fun showsTheServerAsSetupShowedIt() {
         val state = settingsState(stored, anna, address, annaUser, chosenTheme = null, "0.1.0")
-        assertEquals(SettingsUiState("Anna", "Living room", "192.168.1.20", ThemeMode.Dark, "0.1.0"), state)
+        assertEquals(SettingsUiState("Anna", "Living room", "192.168.1.20", "0.1.0", stored), state)
+        assertEquals(ThemeMode.Dark, state.theme)
         val https = ServerAddress.fromBaseUrl("https://music.example.com")
         assertEquals("music.example.com", settingsState(stored, anna, https, annaUser, null, "0.1.0").serverAddress)
         val otherPort = ServerAddress.fromBaseUrl("http://music.local:9000")
@@ -121,25 +121,11 @@ class SettingsViewModelTest {
     }
 
     @Test fun homeAsksBeforePlayingUntilTurnedOff() = runTest {
-        assertEquals(true, settingsState(null, anna, address, annaUser, null, "0.1.0").askBeforePlaying)
-        val saved = mutableListOf<Boolean>()
-        val vm = SettingsViewModel(
-            session = session,
-            address = MutableStateFlow(address),
-            user = user,
-            prefs = prefs,
-            saveTheme = {},
-            saveAskBeforePlaying = { saved += it },
-            signOutAndForget = {},
-            messages = messages,
-            appScope = backgroundScope,
-            appVersion = "0.1.0",
-        )
+        val vm = viewModel()
         shown(vm)
-        vm.onAskBeforePlayingChange(false)
-        assertEquals(listOf(false), saved)
+        assertEquals(true, vm.state.value.prefs.askBeforePlaying)
         prefs.value = stored.copy(askBeforePlaying = false)
-        assertEquals(false, vm.state.value.askBeforePlaying)
+        assertEquals(false, vm.state.value.prefs.askBeforePlaying)
     }
 
     @Test fun aThemeThatCannotBeSavedGoesBackAndSaysSo() = runTest {

@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.theme.HAIRLINE_ALPHA
 import io.github.hazymorning.amsel.ui.theme.Motion
 
-/** [under]: content has scrolled under the status strip, which then draws its background and hairline. */
 @Stable
 class ScrollEdgeState {
     var under by mutableStateOf(false)
@@ -30,7 +29,6 @@ class ScrollEdgeState {
 
 val LocalTopEdge = staticCompositionLocalOf<ScrollEdgeState?> { null }
 
-/** Shows the status strip while content is [under] it: by default, once [state] has scrolled from its top. */
 @Composable
 fun ScrollEdges(state: ScrollableState, under: () -> Boolean = { state.canScrollBackward }) {
     val top = LocalTopEdge.current
@@ -52,7 +50,6 @@ fun ScrollEdges(state: ScrollableState, under: () -> Boolean = { state.canScroll
     }
 }
 
-/** Drawn only while content is under the strip; otherwise the page's own background shows through. */
 @Composable
 fun Modifier.statusBarBackground(edge: ScrollEdgeState): Modifier {
     val colors = MaterialTheme.colorScheme

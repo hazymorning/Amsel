@@ -31,7 +31,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -54,38 +53,26 @@ import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.controls
 import io.github.hazymorning.amsel.ui.theme.readingColumn
-import kotlin.math.min
 
-/** The height the dock covers at the screen's foot, as State: read it in layout, not composition, as it animates. */
 val LocalDockInset = staticCompositionLocalOf<State<Dp>> { mutableStateOf(0.dp) }
 
-/**
- * [bar] reserves its height above the content, unless [barShown] is given: then it lies over the
- * content and shows only while true, for a screen with its own large title. [content] gets the
- * padding that keeps its items clear of the status strip, the bar and the dock. A [narrow] screen
- * (rows of words and switches) keeps to a column in a wide window.
- */
 @Composable
 fun MaterialScreen(
     modifier: Modifier = Modifier,
-    bar: (@Composable BoxScope.() -> Unit)? = null,
+    bar: (@Composable BoxScope.() -> Unit)?,
     barShown: Boolean? = null,
     narrow: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    // Not safeDrawing: it includes the keyboard, which never reaches the top, and reading it here would
-    // recompose the screen on every frame the keyboard moves.
     val top = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val status = top.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val barOverlaps = barShown != null
-    // Read only in layout and drawing, so the animation does not recompose the screen.
     val shown = animateFloatAsState(if (bar != null && barShown != false) 1f else 0f, Motion.effects(), label = "bar")
     val reserved = if (bar != null && !barOverlaps) Sizes.TopBarHeight else 0.dp
     val dock = LocalDockInset.current
     val padding = remember(status, reserved, dock) { ContentPadding(status + reserved, dock) }
     val edge = remember { ScrollEdgeState() }
     Box(modifier.fillMaxSize()) {
-        // In landscape a side navigation bar or a cutout would cover the ends of rows.
         Box(
             Modifier
                 .fillMaxSize()
@@ -118,48 +105,26 @@ fun MaterialScreen(
     }
 }
 
-/** A place's big title has its capitals this far under the status bar. */
 internal val TabTitleCapTop = Space.Sibling
 
-/** The title's baseline alone, so a text action beside it never sets the header's frame. */
-private val TitleBaseline = HorizontalAlignmentLine(::min)
-
 @Composable
-fun TabHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    below: Dp = Space.Sibling,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
+fun TabHeader(title: String, modifier: Modifier = Modifier, below: Dp = Space.Sibling) {
     val style = MaterialTheme.typography.displaySmall
     val cap = with(LocalDensity.current) { capHeight(style) }
-    Row(
-        modifier
+    Words(
+        title,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Keyline.Margin)
-            .baselineFrame(top = TabTitleCapTop + cap, bottom = below, line = TitleBaseline),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Words(
-            title,
-            style = style,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .weight(1f)
-                .capToBaseline(style)
-                .trimStartBearing(title, style)
-                .providesBaseline(TitleBaseline)
-                .semantics { heading() },
-        )
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.controls) { actions() }
-    }
+            .baselineFrame(top = TabTitleCapTop + cap, bottom = below)
+            .capToBaseline(style)
+            .trimStartBearing(title, style)
+            .semantics { heading() },
+    )
 }
 
-/**
- * A [quiet] title describes the screen rather than naming it (Now Playing's "from Blue Hour"), so it
- * is no heading. [titleInset] clears more than one action; [shorterTitle] replaces a title that does
- * not fit its line.
- */
 @Composable
 fun PageTopBar(
     title: String?,
@@ -240,14 +205,9 @@ private fun quietTitle() = MaterialTheme.typography.labelLarge.copy(fontWeight =
 
 internal val BarTitleInset = Keyline.Margin + Sizes.TouchTarget + Space.S2
 
-/**
- * Adds to these paddings lazily: they hold the dock's animated height, and reading it in composition
- * would recompose the screen on every frame.
- */
 fun PaddingValues.plus(horizontal: Dp = 0.dp, top: Dp = 0.dp, bottom: Dp = 0.dp): PaddingValues =
     AddedPadding(this, horizontal, top, bottom, baseTop = true)
 
-/** As [plus], but [top] replaces this padding's top, for a part of a screen that starts below its top. */
 fun PaddingValues.withTop(top: Dp, bottom: Dp = 0.dp): PaddingValues =
     AddedPadding(this, 0.dp, top, bottom, baseTop = false)
 
@@ -269,7 +229,6 @@ private class AddedPadding(
     override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + bottom
 }
 
-/** Reads the dock's height only when asked for, in layout. */
 private class ContentPadding(private val top: Dp, private val dock: State<Dp>) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
 

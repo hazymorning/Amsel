@@ -44,9 +44,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -62,41 +60,21 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * [content] must scroll vertically (a lazy list or verticalScroll), or the pull never starts. It follows the
- * pull down, and the disc stands in the room it leaves, midway between the status bar and the content's first
- * line, [firstLine] under the status bar. The room is the top of [scroll]: away from it there is none, and while
- * it refreshes the content scrolls it shut before scrolling itself, the disc going with it under the status bar,
- * still spinning: only a finished refresh shrinks it away. As [ScrollEdges] does, it shows the status strip while
- * [scroll] or the room has gone under it. Each of its items takes the modifier it is given: TalkBack cannot pull,
- * so every item offers Refresh as an action. Not [enabled], as while Home is edited, there is neither pull nor
- * action.
- */
 @Composable
 fun AmselPullToRefresh(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     firstLine: Dp,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     enabled: Boolean = true,
-    scroll: ScrollableState? = null,
-    content: @Composable BoxScope.(itemActions: Modifier) -> Unit,
+    scroll: ScrollableState?,
+    content: @Composable BoxScope.(itemActions: List<CustomAccessibilityAction>) -> Unit,
 ) {
     val state = rememberPullToRefreshState()
     val refresh by rememberUpdatedState(onRefresh)
     val refreshLabel = stringResource(R.string.refresh)
-    val itemActions = remember(refreshLabel) {
-        val actions = listOf(
-            CustomAccessibilityAction(refreshLabel) {
-                refresh()
-                true
-            },
-        )
-        Modifier.semantics { customActions = actions }
-    }
-    // How far the content stands down while it refreshes: the disc and the room under it.
+    val itemActions = remember(refreshLabel) { listOf(accessibilityAction(refreshLabel) { refresh() }) }
     val reach = Disc + firstLine
-    // Not enabled, a refresh still running shows nothing, and shows again once enabled if it still runs.
     val busy = refreshing && enabled
     val reachPx = with(LocalDensity.current) { reach.toPx() }
     val scope = rememberCoroutineScope()
@@ -108,9 +86,8 @@ fun AmselPullToRefresh(
     if (scroll != null) ScrollEdges(scroll) { scroll.canScrollBackward || room.under }
     Box(modifier.pullToRefresh(busy, state, enabled, threshold = reach, onRefresh = onRefresh)) {
         Box(Modifier.fillMaxSize().nestedScroll(room).graphicsLayer { translationY = room.height }) {
-            content(if (enabled) itemActions else Modifier)
+            content(if (enabled) itemActions else emptyList())
         }
-        // The disc slides under the status bar as the room scrolls away with the page.
         Box(
             Modifier
                 .matchParentSize()
@@ -135,7 +112,6 @@ private fun RefreshDisc(
     Box(
         modifier
             .offset {
-                // Midway in the room the pull holds, and as much higher as the content's scroll has taken of it.
                 val y = (firstLine.toPx() + room.held - Disc.toPx()) / 2f - room.taken
                 IntOffset(0, y.roundToInt())
             }
@@ -147,7 +123,6 @@ private fun RefreshDisc(
                 }
             }
             .layout { measurable, _ ->
-                // Grown in size, not scaled: scaling would thin the ring's line with it.
                 val side = (Disc.toPx() * (room.held / room.reach).coerceIn(0f, 1f)).roundToInt()
                 val disc = measurable.measure(Constraints.fixed(side, side))
                 layout(Disc.roundToPx(), Disc.roundToPx()) {
@@ -168,36 +143,27 @@ private fun RefreshDisc(
     }
 }
 
-/**
- * How far the content stands down, in pixels: as far as the pull or the refresh holds it, less what the content's
- * own scroll has taken while it refreshed.
- */
 @Stable
 private class RefreshRoom(
     private val pull: PullToRefreshState,
     val reach: Float,
     private val scope: CoroutineScope,
     busy: Boolean,
-    /** Whether the content has scrolled from its top, by any means: a jump such as the letter scrubber's too. */
     private val away: () -> Boolean,
 ) : NestedScrollConnection {
     private var refreshing = busy
     private var shut by mutableFloatStateOf(0f)
     private var settling: Job? = null
 
-    /** From a refresh's start until its disc has shrunk away, so its end does not show the pull's ring. */
     var spinning by mutableStateOf(busy)
         private set
 
-    /** As far as the pull or the refresh holds the content down, whatever its own scroll has taken. */
     val held: Float get() = pull.distanceFraction * reach
 
     val height: Float get() = if (away()) 0f else (held - shut).coerceAtLeast(0f)
 
-    /** How much of the room the content's scroll has taken: all of it once the content has left its top. */
     val taken: Float get() = if (away()) reach else shut
 
-    /** Whether some of the room has gone under the status bar. */
     val under: Boolean get() = height < held
 
     suspend fun follow(busy: Boolean) {
@@ -213,12 +179,10 @@ private class RefreshRoom(
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        // Scrolled back to the top, the content finds the room shut rather than standing down at once.
         if (away()) {
             shut = reach
             return Offset.Zero
         }
-        // Outside a refresh the pull state takes the room back itself; scroll taken here would be lost to the list.
         if (available.y >= 0f || !refreshing) return Offset.Zero
         settling?.cancel()
         val taken = minOf(-available.y, height)
@@ -229,7 +193,6 @@ private class RefreshRoom(
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (available.y <= 0f) return Offset.Zero
         if (!refreshing) {
-            // A new pull opens the whole room.
             if (held == 0f) shut = 0f
             return Offset.Zero
         }
@@ -240,7 +203,6 @@ private class RefreshRoom(
         return Offset(0f, given)
     }
 
-    // A room left part open settles open or shut, whichever is nearer.
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         val shown = height
         if (refreshing && shown > 0f && shown < held) {

@@ -7,6 +7,7 @@ import io.github.hazymorning.amsel.ui.model.TrackUi
 import io.github.hazymorning.amsel.ui.screens.pages.AlbumUi
 import io.github.hazymorning.amsel.ui.screens.pages.AlbumUiState
 import io.github.hazymorning.amsel.ui.screens.pages.ArtistUiState
+import io.github.hazymorning.amsel.ui.screens.pages.PlaylistRow
 import io.github.hazymorning.amsel.ui.screens.pages.PlaylistUi
 import io.github.hazymorning.amsel.ui.screens.pages.PlaylistUiState
 import io.github.hazymorning.amsel.ui.screens.pages.SimilarSongsUiState
@@ -36,11 +37,14 @@ object PagesSample {
 
     val album = AlbumUiState(
         album = AlbumUi(
-            key = "library://album/1",
-            title = "Blue Hour",
-            art = art("album/1"),
-            artist = MARLENE,
-            artistKey = MARLENE_KEY,
+            MediaUi(
+                "library://album/1",
+                MediaKind.Album,
+                "Blue Hour",
+                MARLENE,
+                art("album/1"),
+                artistKey = MARLENE_KEY,
+            ),
             year = 2019,
         ),
         tracks = blueHourTracks,
@@ -49,9 +53,11 @@ object PagesSample {
     )
 
     val playlist = PlaylistUiState(
-        playlist = PlaylistUi("library://playlist/1", "Sunday Morning", art("playlist/1"), owner = "Anna"),
+        playlist = PlaylistUi(
+            MediaUi("library://playlist/1", MediaKind.Playlist, "Sunday Morning", "Anna", art("playlist/1")),
+        ),
         complete = true,
-        tracks = listOf(
+        rows = listOf(
             TrackUi("library://track/20", "Paper Moons", "Ines Okafor", "Paper Moons", art("album/6"), 221),
             SampleData.tracks[0],
             TrackUi("library://track/21", "Morning, Slowly", "Kestrel & Finch", "Morning, Slowly", art("album/8"), 248),
@@ -75,7 +81,7 @@ object PagesSample {
                 art("album/2"),
                 290,
             ),
-        ),
+        ).mapIndexed { i, track -> PlaylistRow(track, position = i + 1) },
         currentTrackKey = SampleData.nowPlaying.key,
     )
 

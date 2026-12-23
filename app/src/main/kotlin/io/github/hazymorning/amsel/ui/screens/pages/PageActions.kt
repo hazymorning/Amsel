@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -24,27 +22,23 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.components.IconAction
 import io.github.hazymorning.amsel.ui.components.PlayButton
 import io.github.hazymorning.amsel.ui.components.RingAction
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.glyphWidth
 import io.github.hazymorning.amsel.ui.components.plus
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/**
- * Both sides take the same width, so the play button stays centred. [listInk] is how far the list's
- * first glyph sits inside its first item, so that glyph comes [Space.HeaderToList] under the button.
- */
 @Composable
 internal fun PageActions(
     playing: Boolean,
     onPlay: () -> Unit,
-    modifier: Modifier = Modifier,
     playLabel: String? = null,
     start: PageGlyph? = null,
-    end: PageGlyph? = null,
+    end: PageGlyph?,
     listInk: Dp = 0.dp,
 ) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .padding(top = Space.Group, bottom = (Space.HeaderToList - listInk).coerceAtLeast(0.dp)),
         horizontalArrangement = Arrangement.Center,
@@ -74,16 +68,14 @@ internal class PageGlyph(
     val ring: Ring? = null,
     val onClick: () -> Unit,
 ) {
-    /** Download progress: the ring fills with [progress], or spins while it is null. */
     class Ring(val progress: (() -> Float)?)
 }
 
-// Shuffle starts playback, so it gives the play button's haptic.
 @Composable
 internal fun shuffleGlyph(onShuffle: () -> Unit): PageGlyph {
     val haptics = LocalHapticFeedback.current
     return PageGlyph(R.drawable.ic_shuffle, stringResource(R.string.shuffle)) {
-        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        haptics.click()
         onShuffle()
     }
 }
@@ -106,7 +98,6 @@ private fun PageGlyphSlot(glyph: PageGlyph?) {
     }
 }
 
-// The glyph itself, not its touch target, is Space.Group away from the play button.
 private fun glyphGap(glyph: PageGlyph?): Dp {
     val ink = glyph?.let { if (it.ring != null) Sizes.Icon else glyphWidth(it.icon) } ?: Sizes.Icon
     return (Space.Group - (Sizes.TouchTarget - ink) / 2).coerceAtLeast(0.dp)

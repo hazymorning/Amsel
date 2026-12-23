@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,9 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.RepeatMode
-import io.github.hazymorning.amsel.playback.R as PlaybackR
-import io.github.hazymorning.amsel.playback.SKIP_BACK_MS
-import io.github.hazymorning.amsel.playback.SKIP_FORWARD_MS
 import io.github.hazymorning.amsel.ui.components.IconAction
 import io.github.hazymorning.amsel.ui.components.PlayButton
 import io.github.hazymorning.amsel.ui.components.TextLink
@@ -50,27 +46,18 @@ import io.github.hazymorning.amsel.ui.theme.controls
 import kotlin.math.roundToInt
 
 @Composable
-internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Unit, modifier: Modifier = Modifier) {
+internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Unit) {
     val outer = when {
         state.spoken -> R.drawable.ic_skip_back to R.drawable.ic_skip_forward
         state.repeat == RepeatMode.One -> R.drawable.ic_shuffle to R.drawable.ic_repeat_one
         else -> R.drawable.ic_shuffle to R.drawable.ic_repeat
     }
-    // In a mix the server fixes shuffle and repeat (docs/API-NOTES.md, "Extras"); TalkBack hears it as
-    // their state.
+    // In a mix the server fixes shuffle and repeat; TalkBack hears it as their state.
     val fixed = if (state.mix != null) stringResource(R.string.endless_mix_fixed) else null
     Layout(
         content = {
             if (state.spoken) {
-                val back = (SKIP_BACK_MS / 1000).toInt()
-                SkipSeconds(
-                    R.drawable.ic_skip_back,
-                    back,
-                    pluralStringResource(PlaybackR.plurals.back_seconds, back, back),
-                    size = SideGlyph,
-                ) {
-                    onControl(PlayerControl.SeekBack)
-                }
+                SkipSeconds(forward = false, SideGlyph, onControl)
             } else {
                 ToggleIconButton(
                     R.drawable.ic_shuffle,
@@ -80,7 +67,6 @@ internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Uni
                     enabled = state.canShuffle,
                     onClick = { onControl(PlayerControl.SetShuffle(!state.shuffle)) },
                     modifier = if (fixed != null) Modifier.semantics { stateDescription = fixed } else Modifier,
-                    size = SideGlyph,
                 )
             }
             IconAction(
@@ -101,19 +87,11 @@ internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Uni
                 enabled = state.canSkip,
             )
             if (state.spoken) {
-                val forward = (SKIP_FORWARD_MS / 1000).toInt()
-                SkipSeconds(
-                    R.drawable.ic_skip_forward,
-                    forward,
-                    pluralStringResource(PlaybackR.plurals.forward_seconds, forward, forward),
-                    size = SideGlyph,
-                ) {
-                    onControl(PlayerControl.SeekForward)
-                }
+                SkipSeconds(forward = true, SideGlyph, onControl)
             } else {
                 val repeat = stringResource(
                     when (state.repeat) {
-                        RepeatMode.Off -> R.string.player_repeat_off
+                        RepeatMode.Off -> R.string.off
                         RepeatMode.All -> R.string.player_repeat_all
                         RepeatMode.One -> R.string.player_repeat_one
                     },
@@ -126,16 +104,14 @@ internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Uni
                     enabled = state.canShuffle,
                     onClick = { onControl(PlayerControl.SetRepeat(state.repeat.next())) },
                     modifier = Modifier.semantics { stateDescription = fixed ?: repeat },
-                    size = SideGlyph,
                 )
             }
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) { measurables, constraints ->
         val p = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val height = p.maxOf { it.height }
         val width = constraints.maxWidth
-        // The outer glyphs themselves, not their touch targets, align with the words' keyline.
         val keyline = (Keyline.Margin + NowPlayingInset).toPx()
         val middle = width / 2f
         val reach = SkipReach.toPx()
@@ -157,7 +133,6 @@ internal fun TransportRow(state: NowPlayingUi, onControl: (PlayerControl) -> Uni
     }
 }
 
-// The block spans the title's cap top to the artist's last baseline.
 @Composable
 internal fun TrackInfo(
     title: String,
@@ -181,7 +156,6 @@ internal fun TrackInfo(
                         onClick = onLike,
                         modifier = Modifier.overhang(end = endReach(heart, SideGlyph)),
                         offTint = ink,
-                        size = SideGlyph,
                     )
                 }
             }
@@ -204,7 +178,6 @@ private fun TrackWords(title: String, artist: String, onArtist: (() -> Unit)?, l
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     val second = type.bodyLarge.copy(fontWeight = FontWeight.Normal)
-    // Keyed on the words only, so an artist link arriving after the title does not animate them.
     AnimatedContent(
         title to artist,
         transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effectsFast()) },
@@ -244,13 +217,10 @@ private fun TrackWords(title: String, artist: String, onArtist: (() -> Unit)?, l
     }
 }
 
-// One size up from a list's glyphs, as Now Playing's words are.
 private val SideGlyph = Sizes.IconLarge
 
-// Words, line and controls start this far in from the margin, as words under a cover do.
 internal val NowPlayingInset = Radius.under(Radius.Large)
 
 private val SkipReach = 80.dp
 
-/** The title's baseline to the artist's. */
 private val TitleToArtist = 26.dp

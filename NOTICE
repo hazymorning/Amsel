@@ -23,5 +23,3 @@ It includes software and fonts by others, under their own licences:
   ships as app/src/main/assets/licences/Apache-2.0.txt.
 - Protocol Buffers (https://github.com/protocolbuffers/protobuf), inside AndroidX DataStore, BSD
   3-Clause License; the licence ships as app/src/main/assets/licences/BSD-Protobuf.txt.
-- docs/design/reference/lissen/: screenshots of Lissen (https://github.com/GrakovNe/lissen-android),
-  MIT License, used only as design references and not shipped in the app.

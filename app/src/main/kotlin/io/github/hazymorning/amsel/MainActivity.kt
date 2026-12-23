@@ -36,19 +36,13 @@ class MainActivity : ComponentActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
-        // No scrim under button navigation: the dock's background runs beneath the bar, and AppRoot
-        // sets the buttons' light or dark appearance.
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         val graph = graph
-        // Kept until the stored session and Home's snapshot are loaded, so neither Setup, an empty
-        // Home nor the default sections flash.
         splash.setKeepOnScreenCondition {
             graph.data.session.state.value == SessionState.Restoring || !graph.data.home.loaded.value
         }
-        // A recreated activity restores a waiting request; its launch intent has played already.
-        // Launched from Recents, Android delivers the task's first intent again: an old request.
         search = savedInstanceState?.let { BundleCompat.getParcelable(it, WAITING_SEARCH, Intent::class.java) }
             ?: intent.takeIf { savedInstanceState == null && it.isSearch && !it.fromHistory }
         opening = savedInstanceState?.getString(WAITING_OPENING)?.let(DeepLink::valueOf)
@@ -57,14 +51,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    graph.hints.start()
                     graph.playback.connect()
                     playSearch()
-                    // The system may not route the volume keys to a paused session; as the activity's
-                    // media controller it gets them while Amsel is in front.
                     PlaybackService.current?.let {
-                        mediaController =
-                            MediaController(this@MainActivity, it.platformToken)
+                        mediaController = MediaController(this@MainActivity, it.platformToken)
                     }
                     awaitCancellation()
                 } finally {

@@ -34,22 +34,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Finger travel past which a release goes to the next or previous. */
 private val GoDistance = 64.dp
 
-/** The share of the finger's travel the content follows, so it lags behind the finger. */
 private const val FOLLOW = 0.6f
 
-/** The lowest alpha the content fades to, while dragged or after a swipe that holds. */
 private const val FAINTEST = 0.4f
 
-/** How long a change of selection still counts as the swipe's result. */
 private const val GOING_MS = 2_000L
 
-/**
- * A swipe for the next or previous, always beside a visible control that does the same (a skip, a
- * chip). [detect] goes where the finger may start, [follow] on the content that moves with it.
- */
 @Stable
 class SideSwipeState internal constructor(
     private val scope: CoroutineScope,
@@ -59,28 +51,20 @@ class SideSwipeState internal constructor(
     private var travel by mutableFloatStateOf(0f)
     private var shown by mutableFloatStateOf(1f)
 
-    /** Where the content stood at touch down, possibly mid-animation; a swipe is measured from there. */
     private var from = 0f
     private var settling: Job? = null
     private var forgetting: Job? = null
 
-    /** Direction of an accepted swipe (1 forward, -1 back) until its result arrives, else 0. */
     internal var going = 0
         private set
 
     internal var enabled = true
     internal var rtl = false
 
-    /**
-     * An accepted swipe moves the content further out, faint, until its result arrives, rather than
-     * returning first: for a selection whose neighbours are known (an order, the Library's kinds).
-     */
     internal var holds = false
 
-    internal var canGo: (forward: Boolean) -> Boolean = { true }
     internal var onGo: (forward: Boolean) -> Unit = {}
 
-    /** Read only while drawing, so a swipe recomposes nothing. */
     val follow: Modifier = Modifier.graphicsLayer {
         translationX = travel
         alpha = shown
@@ -112,7 +96,7 @@ class SideSwipeState internal constructor(
     private fun release() {
         val moved = travel - from
         val forward = (moved < 0) != rtl
-        if (abs(moved) >= goPx * FOLLOW && canGo(forward)) {
+        if (abs(moved) >= goPx * FOLLOW) {
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             going = if (forward) 1 else -1
             forgetting?.cancel()
@@ -143,27 +127,20 @@ class SideSwipeState internal constructor(
         animate(travel, 0f, animationSpec = Motion.spatialSlow()) { value, _ -> travel = value }
     }
 
-    /** The result has arrived: it fades in where it stands, without sliding. */
     internal fun enter() = settle {
         going = 0
         travel = 0f
-        // With [holds] the old content stayed in sight at [FAINTEST]; carry on from that alpha.
         shown = if (holds) FAINTEST else 0f
         launch { animate(shown, 1f, animationSpec = Motion.effects()) { value, _ -> shown = value } }
         animate(travel, 0f, animationSpec = Motion.spatial()) { value, _ -> travel = value }
     }
 }
 
-/**
- * With an [order], swipes stop at its ends unless [endless], and every change of [selected] fades in,
- * a tapped chip's too. Without one (what plays), only a change a swipe brought fades in.
- */
 @Composable
 fun <T> rememberSideSwipeState(
     selected: T,
     order: List<T>? = null,
-    enabled: Boolean = true,
-    endless: Boolean = false,
+    enabled: Boolean,
     onGo: (forward: Boolean) -> Unit,
 ): SideSwipeState {
     val scope = rememberCoroutineScope()
@@ -178,15 +155,6 @@ fun <T> rememberSideSwipeState(
         swipe.rtl = rtl
         swipe.holds = order != null
         swipe.onGo = onGo
-        swipe.canGo = { forward ->
-            val index = order?.indexOf(selected)
-            when {
-                index == null -> true
-                endless -> order.size > 1
-                forward -> index < order.lastIndex
-                else -> index > 0
-            }
-        }
     }
     var last by remember { mutableStateOf(selected) }
     LaunchedEffect(selected) {
@@ -198,10 +166,6 @@ fun <T> rememberSideSwipeState(
     return swipe
 }
 
-/**
- * The direction from [from] to [to]: the swipe's own ([going]) where it led there, even round the end
- * of [order]; else by their positions.
- */
 internal fun <T> stepBetween(order: List<T>, from: T, to: T, going: Int): Int {
     val start = order.indexOf(from)
     if (going != 0 && start >= 0 && order[(start + going).mod(order.size)] == to) return going

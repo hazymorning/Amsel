@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.navigation3.runtime.NavBackStack
@@ -19,12 +18,12 @@ import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.LocalOpenNowPlaying
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.screens.library.LibraryKind
 import kotlinx.serialization.Serializable
 
-/** Now Playing, Up next and sheets are layers over the tabs, not routes. */
 @Serializable
 sealed interface Route : NavKey {
     @Serializable data object Home : Route
@@ -33,7 +32,6 @@ sealed interface Route : NavKey {
 
     @Serializable data object Library : Route
 
-    /** One library kind as its own bar tab. */
     @Serializable data class Shelf(val kind: LibraryKind) : Route
 
     @Serializable data class Album(val key: String) : Route
@@ -48,13 +46,11 @@ sealed interface Route : NavKey {
 
     @Serializable data class SimilarSongs(val key: String, val title: String) : Route
 
-    /** [section]: the section of pins whose pins it lists, or the section whose row it lists. */
     @Serializable
     data class SeeAll(val option: SectionOption, val title: String? = null, val section: String? = null) : Route
 
     @Serializable data object Settings : Route
 
-    /** Settings as a bar tab's root: no back arrow, as on every tab root. */
     @Serializable data object SettingsPlace : Route
 
     @Serializable data object Bar : Route
@@ -67,7 +63,6 @@ sealed interface Route : NavKey {
 
     @Serializable data object LibraryKinds : Route
 
-    /** Home's edit mode opened from Settings as a page of its own; Done goes back. */
     @Serializable data object HomeEdit : Route
 
     @Serializable data object Appearance : Route
@@ -78,11 +73,6 @@ sealed interface Route : NavKey {
 
     @Serializable data object Licences : Route
 
-    /**
-     * [route] opened again while already on the stack; [visit] counts its earlier entries. A distinct
-     * key gives the entry its own saved state: it starts at the top and the earlier one keeps its
-     * scroll position. Screens see only [page].
-     */
     @Serializable data class Again(val route: Route, val visit: Int) : Route
 
     val page: Route get() = if (this is Again) route else this
@@ -95,35 +85,19 @@ enum class Tab(
     @DrawableRes val selectedIcon: Int,
 ) {
     Home(Route.Home, R.string.tab_home, R.drawable.ic_home, R.drawable.ic_home_selected),
-    Search(Route.Search, R.string.tab_search, R.drawable.ic_search, R.drawable.ic_search_selected),
+    Search(Route.Search, R.string.search, R.drawable.ic_search, R.drawable.ic_search_selected),
     Library(Route.Library, PlaybackR.string.library, R.drawable.ic_library, R.drawable.ic_library_selected),
-    Playlists(
-        Route.Shelf(LibraryKind.Playlists),
-        PlaybackR.string.playlists,
-        R.drawable.ic_playlist,
-        R.drawable.ic_playlist_selected,
-    ),
-    Albums(Route.Shelf(LibraryKind.Albums), PlaybackR.string.albums, R.drawable.ic_album, R.drawable.ic_album_selected),
-    Artists(
-        Route.Shelf(LibraryKind.Artists),
-        PlaybackR.string.artists,
-        R.drawable.ic_artist,
-        R.drawable.ic_artist_selected,
-    ),
-    Radio(Route.Shelf(LibraryKind.Radio), R.string.radio, R.drawable.ic_radio, R.drawable.ic_radio_selected),
-    Audiobooks(
-        Route.Shelf(LibraryKind.Audiobooks),
-        PlaybackR.string.audiobooks,
-        R.drawable.ic_audiobook,
-        R.drawable.ic_audiobook_selected,
-    ),
-    Podcasts(
-        Route.Shelf(LibraryKind.Podcasts),
-        PlaybackR.string.podcasts,
-        R.drawable.ic_podcast,
-        R.drawable.ic_podcast_selected,
-    ),
+    Playlists(LibraryKind.Playlists, R.drawable.ic_playlist_selected),
+    Albums(LibraryKind.Albums, R.drawable.ic_album_selected),
+    Artists(LibraryKind.Artists, R.drawable.ic_artist_selected),
+    Radio(LibraryKind.Radio, R.drawable.ic_radio_selected),
+    Audiobooks(LibraryKind.Audiobooks, R.drawable.ic_audiobook_selected),
+    Podcasts(LibraryKind.Podcasts, R.drawable.ic_podcast_selected),
     Settings(Route.SettingsPlace, R.string.settings, R.drawable.ic_settings, R.drawable.ic_settings_selected),
+    ;
+
+    constructor(kind: LibraryKind, @DrawableRes selectedIcon: Int) :
+        this(Route.Shelf(kind), kind.label, kind.icon, selectedIcon)
 }
 
 class Navigator(private val stack: NavBackStack<NavKey>, private val closePlayer: () -> Unit) {
@@ -140,7 +114,6 @@ class Navigator(private val stack: NavBackStack<NavKey>, private val closePlayer
     }
 }
 
-/** Tracks, stations and episodes have no page: a tap plays them instead. */
 fun Navigator.openMedia(item: MediaUi) {
     when (item.kind) {
         MediaKind.Album -> open(Route.Album(item.key))
@@ -153,11 +126,11 @@ fun Navigator.openMedia(item: MediaUi) {
 }
 
 /**
- * Opens Now Playing when the item already plays. With [asks], an item not playing right now (paused
- * on the speaker included) is first offered in a bar over the dock, unless the person turned that off.
+ * Opens Now Playing when the item already plays. With [asks], an item not playing right now is first offered in a bar
+ * over the dock, unless the person turned that off.
  */
 @Composable
-fun rememberResume(asks: Boolean = false): (MediaUi) -> Unit {
+fun rememberResume(asks: Boolean): (MediaUi) -> Unit {
     val openPlayer = LocalOpenNowPlaying.current
     val graph = LocalContext.current.graph
     val haptics = LocalHapticFeedback.current
@@ -180,11 +153,7 @@ fun rememberOpenItem(navigator: Navigator): (MediaUi) -> Unit {
     return remember(open) { { item -> open(item, emptyList()) } }
 }
 
-/**
- * As [rememberOpenItem], for an item [listed] with others: a song plays on through the songs after it there. [asks] is
- * for covers on Home, where a tap is expected to open a page: there a station, a song or an episode is first offered
- * in a bar over the dock and plays from its button or a second tap, unless the person turned that off in Settings.
- */
+/** For an item [listed] with others: a song plays on through the songs after it there. */
 @Composable
 fun rememberOpenInList(navigator: Navigator, asks: Boolean = false): (MediaUi, List<MediaUi>) -> Unit {
     val resume = rememberResume(asks)
@@ -196,7 +165,7 @@ fun rememberOpenInList(navigator: Navigator, asks: Boolean = false): (MediaUi, L
             val offers = asks && graph.asksBeforePlaying
             when (item.kind) {
                 MediaKind.Episode -> {
-                    if (!offers) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    if (!offers) haptics.click()
                     resume(item)
                 }
 
@@ -209,7 +178,7 @@ fun rememberOpenInList(navigator: Navigator, asks: Boolean = false): (MediaUi, L
                         offers -> graph.offers.offerOrTake(item.offer(R.string.play, play), haptics)
 
                         else -> {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            haptics.click()
                             play()
                         }
                     }
@@ -221,23 +190,21 @@ fun rememberOpenInList(navigator: Navigator, asks: Boolean = false): (MediaUi, L
     }
 }
 
-/** [item] and the songs after it in [listed], as an album plays on from the song tapped. */
+/** As an album plays on from the song tapped. */
 internal fun songsFrom(item: MediaUi, listed: List<MediaUi>): List<String> {
     val at = listed.indexOfFirst { it.key == item.key }
     if (at < 0) return listOf(item.key)
     return listed.drop(at).filter { it.kind == MediaKind.Track }.map { it.key }.distinct()
 }
 
-/** A second tap on the same item takes the offer, with the haptic tick every play gives. */
 private fun OfferController.offerOrTake(offer: Offer, haptics: HapticFeedback) {
-    if (takes(offer)) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+    if (takes(offer)) haptics.click()
     offer(offer)
 }
 
 private fun MediaUi.offer(@StringRes button: Int, take: () -> Unit) =
-    Offer(about = key, title = title, button = button, art = art, kind = kind, secondTapTakes = true, take = take)
+    Offer(title, button, art, kind, tapped = key, take = take)
 
-// Read at the tap: a change in Settings counts from the next one.
 private val AppGraph.asksBeforePlaying: Boolean get() = data.prefs.prefs.value?.askBeforePlaying != false
 
 private fun PlaybackState.plays(key: String): Boolean = nowPlaying.value?.let { it.key == key && it.isPlaying } == true

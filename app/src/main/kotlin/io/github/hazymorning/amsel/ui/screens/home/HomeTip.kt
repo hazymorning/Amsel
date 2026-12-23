@@ -30,5 +30,4 @@ internal val Tip.words: Int
 
 private const val TIP = "tip"
 
-/** From the card's edge to the first heading's capitals. */
 private val TipToHeading = Space.S8

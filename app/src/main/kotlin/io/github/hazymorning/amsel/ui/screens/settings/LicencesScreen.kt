@@ -1,14 +1,8 @@
 package io.github.hazymorning.amsel.ui.screens.settings
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,14 +17,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.LocalAppActions
-import io.github.hazymorning.amsel.ui.components.MaterialScreen
-import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.ScrollEdges
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Keyline
@@ -64,51 +54,37 @@ private val PrivacyRows = listOf(
 private const val SOURCE_URL = "https://github.com/hazymorning/Amsel"
 
 @Composable
-fun LicencesScreen(onBack: () -> Unit, onOpenSource: () -> Unit, modifier: Modifier = Modifier) {
-    val scroll = rememberScrollState()
+fun LicencesScreen(onBack: () -> Unit, onOpenSource: () -> Unit) {
     var reading by rememberSaveable { mutableStateOf<ThirdParty?>(null) }
-    MaterialScreen(
-        modifier,
-        narrow = true,
-        bar = {
-            PageTopBar(
-                stringResource(R.string.licences),
-                onBack,
-                shorterTitle = stringResource(R.string.licences_short),
-            )
-        },
-    ) { insets ->
-        ScrollEdges(scroll)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
-            SettingsGroup(stringResource(R.string.app_name), above = Space.Sibling) {
-                row { shape ->
-                    TextRow(stringResource(R.string.licences_gpl), stringResource(R.string.licences_gpl_detail), shape)
-                }
+    SettingsPage(stringResource(R.string.licences), onBack, shorterTitle = stringResource(R.string.licences_short)) {
+        SettingsGroup(stringResource(R.string.app_name), above = Space.Sibling) {
+            row { shape ->
+                TextRow(stringResource(R.string.licences_gpl), stringResource(R.string.licences_gpl_detail), shape)
+            }
+            row { shape ->
+                SettingRow(
+                    stringResource(R.string.licences_source),
+                    shape,
+                    subtitle = SOURCE_URL.removePrefix("https://"),
+                    onClick = onOpenSource,
+                    trailing = { ExternalGlyph() },
+                )
+            }
+        }
+        SettingsGroup(stringResource(R.string.privacy), above = BetweenGroups) {
+            for ((title, text) in PrivacyRows) {
+                row { shape -> TextRow(stringResource(title), stringResource(text), shape) }
+            }
+        }
+        SettingsGroup(stringResource(R.string.licences_others), above = BetweenGroups) {
+            for (part in ThirdParty.entries) {
                 row { shape ->
                     SettingRow(
-                        stringResource(R.string.licences_source),
+                        stringResource(part.title),
                         shape,
-                        subtitle = SOURCE_URL.removePrefix("https://"),
-                        onClick = onOpenSource,
-                        trailing = { ExternalGlyph() },
+                        subtitle = stringResource(part.licence),
+                        onClick = { reading = part },
                     )
-                }
-            }
-            SettingsGroup(stringResource(R.string.privacy), above = BetweenGroups) {
-                for ((title, text) in PrivacyRows) {
-                    row { shape -> TextRow(stringResource(title), stringResource(text), shape) }
-                }
-            }
-            SettingsGroup(stringResource(R.string.licences_others), above = BetweenGroups) {
-                for (part in ThirdParty.entries) {
-                    row { shape ->
-                        SettingRow(
-                            stringResource(part.title),
-                            shape,
-                            subtitle = stringResource(part.licence),
-                            onClick = { reading = part },
-                        )
-                    }
                 }
             }
         }
@@ -129,13 +105,8 @@ private fun LicenceText(part: ThirdParty) {
         }
     }
     val style = MaterialTheme.typography.bodyMedium
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false)),
-    ) {
-        SheetHeader(stringResource(part.licence))
-        Spacer(Modifier.height(Space.HeaderToContent))
+    val end = sheetEnd(RowLead.None, twoLines = false)
+    SheetColumn(stringResource(part.licence), end, gap = Space.HeaderToContent) {
         for (paragraph in text) {
             Words(
                 paragraph,
@@ -148,7 +119,6 @@ private fun LicenceText(part: ThirdParty) {
     }
 }
 
-/** The files wrap at 80 columns; joining each paragraph's lines lets it wrap at any font size. */
 internal fun paragraphs(text: String): List<String> =
     text.trim().split(Regex("""\n\s*\n""")).map { paragraph -> paragraph.lines().joinToString(" ") { it.trim() } }
 

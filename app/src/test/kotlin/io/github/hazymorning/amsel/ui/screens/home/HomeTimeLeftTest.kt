@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.sample.SpokenSample
+import io.github.hazymorning.amsel.sample.SpokenSample.heardAnHour
 import io.github.hazymorning.amsel.testing.sameAs
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
@@ -36,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 class HomeTimeLeftTest {
     @get:Rule val compose = createComposeRule()
 
-    private val book = SpokenSample.book(3, "Moby-Dick", "Herman Melville", progress = 0.02f, remainingSec = LEFT)
+    private val book = SpokenSample.mobyDick.heardAnHour(LEFT)
 
     @Test fun theTimeLeftFollowsTheAuthorThenIsRoundedThenStandsAlone() {
         var lines = emptyList<List<String>>()
@@ -44,7 +45,7 @@ class HomeTimeLeftTest {
             lines = listOf(
                 book.secondLines(timeLeft = true),
                 book.copy(subtitle = null).secondLines(timeLeft = true),
-                book.copy(remainingSec = 45 * MINUTE).secondLines(timeLeft = true),
+                book.heardAnHour(45 * MINUTE).secondLines(timeLeft = true),
                 book.secondLines(timeLeft = false),
             )
         }
@@ -67,10 +68,6 @@ class HomeTimeLeftTest {
     @Test fun aRowOfABookWithNoAuthorShowsTheTimeLeft() =
         assertShows(SectionLayout.List, ALONE, book.copy(subtitle = null), whole = ALONE)
 
-    /**
-     * [begun], in progress, shows as it would with [line] for its author, while TalkBack reads [whole]. Both are
-     * drawn in one place: a list's last row reaches below it, and a cover's round edge is smoothed by its position.
-     */
     private fun assertShows(layout: SectionLayout, line: String, begun: MediaUi = book, whole: String = WHOLE) {
         var plain by mutableStateOf(false)
         compose.setContent {
@@ -81,7 +78,7 @@ class HomeTimeLeftTest {
                     } else {
                         SectionUi("begun", SectionOption.ContinueListening, layout, listOf(begun))
                     }
-                    SectionContent(section, onOpen = {}, onMore = {})
+                    SectionContent(section, onOpen = {}, onMore = {}, onResume = {}, itemActions = emptyList())
                 }
             }
         }

@@ -32,6 +32,7 @@
     <string name="error_phone_not_ready">Dieses Handy ist noch nicht bereit. Bitte kurz warten.</string>
     <string name="error_phone_refused">Music\u00A0Assistant spielt nicht auf diesem Handy. Wer Music\u00A0Assistant betreut, kann das ändern.</string>
     <string name="error_not_connected">Music\u00A0Assistant ist nicht erreichbar</string>
+    <string name="error_storage_full">Auf dem Handy ist kein Platz mehr</string>
     <string name="error_generic">Etwas ist schiefgelaufen</string>
     <string name="session_like">Gefällt mir</string>
     <string name="session_unlike">Gefällt mir nicht mehr</string>

@@ -15,29 +15,24 @@ import io.github.hazymorning.amsel.ui.components.TilePlaceholder
 private const val SKELETON_ROWS = 12
 
 @Composable
-internal fun LibrarySkeleton(kind: LibraryKind, header: LibraryHeader, insets: PaddingValues, placeholders: Boolean) {
+internal fun LibrarySkeleton(
+    kind: LibraryKind,
+    insets: PaddingValues,
+    placeholders: Boolean,
+    header: @Composable () -> Unit,
+) {
     val loading = stringResource(R.string.library_loading)
-    fun Modifier.announce(i: Int) = clearAndSetSemantics { if (i == 0) contentDescription = loading }
+    fun announced(i: Int) = Modifier.clearAndSetSemantics { if (i == 0) contentDescription = loading }
+    val count = if (placeholders) SKELETON_ROWS else 0
     if (kind.covers) {
-        TileGrid(
-            insets,
-            userScrollEnabled = false,
-        ) {
+        TileGrid(insets, userScrollEnabled = false) {
             header(header)
-            if (placeholders) {
-                items(SKELETON_ROWS, contentType = { "skeleton" }) { i ->
-                    TilePlaceholder(i, Modifier.announce(i))
-                }
-            }
+            items(count, contentType = { "skeleton" }) { TilePlaceholder(it, announced(it)) }
         }
     } else {
         LazyColumn(contentPadding = PaddingValues(top = insets.calculateTopPadding()), userScrollEnabled = false) {
             header(header)
-            if (placeholders) {
-                items(SKELETON_ROWS, contentType = { "skeleton" }) { i ->
-                    RowPlaceholder(i, Modifier.announce(i))
-                }
-            }
+            items(count, contentType = { "skeleton" }) { RowPlaceholder(it, announced(it)) }
         }
     }
 }

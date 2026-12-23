@@ -1,34 +1,30 @@
 package io.github.hazymorning.amsel.playback
 
-import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.FakeMaServer
-import io.github.hazymorning.amsel.api.MaApi
-import io.github.hazymorning.amsel.api.MaClient
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.QueueOption
-import io.github.hazymorning.amsel.api.fixture
+import io.github.hazymorning.amsel.api.withFakeApi
 import io.github.hazymorning.amsel.data.CurrentItemStatus
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
+import io.github.hazymorning.amsel.data.StorageFullException
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,51 +44,45 @@ class PlayDispatcherTest {
 
     private var phoneMixes = 0
 
+    private val failures = MutableSharedFlow<CommandFailure>(extraBufferCapacity = 8)
+
     private val soughtIn = mutableListOf<Pair<String, ItemPosition>>()
 
     private fun withDispatcher(
         release: CountDownLatch,
         error: Int? = null,
         phone: LocalOutput = FakePhone(),
-        seeks: SeekTracker = SeekTracker.None,
+        seeks: SeekTracker = FakeSeekTracker(),
         mixSongs: Int = 0,
         block: suspend CoroutineScope.(PlayDispatcher, FakeMaServer) -> Unit,
-    ) = runBlocking {
+    ) {
         val sample = FakeMaServer.recorded("2.10", "music_playlists_playlist_tracks").getValue("result").jsonArray
-        val fake = FakeMaServer(fixture("2.10", "server_info")["response"]!!) { command, _ ->
-            when (command) {
-                "auth" -> listOf(FakeMaServer.recorded("2.10", "auth"))
-
-                "music/playlists/playlist_tracks" -> listOf(FakeMaServer.result(JsonArray(sample.take(mixSongs))))
+        val answer = { command: String, _: JsonObject? ->
+            val result = when (command) {
+                "music/playlists/playlist_tracks" -> FakeMaServer.result(JsonArray(sample.take(mixSongs)))
 
                 "player_queues/play_media" -> {
                     release.await(5, TimeUnit.SECONDS)
-                    listOf(if (error != null) FakeMaServer.error(error, "busy") else FakeMaServer.result(null))
+                    if (error != null) FakeMaServer.error(error, "busy") else FakeMaServer.result(null)
                 }
 
-                else -> listOf(FakeMaServer.result(null))
+                else -> FakeMaServer.result(null)
             }
+            listOf(result)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope)
-        try {
-            client.start(fake.address, "t", fake.serverId)
-            withTimeout(5000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
-            val seekIn = { queueId: String, place: ItemPosition -> soughtIn += queueId to place }
+        withFakeApi("2.10", answer) { api, fake ->
             val dispatcher = PlayDispatcher(
-                MaApi(client),
+                api,
                 phone,
-                scope,
+                this,
                 seeks,
-                seekIn,
+                seekIn = { queueId, place -> soughtIn += queueId to place },
+                starting = {},
                 phoneMixStarts = { phoneMixes++ },
+                onFailed = failures::tryEmit,
                 elapsedRealtime = { 0L },
             )
-            this.block(dispatcher, fake)
-        } finally {
-            client.stop()
-            scope.cancel()
-            fake.close()
+            coroutineScope { block(dispatcher, fake) }
         }
     }
 
@@ -168,7 +158,7 @@ class PlayDispatcherTest {
 
     @Test fun `a mix of nothing plays nothing, says so and offers no Retry`() {
         withDispatcher(CountDownLatch(0), mixSongs = 1) { dispatcher, fake ->
-            val failure = async { dispatcher.failures.first() }
+            val failure = async { failures.first() }
             delay(50)
             dispatcher.play(PlayRequest("kitchen", listOf("radio_playlist://playlist/library://track/5")))
             val failed = withTimeout(5000) { failure.await() }
@@ -193,7 +183,7 @@ class PlayDispatcherTest {
         }
         phoneMixes = 0
         withDispatcher(CountDownLatch(0), phone = joined, mixSongs = 1) { dispatcher, _ ->
-            val failure = async { dispatcher.failures.first() }
+            val failure = async { failures.first() }
             delay(50)
             dispatcher.play(PlayRequest("phone-1", listOf(mix), onPhone = true))
             withTimeout(5000) { failure.await() }
@@ -204,7 +194,7 @@ class PlayDispatcherTest {
     @Test fun `a phone that does not join fails the play, and Retry waits for it again`() {
         val phone = FakePhone().apply { joined.completeExceptionally(PhoneNotReadyException()) }
         withDispatcher(CountDownLatch(0), phone = phone) { dispatcher, fake ->
-            val failure = async { dispatcher.failures.first() }
+            val failure = async { failures.first() }
             delay(50)
             dispatcher.play(PlayRequest("phone-1", listOf("library://album/1"), onPhone = true))
             val failed = withTimeout(5000) { failure.await() }
@@ -260,7 +250,7 @@ class PlayDispatcherTest {
         val book = ItemPosition("library://audiobook/1", 600.0)
         val told = FakeSeekTracker(CurrentItemStatus(book.uri, playing = true)).apply { spokenPlace = book }
         withDispatcher(CountDownLatch(0), seeks = told, mixSongs = 1) { dispatcher, fake ->
-            val failed = async { dispatcher.failures.first() }
+            val failed = async { failures.first() }
             delay(50)
             dispatcher.play(PlayRequest("kitchen", listOf("radio_playlist://playlist/library://album/3")))
             withTimeout(5000) { failed.await() }
@@ -282,7 +272,7 @@ class PlayDispatcherTest {
     @Test fun `a chapter play that fails takes its place back`() {
         val told = FakeSeekTracker()
         withDispatcher(CountDownLatch(0), error = MaCommandException.ERROR_BUSY, seeks = told) { dispatcher, _ ->
-            val failure = async { dispatcher.failures.first() }
+            val failure = async { failures.first() }
             delay(50)
             dispatcher.play(
                 PlayRequest("kitchen", listOf("library://audiobook/1"), startItem = "3", startPositionMs = 120_000),
@@ -295,7 +285,7 @@ class PlayDispatcherTest {
     @Test fun `failures are reported in plain categories`() {
         val release = CountDownLatch(0)
         withDispatcher(release, error = MaCommandException.ERROR_BUSY) { dispatcher, _ ->
-            val failure = async { dispatcher.failures.first() }
+            val failure = async { failures.first() }
             delay(50)
             dispatcher.play(PlayRequest("kitchen", listOf("library://album/1")))
             assertEquals(R.string.error_speaker_busy, withTimeout(5000) { failure.await() }.text)
@@ -306,6 +296,7 @@ class PlayDispatcherTest {
         fun refused(code: Int) = MaCommandException("players/cmd/play", code, "")
         assertEquals(R.string.error_phone_not_ready, failureText(PhoneNotReadyException()))
         assertEquals(R.string.error_not_connected, failureText(MaConnectionException("Not connected")))
+        assertEquals(R.string.error_storage_full, failureText(StorageFullException(IOException())))
         assertEquals(
             R.string.error_speaker_unavailable,
             failureText(refused(MaCommandException.ERROR_PLAYER_UNAVAILABLE)),

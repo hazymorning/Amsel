@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Refreshes the widgets while the socket is closed: events come only over an open socket (docs/API-NOTES.md, 9). */
+/** Events come only over an open socket. */
 class WidgetRefreshJobService : JobService() {
     private val running = ConcurrentHashMap<Int, Job>()
 
@@ -21,7 +21,6 @@ class WidgetRefreshJobService : JobService() {
             try {
                 graph.widgets.refresh()
             } finally {
-                // onStopJob already removed a stopped job; jobFinished must not follow it.
                 if (running.remove(params.jobId) != null) jobFinished(params, false)
             }
         }
@@ -40,16 +39,6 @@ interface WidgetRefreshScheduler {
     fun scheduleOnce()
 
     fun cancelAll()
-
-    companion object {
-        val None = object : WidgetRefreshScheduler {
-            override fun schedulePeriodic() = Unit
-
-            override fun scheduleOnce() = Unit
-
-            override fun cancelAll() = Unit
-        }
-    }
 }
 
 /** Not persisted, which needs RECEIVE_BOOT_COMPLETED: after a reboot the providers' onUpdate schedules again. */
@@ -58,7 +47,6 @@ class WidgetRefreshJobScheduler(private val context: Context) : WidgetRefreshSch
 
     override fun schedulePeriodic() {
         val jobs = jobs ?: return
-        // Rescheduling would restart the period; a job from an earlier version with a shorter one is replaced.
         if (jobs.getPendingJob(EVERY)?.intervalMillis == PERIOD_MS) return
         jobs.schedule(job(EVERY).setPeriodic(PERIOD_MS, FLEX_MS).build())
     }
@@ -77,7 +65,6 @@ class WidgetRefreshJobScheduler(private val context: Context) : WidgetRefreshSch
         .setRequiresBatteryNotLow(true)
 
     private companion object {
-        // Job ids are app-wide; these are Amsel's only jobs.
         const val EVERY = 1
         const val ONCE = 2
         const val PERIOD_MS = 30 * 60_000L

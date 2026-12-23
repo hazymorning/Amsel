@@ -17,19 +17,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-// Darker at night: the page is near black there, and only real black still sets the sheet apart.
 private const val SHEET_DIM_DAY = 0.32f
 private const val SHEET_DIM_NIGHT = 0.6f
 
 interface SheetScope : ColumnScope {
-    /** Hides the sheet, then runs the sheet's onDismiss, then [then]. */
     fun close(then: () -> Unit = {})
 }
 
-/**
- * The handle is a [Space.SheetEdge] spacer, so content starts at its own top and ends with [sheetEnd]
- * padding, framing the sheet evenly.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AmselSheet(onDismiss: () -> Unit, content: @Composable SheetScope.() -> Unit) {

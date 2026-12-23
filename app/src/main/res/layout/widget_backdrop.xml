@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fade's and Glow's background (WidgetDrawing.backdrop): the cover filling the widget, Fade's colour over it.
-     Fade's cover lies twice: lifted by day (screen), dimmed at night (multiply, clear by day). -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
     <ImageView

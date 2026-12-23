@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.app
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.hazymorning.amsel.ui.model.ArtRef
+import io.github.hazymorning.amsel.ui.model.FoundItem
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import kotlinx.coroutines.CoroutineScope
@@ -39,9 +40,8 @@ class RecentSearchStoreTest {
             recent.add(mix)
             recent.items.first { it.size == 2 }
         }
-        // Read back from the file, as after the app was closed.
         val kept = stored { recent -> recent.items.first { it.size == 2 } }
-        assertEquals(listOf(RecentItem.Other(mix), RecentItem.Other(plain)), kept)
+        assertEquals(listOf(FoundItem.Other(mix), FoundItem.Other(plain)), kept)
     }
 
     @Test fun anArtistsFourCoversAndASmartPlaylistsCropComeBackAsTheyWere() {
@@ -65,6 +65,6 @@ class RecentSearchStoreTest {
             recent.items.first { it.size == 2 }
         }
         val kept = stored { recent -> recent.items.first { it.size == 2 } }
-        assertEquals(listOf(RecentItem.Other(smart), RecentItem.Other(artist)), kept)
+        assertEquals(listOf(FoundItem.Other(smart), FoundItem.Other(artist)), kept)
     }
 }

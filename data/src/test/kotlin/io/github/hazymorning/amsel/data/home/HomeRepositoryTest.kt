@@ -43,7 +43,6 @@ class HomeRepositoryTest {
 
         var offered = emptyList<RecommendationRow>()
 
-        /** Listed by every option and row, when set. */
         var listed: HomeItem? = null
 
         override suspend fun load(
@@ -178,10 +177,10 @@ class HomeRepositoryTest {
         assertTrue(rows.getValue(ADDED.key).single().fullyPlayed)
         assertTrue(shown(SectionOption.Everything).items.single().fullyPlayed)
 
-        assertTrue(env.repo.listsInProgress(SectionOption.ContinueListening))
+        assertTrue(env.repo.listsInProgress(SectionOption.ContinueListening, section = null))
         assertTrue(env.repo.listsInProgress(SectionOption.Recommendations, "s4"))
         assertFalse(env.repo.listsInProgress(SectionOption.Recommendations, "s3"))
-        assertFalse(env.repo.listsInProgress(SectionOption.Everything))
+        assertFalse(env.repo.listsInProgress(SectionOption.Everything, section = null))
     }
 
     @Test fun theNextLaunchPaintsTheSnapshotBeforeAnyRefresh() {

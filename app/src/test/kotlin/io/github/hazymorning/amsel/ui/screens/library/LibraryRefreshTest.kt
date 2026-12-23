@@ -41,7 +41,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Library's pull: the room for the disc is the top of the page, under its title. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -79,13 +78,11 @@ class LibraryRefreshTest {
 
     private val list get() = compose.onNode(hasScrollToIndexAction())
 
-    // The top of the title's capitals, read off the flat top of the P of "Playlists" at the margin.
     private fun capsTop(bar: Int): Int {
         val margin = (Keyline.Margin.value * px).roundToInt()
         return screen().firstInk(paper, from = bar, columns = margin until margin + (4 * px).roundToInt())
     }
 
-    // Jumps to the item [title], as the letter scrubber does, and gives where it lands.
     private fun jumpTo(title: String): Float {
         val index = 1 + state.items.indexOfFirst { it.title == title }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
@@ -93,8 +90,6 @@ class LibraryRefreshTest {
         return compose.onNodeWithText(title).getUnclippedBoundsInRoot().top.value
     }
 
-    // The title's capitals stand 16 under the status bar; while it refreshes they stand 56 lower, and the disc
-    // waits midway between, under no top bar.
     @Test fun whileItRefreshesTheLibraryMakesRoomForTheDisc() {
         show()
         compose.statusBar(24.dp)
@@ -110,8 +105,6 @@ class LibraryRefreshTest {
         assertEquals(40f, (disc.last + 1 - disc.first) / px, 1f)
     }
 
-    // As on Home, the status strip shows once the list has gone under it, or while it refreshes the room above it;
-    // while the title still shows, the strip has no bar under it.
     @Test fun theStatusStripShowsOnceTheLibraryHasGoneUnderIt() {
         state = aToZ
         show()
@@ -141,8 +134,6 @@ class LibraryRefreshTest {
         list.performTouchInput { up() }
     }
 
-    // A jump while it refreshes lands where it would without one, in a list as in a grid of covers: the room stays
-    // at the top of the page.
     @Test fun aJumpWhileItRefreshesLandsAsWithoutOne() {
         show()
         for ((library, title) in listOf(aToZ to "Jun Takeda", albums to "Undertow")) {

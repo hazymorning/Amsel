@@ -17,7 +17,6 @@ class DeepLinkTest {
         assertEquals(DeepLink.Speakers, of("amsel://speakers"))
         assertEquals(DeepLink.UpNext, of("amsel://up-next"))
         assertEquals(DeepLink.Group, of("amsel://group"))
-        // As a widget may write them.
         assertEquals(DeepLink.Search, of("AMSEL://Search/"))
     }
 

@@ -8,8 +8,11 @@ import io.github.hazymorning.amsel.api.QueueItem
 import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.data.PositionAnchor
 import io.github.hazymorning.amsel.data.QueueState
+import io.github.hazymorning.amsel.data.SECOND_MS
+import io.github.hazymorning.amsel.data.inMs
+import io.github.hazymorning.amsel.data.inSeconds
 import io.github.hazymorning.amsel.data.isSourceOf
-import kotlin.math.roundToLong
+import io.github.hazymorning.amsel.data.wholeSeconds
 
 /** [elapsedSeconds] is the position at [elapsedAtMs] on the phone's monotonic clock. */
 data class SpeakerSnapshot(
@@ -37,19 +40,19 @@ data class SpeakerSnapshot(
     val runs: Boolean get() = playing && !seeking
 
     fun positionAt(nowMs: Long): Long = positionAt(
-        (elapsedSeconds * 1000).toLong(),
+        elapsedSeconds.inMs(),
         elapsedAtMs,
         nowMs,
         runs,
         speed,
-        (current?.durationSeconds ?: 0) * 1000L,
+        (current?.durationSeconds ?: 0) * SECOND_MS,
     )
 
     fun standingAt(nowMs: Long): SpeakerSnapshot = copy(
         playing = false,
         playActionInProgress = false,
         seeking = false,
-        elapsedSeconds = positionAt(nowMs) / 1000.0,
+        elapsedSeconds = positionAt(nowMs).inSeconds(),
         elapsedAtMs = nowMs,
     )
 }
@@ -69,21 +72,19 @@ data class QueueEntry(
     val durationSeconds: Int?,
     val artworkUrl: String?,
     val mediaType: String = MediaType.Track.api,
-    /** Ascending, as ChapterNavigation needs them. */
     val chapterStartsMs: List<Long> = emptyList(),
 ) {
     val spoken: Boolean get() = MediaType.isSpokenWord(mediaType)
 
     /**
-     * The server cuts a seek to whole seconds, refuses one to the very end and takes 0 on a spoken item
-     * as "resume" (docs/API-NOTES.md, "Seek"). [intoSecond] rounds up into a chapter that starts
-     * mid-second.
+     * The server cuts a seek to whole seconds, refuses one to the very end and takes 0 on a spoken item as "resume".
+     * [intoSecond] rounds up into a chapter that starts mid-second.
      */
-    fun seekSeconds(positionMs: Long, intoSecond: Boolean = false): Int {
+    fun seekSeconds(positionMs: Long, intoSecond: Boolean): Int {
         val floor = if (spoken) 1 else 0
         val ms = positionMs.coerceAtLeast(0) + if (intoSecond) 999 else 0
         val last = durationSeconds?.minus(1)?.takeIf { it >= floor } ?: Int.MAX_VALUE
-        return (ms / 1000).toInt().coerceIn(floor, last)
+        return ms.wholeSeconds().coerceIn(floor, last)
     }
 }
 
@@ -150,6 +151,6 @@ private fun entryOf(item: QueueItem, images: ImageUrls?): QueueEntry {
         durationSeconds = media?.duration ?: item.duration,
         artworkUrl = images?.url(media?.cover ?: item.image)?.let { ImageUrls.sized(it, 512) },
         mediaType = media?.mediaType ?: MediaType.Track.api,
-        chapterStartsMs = media?.chapters.orEmpty().map { (it.start * 1000).roundToLong() }.sorted(),
+        chapterStartsMs = media?.chapters.orEmpty().map { it.start.inMs() }.sorted(),
     )
 }

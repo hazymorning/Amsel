@@ -33,7 +33,6 @@ class CarDetectorTest {
     private val app = RuntimeEnvironment.getApplication()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** Packages granted the artwork URIs. */
     private val covers = mutableListOf<String>()
     private val context = object : ContextWrapper(app) {
         override fun grantUriPermission(toPackage: String, uri: Uri, modeFlags: Int) {
@@ -44,22 +43,11 @@ class CarDetectorTest {
     private val speaker = FakeSpeaker(SpeakerSnapshot("Kitchen", available = true, playing = false), emptyList()) {
         0L
     }
-    private val player = RemotePlayer(
-        "kitchen",
-        speaker.snapshots,
-        speaker,
-        { 0L },
-        local = null,
-        onCommandFailed = {},
-        appScope = scope,
-    )
+    private val player = speaker.player(scope)
     private val tree = BrowseTree(
+        context,
         Catalogless,
         scope,
-        app::getString,
-        "Amsel",
-        CarArtwork(context),
-        CarDetector(app.packageManager),
         beforeCarPlay = {
             carPlays++
             true
@@ -67,6 +55,7 @@ class CarDetectorTest {
         blocked = { null },
         voiceUri = { _, _ -> null },
         openApp = null,
+        onHeart = {},
     )
     private val session = MediaLibrarySession.Builder(app, player, tree).build()
 

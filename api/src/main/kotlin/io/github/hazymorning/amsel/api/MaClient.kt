@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
@@ -30,7 +31,6 @@ public sealed interface ConnectionState {
     /** Stopped or never started: not signed in, or no connection wanted now. */
     public data object Idle : ConnectionState
 
-    /** The first attempt after a start or a dropped connection. */
     public data object Connecting : ConnectionState
 
     public data class Connected(val server: ServerInfo, val user: MaUser?) : ConnectionState
@@ -38,10 +38,7 @@ public sealed interface ConnectionState {
     /** Unreachable; it stays so through the retries until one connects. */
     public data object Offline : ConnectionState
 
-    /**
-     * The token was refused, or the server was set up anew (another `server_id` where it answered
-     * before). Reconnecting stops.
-     */
+    /** The token was refused, or the server was set up anew (another `server_id` where it answered before). */
     public data object SignedOut : ConnectionState
 
     /** The server's schema is too old. Reconnecting stops. */
@@ -52,8 +49,7 @@ public class MaClient(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
     /**
-     * True on the network where the server last answered with its own id: another id there means
-     * the server was set up anew.
+     * True on the network where the server last answered with its own id: another id there means it was set up anew.
      */
     private val sameNetwork: () -> Boolean = { false },
 ) {
@@ -61,7 +57,6 @@ public class MaClient(
     private val _events =
         MutableSharedFlow<MaEvent>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    // Guards loop, socket and every state change: a cancelled loop may still be running.
     private val lock = Any()
     private var loop: Job? = null
     private var socket: MaSocket? = null
@@ -81,20 +76,21 @@ public class MaClient(
         _state.value = ConnectionState.Idle
     }
 
-    /** Waits for a connection as [call] does. */
     public suspend fun server(): ServerInfo = connected().server
 
-    /**
-     * Waits up to 10 s for a connection first. Throws [MaConnectionException] without a connection
-     * or an answer, and [MaCommandException] for a server error.
-     */
+    /** Waits up to 10 s for a connection. */
     internal suspend fun call(
         command: String,
         args: JsonObject? = null,
         timeout: Duration = MaSocket.CALL_TIMEOUT,
     ): JsonElement? = callOnConnection(command, args, timeout).first
 
-    /** As [call], with a Deferred that completes when the connection that carried it closes. */
+    internal suspend inline fun call(
+        command: String,
+        timeout: Duration = MaSocket.CALL_TIMEOUT,
+        build: JsonObjectBuilder.() -> Unit,
+    ): JsonElement? = call(command, buildJsonObject(build), timeout)
+
     internal suspend fun callOnConnection(
         command: String,
         args: JsonObject? = null,
@@ -138,8 +134,7 @@ public class MaClient(
                     publish(ConnectionState.Connecting)
                     continue
                 }
-                // Another id gets no token. Two in a row where the server answered before mean it was
-                // set up anew: by the second, a network change has reached sameNetwork.
+                // Another id gets no token. Two in a row where the server answered before mean it was set up anew.
                 if (++strangers >= SET_UP_ANEW_AFTER && sameNetwork()) return publish(ConnectionState.SignedOut)
             } catch (e: MaCommandException) {
                 // A server set up anew has no users: like a refused token, no retry can sign in.
@@ -156,7 +151,6 @@ public class MaClient(
         }
     }
 
-    /** Only the current loop changes the state; one that [start] or [stop] replaced is cancelled here. */
     private suspend fun publish(next: ConnectionState, connected: MaSocket? = null) {
         val self = currentCoroutineContext().job
         synchronized(lock) {

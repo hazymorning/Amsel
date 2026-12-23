@@ -16,7 +16,6 @@ import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
-/** Before Android 12 it also runs on placement, where RESULT_CANCELED places no widget. */
 class WidgetSetupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(TRANSPARENT, TRANSPARENT))
@@ -31,7 +30,6 @@ class WidgetSetupActivity : ComponentActivity() {
             return
         }
         val graph = graph
-        // So the new widget and this page's preview show current content at once.
         graph.widgets.follow()
         val wallpaper = wallpaperColor(this)?.let(::Color)
         setContent {

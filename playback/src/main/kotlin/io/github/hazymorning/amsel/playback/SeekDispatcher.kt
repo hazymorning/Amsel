@@ -4,12 +4,7 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 
-/** One [SeekController] per speaker, shared by [PlayDispatcher] and [MaSpeakerCommands]. */
 class SeekDispatcher(
     private val api: MaApi,
     private val wake: () -> Unit,
@@ -17,12 +12,9 @@ class SeekDispatcher(
     private val phone: LocalOutput,
     private val scope: CoroutineScope,
     private val elapsedRealtime: () -> Long,
+    private val onFailed: (CommandFailure) -> Unit,
 ) {
     private val controllers = mutableMapOf<String, SeekController>()
-    private val _failures =
-        MutableSharedFlow<CommandFailure>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-
-    val failures: SharedFlow<CommandFailure> = _failures.asSharedFlow()
 
     fun seekIn(queueId: String, place: ItemPosition) = controller(queueId).seekIn(place)
 
@@ -44,7 +36,7 @@ class SeekDispatcher(
                     wake()
                     api.pause(playerId)
                 },
-                onFailed = { error, retry -> _failures.tryEmit(CommandFailure(playerId, error, retry = retry)) },
+                onFailed = { error, retry -> onFailed(CommandFailure(playerId, error, retry = retry)) },
             )
         }
     }

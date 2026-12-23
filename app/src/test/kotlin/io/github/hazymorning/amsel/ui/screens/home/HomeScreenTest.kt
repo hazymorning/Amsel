@@ -28,7 +28,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
-import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.sample.HomeSample
@@ -36,6 +36,7 @@ import io.github.hazymorning.amsel.sample.SpokenSample
 import io.github.hazymorning.amsel.ui.components.LocalDockInset
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,121 +49,61 @@ import org.robolectric.annotation.Config
 class HomeScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    private class Recorder : HomeEditor {
-        val calls = mutableListOf<String>()
+    private val home = HomeSample.editing.stored()
 
-        override fun startEditing() {
-            calls += "start"
-        }
+    private val edits = mutableListOf<HomeLayout>()
 
-        override fun doneEditing() {
-            calls += "done"
-        }
+    private val editing = mutableListOf<Boolean>()
 
-        override fun setOption(id: String, option: SectionOption) {
-            calls += "option $id $option"
-        }
+    private val actions = homeActions(setEditing = { editing += it }, edit = { change -> edits += home.change() })
 
-        override fun setLayout(id: String, layout: SectionLayout) {
-            calls += "layout $id $layout"
-        }
-
-        override fun move(id: String, index: Int) {
-            calls += "move $id $index"
-        }
-
-        override fun arrangePins(id: String, order: List<String>) {
-            calls += "arrange $id " + order.joinToString(" ") { it.removePrefix("library://") }
-        }
-
-        override fun setTitle(id: String, title: String?) {
-            calls += "title $id $title"
-        }
-
-        override fun setTitled(id: String, titled: Boolean) {
-            calls += "titled $id $titled"
-        }
-
-        override fun moveUp(id: String) {
-            calls += "up $id"
-        }
-
-        override fun moveDown(id: String) {
-            calls += "down $id"
-        }
-
-        override fun remove(id: String) {
-            calls += "remove $id"
-        }
-
-        override fun add(option: SectionOption, row: RecommendationRow?) {
-            calls += "add $option"
-        }
-    }
-
-    private fun show(state: HomeUiState, editor: HomeEditor) = compose.setContent {
-        AmselTheme {
-            HomeScreen(
-                state,
-                onOpen = { _, _ -> },
-                onMore = {},
-                onSeeAll = {},
-                onOpenWebUi = {},
-                editor = editor,
-            )
-        }
-    }
+    private fun show(state: HomeUiState, actions: HomeActions = this.actions) =
+        compose.setContent { AmselTheme { TestHome(state, actions) } }
 
     @Test fun longPressingASectionTitleStartsEditing() {
-        val editor = Recorder()
-        show(HomeSample.home, editor)
+        show(HomeSample.home)
         compose.onNodeWithText("Smart playlists").performTouchInput { longClick() }
-        assertEquals(listOf("start"), editor.calls)
+        assertEquals(listOf(true), editing)
     }
 
     @Test fun talkBackOffersEditHomeOnATitle() {
-        val editor = Recorder()
-        show(HomeSample.home, editor)
+        show(HomeSample.home)
         compose.onNodeWithText("Smart playlists").performSemanticsAction(SemanticsActions.OnLongClick)
-        assertEquals(listOf("start"), editor.calls)
+        assertEquals(listOf(true), editing)
     }
 
     @Test fun doneLeavesEditMode() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNodeWithText("Done").performClick()
-        assertEquals(listOf("done"), editor.calls)
+        assertEquals(listOf(false), editing)
     }
 
     @Test fun theFirstChipChoosesWhatASectionShows() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onAllNodesWithContentDescription("What to show: Recently played").onFirst().performClick()
-        // Below the sheet's visible part: TalkBack's click needs no scrolling.
         compose.onNodeWithText("Random albums").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf("option s2 RandomAlbums"), editor.calls)
+        assertEquals(listOf(home.setOption("s2", SectionOption.RandomAlbums)), edits)
     }
 
     @Test fun theSecondChipChoosesHowItShowsThem() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
         compose.onNodeWithText("Big covers").performClick()
-        assertEquals(listOf("layout s2 Big"), editor.calls)
+        assertEquals(listOf(home.setLayout("s2", SectionLayout.Big)), edits)
     }
 
     @Test fun cardsAreOfferedOnlyToASectionOfBooksOrEpisodes() {
-        val editor = Recorder()
         val books = SectionUi("s9", SectionOption.NewAudiobooks, SectionLayout.Row, SpokenSample.newBooks)
         val state = mutableStateOf(HomeSample.editing)
-        compose.setContent { AmselTheme { HomeScreen(state.value, { _, _ -> }, {}, {}, {}, editor = editor) } }
+        val actions = homeActions(edit = { change -> edits += state.value.stored().change() })
+        compose.setContent { AmselTheme { TestHome(state.value, actions) } }
         compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
         compose.onNodeWithText("Big covers").assertIsDisplayed()
         compose.onNodeWithText("Cards").assertDoesNotExist()
         state.value = HomeSample.editing.copy(sections = listOf(books.copy(offersCards = true)))
         compose.onAllNodesWithContentDescription("Show as: Row").onFirst().performClick()
         compose.onNodeWithText("Cards").performClick()
-        assertEquals(listOf("layout s9 Cards"), editor.calls)
+        assertEquals(listOf(state.value.stored().setLayout("s9", SectionLayout.Cards)), edits)
     }
 
     @Test fun aCardResumesWhereTheSectionListsWhatIsInProgressAndOpensElsewhere() {
@@ -172,13 +113,9 @@ class HomeScreenTest {
         val books = SectionUi("s10", SectionOption.NewAudiobooks, SectionLayout.Cards, SpokenSample.newBooks.take(1))
         compose.setContent {
             AmselTheme {
-                HomeScreen(
+                TestHome(
                     HomeUiState(listOf(inProgress.copy(items = inProgress.items.take(1)), books)),
-                    onOpen = { item, _ -> opened += item.title },
-                    onMore = {},
-                    onSeeAll = {},
-                    onOpenWebUi = {},
-                    onResume = { resumed += it.title },
+                    homeActions(open = { item, _ -> opened += item.title }, resume = { resumed += it.title }),
                 )
             }
         }
@@ -193,35 +130,32 @@ class HomeScreenTest {
 
     @Test fun aCardSaysABookIsFinishedAndAnEpisodePlayed() {
         val book = SpokenSample.newBooks.single { it.fullyPlayed }
-        val episode = SpokenSample.continueListening.last()
-            .copy(progress = null, remainingSec = null, fullyPlayed = true)
+        val episode = SpokenSample.continueListening.last().copy(fullyPlayed = true)
         val pins = SectionUi("s10", SectionOption.Pinned, SectionLayout.Cards, listOf(book, episode))
-        compose.setContent { AmselTheme { HomeScreen(HomeUiState(listOf(pins)), { _, _ -> }, {}, {}, {}) } }
+        compose.setContent { AmselTheme { TestHome(HomeUiState(listOf(pins))) } }
         compose.onNodeWithText(book.title).assert(hasText("Finished"))
         compose.onNodeWithText(episode.title).assert(hasText("Played"))
     }
 
     @Test fun theSectionsMoreRemovesIt() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onAllNodesWithContentDescription("More options for Recently played").onFirst().performClick()
         compose.onNodeWithText("Move up").assertDoesNotExist()
         compose.onNodeWithText("Remove").performClick()
-        assertEquals(listOf("remove s2"), editor.calls)
+        assertEquals(listOf(home.remove("s2")), edits)
     }
 
     @Test fun theSectionsMoreHidesItsTitleAndShowsItAgain() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onAllNodesWithContentDescription("More options for Recently played").onFirst().performClick()
         compose.onNodeWithText("Hide title").performClick()
-        assertEquals(listOf("titled s2 false"), editor.calls)
+        assertEquals(listOf(home.setTitled("s2", false)), edits)
     }
 
     @Test fun aSectionShowsItsTitleOnlyWhereItsTitled() {
         val home = HomeSample.home
         val state = mutableStateOf(home)
-        compose.setContent { AmselTheme { HomeScreen(state.value, { _, _ -> }, {}, {}, {}, editor = Recorder()) } }
+        compose.setContent { AmselTheme { TestHome(state.value) } }
         compose.onNodeWithText("Recently played").assertIsDisplayed()
         compose.onNodeWithText("Smart playlists").assertIsDisplayed()
         state.value = home.copy(
@@ -237,15 +171,7 @@ class HomeScreenTest {
         val search = SectionUi("s9", SectionOption.Search, SectionLayout.Row, emptyList(), titled = false)
         compose.setContent {
             AmselTheme {
-                HomeScreen(
-                    home.copy(sections = listOf(search) + home.sections),
-                    { _, _ -> },
-                    {},
-                    {},
-                    {},
-                    editor = Recorder(),
-                    onSearch = { asked++ },
-                )
+                TestHome(home.copy(sections = listOf(search) + home.sections), homeActions(search = { asked++ }))
             }
         }
         compose.onNodeWithText("Songs, albums, artists").performClick()
@@ -253,85 +179,70 @@ class HomeScreenTest {
     }
 
     @Test fun withEveryTitleHiddenALongPressOnAFreeSpotEditsHome() {
-        val editor = Recorder()
         val home = HomeSample.home
         var more = 0
         compose.setContent {
             AmselTheme {
-                HomeScreen(
+                TestHome(
                     home.copy(sections = home.sections.map { it.copy(titled = false) }),
-                    onOpen = { _, _ -> },
-                    onMore = { more++ },
-                    onSeeAll = {},
-                    onOpenWebUi = {},
-                    editor = editor,
+                    actions.copy(more = { more++ }),
                 )
             }
         }
-        // Hidden titles stay hidden: no heading is put back to press on.
         compose.onNodeWithText("Recently played").assertDoesNotExist()
         compose.onNodeWithText("Smart playlists").assertDoesNotExist()
-        // A cover's long press is its own: its actions, not Edit Home.
         val cover = home.sections.first { it.items.isNotEmpty() }.items.first().title
         compose.onNodeWithText(cover).performTouchInput { longClick() }
         assertEquals(1, more)
-        assertEquals(emptyList<String>(), editor.calls)
-        // The margin beside the covers is free.
+        assertEquals(emptyList<Boolean>(), editing)
         compose.onRoot().performTouchInput { longClick(Offset(width * 0.02f, height * 0.5f)) }
-        assertEquals(listOf("start"), editor.calls)
+        assertEquals(listOf(true), editing)
     }
 
     @Test fun talkBackMovesASectionFromItsTitle() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNode(movable("Recently played")).act("Move up")
         compose.onNode(movable("Recently played")).act("Move down")
-        assertEquals(listOf("up s2", "down s2"), editor.calls)
+        assertEquals(listOf(home.move("s2", 0), home.move("s2", 2)), edits)
     }
 
     @Test fun holdingASectionAndMovingItCarriesItDown() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         val title = compose.onNode(movable("Pinned"))
-        // The first move comes after the long-press timeout, when the press counts as held.
         title.performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
             moveBy(Offset(0f, 1f))
         }
-        // A finger moves over many frames; the list lays out the swap between them.
         repeat(12) {
             title.performTouchInput { moveBy(Offset(0f, 120f)) }
             compose.waitForIdle()
         }
         title.performTouchInput { up() }
         compose.waitForIdle()
-        assertTrue("no move in ${editor.calls}", editor.calls.single().startsWith("move s1 "))
+        assertTrue("no move in $edits", edits.single().sections.indexOfFirst { it.id == "s1" } > 0)
     }
 
     @Test fun holdingATitleAndLettingGoNeitherMovesNorRenames() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNode(movable("Pinned")).performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Section name").assertDoesNotExist()
-        assertEquals(emptyList<String>(), editor.calls)
+        assertEquals(emptyList<HomeLayout>(), edits)
     }
 
     @Test fun aTapOnATitleRenamesTheSectionOnce() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNode(movable("Pinned")).performClick()
         compose.onNodeWithContentDescription("Section name").performTextReplacement("Favourites")
         compose.onNodeWithContentDescription("Section name").performImeAction()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Section name").assertDoesNotExist()
-        assertEquals(listOf("title s1 Favourites"), editor.calls)
+        assertEquals(listOf(home.setTitle("s1", "Favourites")), edits)
     }
 
     @Test fun holdingAPinAndMovingItPutsItFirst() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNode(movable("Saltwater")).performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
@@ -339,36 +250,28 @@ class HomeScreenTest {
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf("arrange s1 album/3 playlist/1 radio/1 artist/2 album/1 album/2"), editor.calls)
+        val pins = listOf("album/3", "playlist/1", "radio/1", "artist/2", "album/1", "album/2").map { "library://$it" }
+        assertEquals(listOf(home.arrangePins("s1", pins)), edits)
     }
 
     @Test fun talkBackMovesAPin() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNode(movable("Saltwater")).act("Move later")
-        assertEquals(1, editor.calls.size)
-        assertTrue(editor.calls.single().startsWith("arrange "))
+        assertNotEquals(home, edits.single())
     }
 
     @Test fun sectionsThatFoundNothingLeaveAWayBackToEditing() {
-        val editor = Recorder()
-        show(HomeSample.nothingShown, editor)
+        show(HomeSample.nothingShown)
         compose.onNodeWithText("Add music in Music\u00A0Assistant").assertDoesNotExist()
         compose.onNodeWithText("Edit Home").performClick()
-        assertEquals(listOf("start"), editor.calls)
+        assertEquals(listOf(true), editing)
     }
 
     @Test fun anEmptyLibrarySendsToMusicAssistant() {
         var opened = false
         compose.setContent {
             AmselTheme {
-                HomeScreen(
-                    HomeSample.empty,
-                    onOpen = { _, _ -> },
-                    onMore = {},
-                    onSeeAll = {},
-                    onOpenWebUi = { opened = true },
-                )
+                TestHome(HomeSample.empty, homeActions(openWebUi = { opened = true }))
             }
         }
         compose.onNodeWithText("Edit Home").assertDoesNotExist()
@@ -377,45 +280,41 @@ class HomeScreenTest {
     }
 
     @Test fun anEmptyHomeOffersASection() {
-        val editor = Recorder()
-        show(HomeSample.noSections, editor)
+        show(HomeSample.noSections)
         compose.onNodeWithText("Add section").performClick()
-        assertEquals(listOf("start"), editor.calls)
+        assertEquals(listOf(true), editing)
     }
 
     @Test fun anEmptyHomeBeingEditedAsksAtOnceWhatItsFirstSectionShows() {
-        val editor = Recorder()
-        show(HomeSample.noSections.copy(editing = true), editor)
+        show(HomeSample.noSections.copy(editing = true))
         compose.onNodeWithText("Recently played songs").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(listOf("add RecentSongs"), editor.calls)
+        assertEquals(listOf(home.add(SectionOption.RecentSongs)), edits)
     }
 
     @Test fun addSectionAsksWhatTheNewSectionShows() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Add section"))
         compose.onNodeWithText("Add section").performClick()
         compose.onNodeWithText("Songs you play most").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(listOf("add TopSongs"), editor.calls)
+        assertEquals(listOf(home.add(SectionOption.TopSongs)), edits)
     }
 
     @Test fun editHomeSaysWhatATapAndAHoldOnATitleDo() {
-        show(HomeSample.editing, Recorder())
+        show(HomeSample.editing)
         compose.onNodeWithText("Tap a heading to rename it. Hold and drag it to move the section.").assertIsDisplayed()
     }
 
     @Test fun aSectionsActionsRenameIt() {
-        val editor = Recorder()
-        show(HomeSample.editing, editor)
+        show(HomeSample.editing)
         compose.onNodeWithContentDescription("More options for Pinned").performClick()
         compose.onNodeWithText("Rename").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Section name").performTextReplacement("Favourites")
         compose.onNodeWithContentDescription("Section name").performImeAction()
         compose.waitForIdle()
-        assertEquals(listOf("title s1 Favourites"), editor.calls)
+        assertEquals(listOf(home.setTitle("s1", "Favourites")), edits)
     }
 
     @Test fun addSectionStandsClearOfTheDock() {
@@ -424,20 +323,12 @@ class HomeScreenTest {
         compose.setContent {
             AmselTheme {
                 CompositionLocalProvider(LocalDockInset provides inset) {
-                    HomeScreen(
-                        HomeSample.editing,
-                        onOpen = { _, _ -> },
-                        onMore = {},
-                        onSeeAll = {},
-                        onOpenWebUi = {},
-                        editor = Recorder(),
-                    )
+                    TestHome(HomeSample.editing)
                 }
             }
         }
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
         list.performScrollToNode(hasText("Add section"))
-        // To the list's end: scrolling to the button only brings it into the viewport, dock or not.
         repeat(3) { list.performTouchInput { swipeUp() } }
         val screen = compose.onRoot().getUnclippedBoundsInRoot()
         val button = compose.onNodeWithText("Add section").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -452,6 +343,5 @@ class HomeScreenTest {
         compose.runOnIdle { actions.first { it.label == label }.action() }
     }
 
-    // The node a held press moves: the only one carrying TalkBack's move actions.
     private fun movable(text: String) = hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
 }

@@ -4,8 +4,8 @@ import android.net.Uri
 import androidx.core.net.toUri
 
 /**
- * Hosts of amsel:// links, opened by launcher shortcuts and widgets (Amsel's and third-party ones such
- * as KWGT): keep them stable, and declare each in the manifest's intent filter.
+ * Opened by launcher shortcuts and widgets (third-party ones such as KWGT too): keep them stable, and declare each in
+ * the manifest's intent filter.
  */
 enum class DeepLink(private val host: String) {
     Search("search"),
@@ -15,10 +15,8 @@ enum class DeepLink(private val host: String) {
 
     Speakers("speakers"),
 
-    /** As [NowPlaying], with Up next over it, or the chapters of a book or an episode. */
     UpNext("up-next"),
 
-    /** The speaker picker, at its group step. */
     Group("group"),
     ;
 

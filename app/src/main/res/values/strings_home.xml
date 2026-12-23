@@ -28,7 +28,6 @@
     <string name="home_option_new_episodes">New episodes</string>
     <string name="home_option_your_podcasts">Your podcasts</string>
     <string name="home_option_played_here_choice">Recently played on the current speaker</string>
-    <string name="home_option_search">Search</string>
     <string name="home_option_search_choice">Search field</string>
     <string name="home_option_recommendations">From your music services</string>
 
@@ -42,14 +41,12 @@
     <string name="home_edit">Edit Home</string>
     <string name="home_edit_hint">Tap a heading to rename it. Hold and drag it to move the section.</string>
     <string name="home_edit_short">Edit</string>
-    <string name="home_edit_done">Done</string>
     <string name="home_edit_sentence">Show %1$s as %2$s</string>
     <string name="home_edit_what">What to show</string>
     <string name="home_edit_how">Show as</string>
     <string name="home_edit_what_is">What to show: %1$s</string>
     <string name="home_edit_how_is">Show as: %1$s</string>
     <string name="home_what_search">Search</string>
-    <string name="home_group_general">General</string>
     <string name="home_group_spoken">Audiobooks and podcasts</string>
 
     <!-- The parts of home_edit_sentence, worded to fit into it: "Show your pins as a grid" -->

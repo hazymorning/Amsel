@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.data.home
 
+import io.github.hazymorning.amsel.api.MediaType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -17,47 +18,50 @@ enum class SectionSource {
     Search,
 }
 
+/** [indexed]: the kind it lists from the library index, shown as loading during the first sync rather than hidden. */
 @Serializable
-enum class SectionOption(val source: SectionSource) {
+enum class SectionOption(val source: SectionSource, val indexed: MediaType? = null) {
     Pinned(SectionSource.Pinned),
-    Everything(SectionSource.RecentlyPlayed),
+
+    /** The library's albums until something has been played. */
+    Everything(SectionSource.RecentlyPlayed, MediaType.Album),
 
     /** Recently played on the speaker in use. */
-    PlayedHere(SectionSource.RecentlyPlayed),
+    PlayedHere(SectionSource.RecentlyPlayed, MediaType.Album),
 
     ContinueListening(SectionSource.RecentlyPlayed),
     RecentSongs(SectionSource.Songs),
     FavoriteSongs(SectionSource.Songs),
     TopSongs(SectionSource.Songs),
     NewSongs(SectionSource.Songs),
-    SmartPlaylists(SectionSource.Playlists),
-    YourPlaylists(SectionSource.Playlists),
+    SmartPlaylists(SectionSource.Playlists, MediaType.Playlist),
+    YourPlaylists(SectionSource.Playlists, MediaType.Playlist),
 
     @SerialName("FavouritePlaylists")
-    FavoritePlaylists(SectionSource.Playlists),
+    FavoritePlaylists(SectionSource.Playlists, MediaType.Playlist),
     RecentPlaylists(SectionSource.Playlists),
-    NewAlbums(SectionSource.Albums),
+    NewAlbums(SectionSource.Albums, MediaType.Album),
     RecentAlbums(SectionSource.Albums),
 
     @SerialName("FavouriteAlbums")
-    FavoriteAlbums(SectionSource.Albums),
-    RandomAlbums(SectionSource.Albums),
+    FavoriteAlbums(SectionSource.Albums, MediaType.Album),
+    RandomAlbums(SectionSource.Albums, MediaType.Album),
     TopAlbums(SectionSource.Albums),
     TopArtists(SectionSource.Artists),
 
     @SerialName("FavouriteArtists")
-    FavoriteArtists(SectionSource.Artists),
+    FavoriteArtists(SectionSource.Artists, MediaType.Artist),
     RecentArtists(SectionSource.Artists),
-    AllStations(SectionSource.Radio),
+    AllStations(SectionSource.Radio, MediaType.Radio),
 
     @SerialName("FavouriteStations")
-    FavoriteStations(SectionSource.Radio),
+    FavoriteStations(SectionSource.Radio, MediaType.Radio),
     RecentStations(SectionSource.Radio),
-    NewAudiobooks(SectionSource.Audiobooks),
+    NewAudiobooks(SectionSource.Audiobooks, MediaType.Audiobook),
 
     /** The newest episode of every podcast in the library. */
     NewEpisodes(SectionSource.Podcasts),
-    YourPodcasts(SectionSource.Podcasts),
+    YourPodcasts(SectionSource.Podcasts, MediaType.Podcast),
 
     /** A row a music service offers, such as a Tidal mix: the section's [HomeSection.row]. */
     Recommendations(SectionSource.Recommendations),

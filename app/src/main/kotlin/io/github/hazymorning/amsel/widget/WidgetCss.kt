@@ -5,7 +5,6 @@ import io.github.hazymorning.amsel.ui.theme.Day
 import io.github.hazymorning.amsel.ui.theme.Night
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
-/** A colour a style sheet can set: one part's property. [WidgetInk] works out the others from these. */
 internal enum class InkRole(val part: String, val property: String) {
     Ground(WIDGET, BACKGROUND),
     Words(WIDGET, COLOR),
@@ -17,73 +16,61 @@ internal enum class InkRole(val part: String, val property: String) {
     Bird(BIRD, COLOR),
 }
 
-/** The parts a sheet can style, each with what it takes; custom properties (--name) go on any of them. */
 internal val CssParts: Map<String, Set<String>> =
     (InkRole.entries.map { it.part to it.property } + (WIDGET to RADIUS) + (BIRD to DISPLAY))
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, properties) -> properties.toSet() } + (ROOT to emptySet())
 
-/** Something in a style sheet left unread, and why; [what] as written. */
 internal data class CssProblem(val line: Int, val kind: Kind, val what: String = "") {
     enum class Kind { Part, Property, Value, Unset, AtRule, Shape, Brace }
 }
 
-/** Amsel's theme and the widgets' style sheet: together they give Amsel's own colours in a widget. */
 internal data class WidgetTheme(val mode: ThemeMode = ThemeMode.System, val css: WidgetCss = WidgetCss.None)
 
 /**
- * The widgets' style sheet: a small part of CSS, read into Amsel's own colours in a widget ([InkRole]), its corners
- * and the resting blackbird. It is only read, never run: nothing in it is fetched, and anything else it holds is
- * left out and told in [problems].
+ * A small part of CSS, only read, never run: nothing in it is fetched, and anything else it holds is left out and told
+ * in [problems].
  */
 internal class WidgetCss private constructor(
-    /** As written; empty for Amsel's own colours. */
     val text: String,
     private val day: Map<InkRole, Int>,
     private val night: Map<InkRole, Int>,
-    /** In dp; null keeps the launcher's corners. */
     val radius: Float?,
     val showsBird: Boolean,
-    /** By line. */
     val problems: List<CssProblem>,
 ) {
-    /** ARGB; null where the sheet leaves [role] to Amsel. */
     fun color(role: InkRole, night: Boolean): Int? = (if (night) this.night else day)[role]
 
-    /** Whether the widgets look the same with [other], however differently it is written. */
     fun drawsLike(other: WidgetCss): Boolean =
         day == other.day && night == other.night && radius == other.radius && showsBird == other.showsBird
 
     companion object {
-        /** Far beyond what a widget's sheet needs; a longer text is read up to here. */
         const val MAX_LENGTH = 10_000
 
         val None = WidgetCss("", emptyMap(), emptyMap(), radius = null, showsBird = true, problems = emptyList())
 
-        /** Amsel's own colours, written as a sheet: the style page shows it until another is written. */
         val Amsel: String = """
             |.widget {
-            |  background: ${cssHex(Day.Background.toArgb())};
-            |  color: ${cssHex(Day.Ink.toArgb())};
+            |  background: ${cssHex(Day.background.toArgb())};
+            |  color: ${cssHex(Day.ink.toArgb())};
             |}
             |.secondary {
-            |  color: ${cssHex(Day.Secondary.toArgb())};
+            |  color: ${cssHex(Day.secondary.toArgb())};
             |}
             |@media (prefers-color-scheme: dark) {
             |  .widget {
-            |    background: ${cssHex(Night.Background.toArgb())};
-            |    color: ${cssHex(Night.Ink.toArgb())};
+            |    background: ${cssHex(Night.background.toArgb())};
+            |    color: ${cssHex(Night.ink.toArgb())};
             |  }
             |  .secondary {
-            |    color: ${cssHex(Night.Secondary.toArgb())};
+            |    color: ${cssHex(Night.secondary.toArgb())};
             |  }
             |}
             |
         """.trimMargin()
 
         /**
-         * Reads as CSS does where it can: a declaration it cannot read is dropped while reading, so an earlier one
-         * holds; one whose var() has no value once looked up leaves its property to Amsel. The phone's [tokens] are
+         * As CSS does: a declaration it cannot read is dropped, so an earlier one holds. The phone's [tokens] are
          * custom properties on :root, which the sheet's own replace.
          */
         fun parse(text: String, tokens: SystemTokens = SystemTokens.None): WidgetCss {
@@ -97,17 +84,13 @@ internal class WidgetCss private constructor(
             val atNight = night.colors()
             val radius = day.shape(WIDGET, RADIUS, night, ::cssLength)
             val bird = day.shape(BIRD, DISPLAY, night, ::shown)
-            // Last: reading the values above tells problems of their own.
             val told = problems.sortedBy { it.line }
             return WidgetCss(written, byDay, atNight, radius, showsBird = bird != false, told)
         }
     }
 }
 
-/**
- * Whether CSS could read the declaration; if not it is told, and dropped as CSS drops it. As in CSS, a custom
- * property may be empty, and a value with a var() is read only once the var() is replaced.
- */
+/** As in CSS, a custom property may be empty, and a value with a var() is read only once the var() is replaced. */
 private fun CssDeclaration.readable(problems: MutableSet<CssProblem>): Boolean {
     val custom = property.startsWith("--")
     val known = if (custom) isCustomName(property) else property in CssParts[selector].orEmpty()

@@ -3,8 +3,8 @@
     <shortcut
         android:icon="@drawable/shortcut_search"
         android:shortcutId="search"
-        android:shortcutLongLabel="@string/tab_search"
-        android:shortcutShortLabel="@string/tab_search">
+        android:shortcutLongLabel="@string/search"
+        android:shortcutShortLabel="@string/search">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="amsel://search"
@@ -14,8 +14,8 @@
     <shortcut
         android:icon="@drawable/shortcut_now_playing"
         android:shortcutId="now-playing"
-        android:shortcutLongLabel="@string/player_now_playing"
-        android:shortcutShortLabel="@string/player_now_playing">
+        android:shortcutLongLabel="@string/now_playing"
+        android:shortcutShortLabel="@string/now_playing">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="amsel://now-playing"
@@ -26,7 +26,7 @@
         android:icon="@drawable/shortcut_speakers"
         android:shortcutId="speakers"
         android:shortcutLongLabel="@string/shortcut_choose_speaker"
-        android:shortcutShortLabel="@string/shortcut_speakers">
+        android:shortcutShortLabel="@string/speakers">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="amsel://speakers"

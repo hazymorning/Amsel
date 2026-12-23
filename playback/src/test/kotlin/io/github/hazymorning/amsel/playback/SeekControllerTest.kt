@@ -22,7 +22,6 @@ class SeekControllerTest {
 
     private val sent = mutableListOf<String>()
 
-    /** Set to make the server hold its answer to a seek until it is completed. */
     private var answer: CompletableDeferred<Unit>? = null
     private var refuse: Exception? = null
     private val failures = mutableListOf<Exception>()
@@ -55,7 +54,6 @@ class SeekControllerTest {
         scope.runCurrent()
     }
 
-    /** Sends a play or a skip with [send]; the server answers it once the result is completed. */
     private fun starts(send: suspend (suspend () -> Unit) -> Unit): CompletableDeferred<Unit> {
         val started = CompletableDeferred<Unit>()
         scope.launch {
@@ -141,7 +139,7 @@ class SeekControllerTest {
 
     @Test fun `a pause before the skip went out keeps its place for the next play`() {
         controller.seek(130, step = true)
-        controller.paused()
+        controller.paused(starting = false)
         after(5_000)
         assertTrue(sent.isEmpty())
         assertEquals(ItemPosition(BOOK, 130.0), seeks.pausedPosition)
@@ -153,7 +151,7 @@ class SeekControllerTest {
         answer = CompletableDeferred()
         controller.seek(500, step = false)
         after(0)
-        controller.paused()
+        controller.paused(starting = false)
         assertEquals(ItemPosition(BOOK, 500.0), seeks.pausedPosition)
         after(10_000)
         assertEquals(listOf("seek 500"), sent)
@@ -166,7 +164,7 @@ class SeekControllerTest {
         answer = CompletableDeferred()
         controller.seek(500, step = false)
         after(0)
-        controller.paused()
+        controller.paused(starting = false)
         play()
         answer?.complete(Unit)
         after(0)
@@ -175,7 +173,7 @@ class SeekControllerTest {
 
     /** The speaker reports its pause a moment later; until then it still says it plays. */
     @Test fun `a seek right after a pause becomes the paused position, though the speaker still reports playing`() {
-        controller.paused()
+        controller.paused(starting = false)
         controller.seek(300, step = false)
         after(1_000)
         assertTrue(sent.isEmpty())
@@ -191,8 +189,8 @@ class SeekControllerTest {
     }
 
     @Test fun `once the speaker has had time to report, its own word decides`() {
-        controller.paused()
-        after(SeekController.WISH_MS)
+        controller.paused(starting = false)
+        after(SeekController.WANTED_MS)
         controller.seek(300, step = false)
         after(0)
         assertEquals(listOf("seek 300"), sent)
@@ -200,7 +198,7 @@ class SeekControllerTest {
 
     @Test fun `a step to another item drops a skip that waits`() {
         controller.seek(130, step = true)
-        controller.dropped()
+        controller.dropWaiting()
         after(5_000)
         assertTrue(sent.isEmpty())
         assertEquals("failed 1", seeks.calls.last())
@@ -230,7 +228,7 @@ class SeekControllerTest {
         after(SeekController.SETTLE_MS)
         assertEquals(listOf("seek 70"), sent)
         assertTrue(seeks.calls.isEmpty())
-        controller.paused()
+        controller.paused(starting = false)
         controller.seek(90, step = false)
         after(0)
         assertEquals(listOf("seek 70", "seek 90"), sent)
@@ -264,7 +262,7 @@ class SeekControllerTest {
     /** The server overruns a pause sent while it starts a play (docs/API-NOTES.md, "A pause or a stop"). */
     @Test fun `a pause while a play is on its way pauses once the speaker has started`() {
         val started = starts { controller.play(it) }
-        controller.paused()
+        controller.paused(starting = false)
         after(10_000)
         assertEquals(listOf("start"), sent)
         started.complete(Unit)
@@ -274,7 +272,7 @@ class SeekControllerTest {
 
     @Test fun `a pause while a skip is on its way pauses once the next item has started`() {
         val started = starts { controller.skip(it) }
-        controller.paused()
+        controller.paused(starting = false)
         started.complete(Unit)
         after(0)
         assertEquals(listOf("start", "pause"), sent)
@@ -282,7 +280,7 @@ class SeekControllerTest {
 
     @Test fun `playback asked for again while it starts lets that pause go`() {
         val started = starts { controller.play(it) }
-        controller.paused()
+        controller.paused(starting = false)
         controller.starting()
         started.complete(Unit)
         after(0)
@@ -291,7 +289,7 @@ class SeekControllerTest {
 
     @Test fun `a play that fails is followed by no pause`() {
         val started = starts { controller.play(it) }
-        controller.paused()
+        controller.paused(starting = false)
         started.completeExceptionally(MaCommandException("players/cmd/play", 5, "unavailable"))
         after(0)
         assertEquals(listOf("start"), sent)
@@ -308,7 +306,7 @@ class SeekControllerTest {
 
     @Test fun `a pause with nothing on its way is followed by none`() {
         play()
-        controller.paused()
+        controller.paused(starting = false)
         scope.launch { controller.streamStarted() }
         after(0)
         assertEquals(listOf("play"), sent)

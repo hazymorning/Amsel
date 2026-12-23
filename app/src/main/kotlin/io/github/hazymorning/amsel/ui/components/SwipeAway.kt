@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.theme.Motion
 import kotlin.math.abs
@@ -22,7 +24,6 @@ import kotlin.math.sign
 private const val AWAY_SHARE = 0.3f
 private val ThrowSpeed = 400.dp
 
-/** [onGone] is called once it has animated out, let go past [AWAY_SHARE] of its width or thrown. */
 @Composable
 internal fun Modifier.swipeAway(onGone: () -> Unit): Modifier {
     var offset by remember { mutableFloatStateOf(0f) }
@@ -42,6 +43,12 @@ internal fun Modifier.swipeAway(onGone: () -> Unit): Modifier {
                 }
             },
         )
+        .semantics {
+            dismiss {
+                onGone()
+                true
+            }
+        }
         .graphicsLayer {
             translationX = offset
             alpha = if (width > 0) 1f - (abs(offset) / width).coerceIn(0f, 1f) else 1f

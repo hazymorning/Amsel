@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.api
 
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -18,15 +19,12 @@ import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/*
- * Providers fill int fields with floats, strings or values beyond Int (Audiobookshelf's episode
- * `position` is epoch milliseconds). Such a value reads as null instead of failing the item or queue.
- */
+// Providers fill int fields with floats, strings or values beyond Int (Audiobookshelf's episode `position` is epoch
+// milliseconds): such a value reads as null.
 
 private fun Decoder.element(): JsonElement? = (this as? JsonDecoder)?.decodeJsonElement()
 
@@ -64,7 +62,7 @@ internal object RepeatModeSerializer : KSerializer<RepeatMode> {
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("RepeatMode", PrimitiveKind.STRING)
 
     override fun deserialize(decoder: Decoder): RepeatMode {
-        val name = (decoder.element() as? JsonPrimitive)?.contentOrNull
+        val name = decoder.element().text()
         return RepeatMode.entries.firstOrNull { it.api == name } ?: RepeatMode.Off
     }
 
@@ -98,25 +96,17 @@ internal open class SkipInvalidSerializer<T>(private val inner: KSerializer<T>) 
 }
 
 /** An author or narrator: an ItemMapping with a uri from library items, a plain name from 2.10 local files. */
-@kotlinx.serialization.Serializable(with = CreditSerializer::class)
+@Serializable(with = CreditSerializer::class)
 public data class Credit(val name: String, val uri: String? = null)
 
 internal object CreditSerializer : KSerializer<Credit> {
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Credit", PrimitiveKind.STRING)
 
-    override fun deserialize(decoder: Decoder): Credit = when (val element = decoder.element()) {
-        is JsonObject -> Credit(
-            name = (element["name"] as? JsonPrimitive)?.contentOrNull
-                ?: throw SerializationException("A credit without a name"),
-            uri = (element["uri"] as? JsonPrimitive)?.contentOrNull,
-        )
-
-        is JsonPrimitive -> {
-            val name = if (element.isString) element.content else ""
-            Credit(name.ifBlank { throw SerializationException("Not a name: $element") })
-        }
-
-        else -> throw SerializationException("Not a credit: $element")
+    override fun deserialize(decoder: Decoder): Credit {
+        val element = decoder.element()
+        val name = element["name"].text() ?: (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (name.isNullOrBlank()) throw SerializationException("Not a credit: $element")
+        return Credit(name, element["uri"].text())
     }
 
     // As the server sends it, so an item stored on the phone reads back with its author's uri.

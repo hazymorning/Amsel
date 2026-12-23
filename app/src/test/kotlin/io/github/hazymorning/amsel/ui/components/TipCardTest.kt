@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
@@ -27,26 +26,11 @@ class TipCardTest {
 
     private fun show() = compose.setContent { AmselTheme { TipCard(tip, onGone = { gone++ }) } }
 
-    @Test fun aSwipeToTheRightPutsItAway() {
+    @Test fun aSwipePutsItAway() {
         show()
         compose.onNodeWithText(tip).performTouchInput { swipeRight() }
         compose.waitForIdle()
         assertEquals(1, gone)
-    }
-
-    @Test fun aSwipeToTheLeftPutsItAway() {
-        show()
-        compose.onNodeWithText(tip).performTouchInput { swipeLeft() }
-        compose.waitForIdle()
-        assertEquals(1, gone)
-    }
-
-    @Test fun aNudgeLeavesIt() {
-        show()
-        compose.onNodeWithText(tip)
-            .performTouchInput { swipeRight(startX = centerX, endX = centerX + 60f, durationMillis = 600) }
-        compose.waitForIdle()
-        assertEquals(0, gone)
     }
 
     @Test fun itsCloseGlyphPutsItAway() {

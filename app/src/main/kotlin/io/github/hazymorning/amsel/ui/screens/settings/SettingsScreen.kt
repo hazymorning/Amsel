@@ -2,7 +2,6 @@ package io.github.hazymorning.amsel.ui.screens.settings
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -18,15 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.UpdateState
+import io.github.hazymorning.amsel.data.PrefsStore
 import io.github.hazymorning.amsel.data.lastAbsAccount
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.LocalAppActions
+import io.github.hazymorning.amsel.ui.components.ChoiceSheet
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.ScrollEdges
@@ -38,40 +37,33 @@ import io.github.hazymorning.amsel.ui.screens.downloads.AbsSignInAction
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/** [onBack] is null where Settings is a place in the bar, which gives it a big title as every place has. */
+typealias SaveSetting = (suspend PrefsStore.() -> Unit) -> Unit
+
+/** Without [onBack] it is a place of the bar: a large title that scrolls away, no back arrow. */
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: (() -> Unit)?,
+    open: (Route) -> Unit,
+    save: SaveSetting,
     onOpenWebUi: () -> Unit,
     onSignOut: () -> Unit,
-    modifier: Modifier = Modifier,
-    followSpeakers: List<FollowSpeaker> = emptyList(),
-    onFollow: () -> Unit = {},
-    onAskBeforePlayingChange: (Boolean) -> Unit = {},
-    onVolumeLimitChange: (Int) -> Unit = {},
-    onSleepTimer: () -> Unit = {},
-    hintsOff: Set<String> = emptySet(),
-    onHints: () -> Unit = {},
-    onAppearance: () -> Unit = {},
-    update: UpdateState = UpdateState.Unknown,
-    onCheckForUpdatesChange: (Boolean) -> Unit = {},
-    onCheckForUpdate: () -> Unit = {},
-    onInstallUpdate: (UpdateState.Available) -> Unit = {},
-    downloads: DownloadSettings = DownloadSettings(),
-    onDownloadOnWifiChange: (Boolean) -> Unit = {},
-    onAbsSignIn: AbsSignInAction = { _, _, _ -> null },
-    onAbsSignOut: () -> Unit = {},
-    onLicences: () -> Unit = {},
+    followSpeakers: List<FollowSpeaker>,
+    update: UpdateState,
+    onCheckForUpdate: () -> Unit,
+    onInstallUpdate: (UpdateState.Available) -> Unit,
+    downloads: DownloadSettings,
+    onAbsSignIn: AbsSignInAction,
+    onAbsSignOut: () -> Unit,
 ) {
     val title = stringResource(R.string.settings)
+    val prefs = state.prefs
     val scroll = rememberScrollState()
     var choosing by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     val place = onBack == null
     val titleHeight = remember { mutableIntStateOf(0) }
     val scrolled by remember { derivedStateOf { titleHeight.intValue > 0 && scroll.value >= titleHeight.intValue } }
     MaterialScreen(
-        modifier,
         narrow = true,
         bar = { PageTopBar(title, onBack, showTitle = !place || scrolled) },
         barShown = if (place) scrolled else null,
@@ -85,7 +77,7 @@ fun SettingsScreen(
                 stringResource(R.string.settings_signed_in_as, state.userName)
             }
             val signOut = stringResource(R.string.settings_sign_out)
-            val signOutBeside = buttonFitsBeside(signedIn, signOut, glyph = true)
+            val signOutBeside = buttonFitsBeside(signedIn, signOut)
             val where = listOf(state.serverName, state.serverAddress, connectionLine(state.connection))
             SettingsGroup(
                 stringResource(R.string.settings_account),
@@ -107,65 +99,55 @@ fun SettingsScreen(
                 row { shape ->
                     ToggleRow(
                         stringResource(R.string.settings_ask_before_playing),
-                        stringResource(R.string.settings_ask_before_playing_detail),
-                        state.askBeforePlaying,
+                        prefs.askBeforePlaying,
                         shape,
+                        detail = stringResource(R.string.settings_ask_before_playing_detail),
                         glyph = R.drawable.ic_tap,
-                        onChange = onAskBeforePlayingChange,
-                    )
+                    ) { save { setAskBeforePlaying(it) } }
                 }
                 row { shape ->
                     SettingRow(
                         stringResource(R.string.settings_follow),
                         shape,
-                        subtitle = followLine(state.followPlaying, followSpeakers, state.followSkipped),
-                        onClick = onFollow,
+                        subtitle = followLine(prefs.followPlaying, followSpeakers, prefs.followSkipped),
+                        onClick = { open(Route.Follow) },
                         glyph = R.drawable.ic_speaker,
                     )
                 }
                 row { shape ->
-                    SettingRow(
+                    ValueRow(
                         stringResource(R.string.settings_volume_limit),
+                        limitLabel(prefs.volumeLimit),
                         shape,
-                        subtitle = limitLabel(state.volumeLimit),
-                        role = Role.DropdownList,
-                        onClick = { choosing = SettingsSheet.VolumeLimit },
-                        glyph = R.drawable.ic_volume,
-                    )
+                        R.drawable.ic_volume,
+                    ) { choosing = SettingsSheet.VolumeLimit }
                 }
                 row { shape ->
                     SettingRow(
-                        stringResource(R.string.settings_sleep),
+                        stringResource(R.string.sleep_timer),
                         shape,
-                        subtitle = sleepLine(state),
-                        onClick = onSleepTimer,
+                        subtitle = sleepLine(prefs),
+                        onClick = { open(Route.SleepTimer) },
                         glyph = R.drawable.ic_sleep,
                     )
                 }
                 row { shape ->
-                    val on = hintsOn(hintsOff)
-                    val all = HintKind.entries.size
-                    val hints = when (on) {
-                        all -> stringResource(R.string.hints_on_all)
-                        0 -> stringResource(R.string.hints_on_none)
-                        else -> stringResource(R.string.hints_on_some, on, all)
-                    }
                     SettingRow(
                         stringResource(R.string.hints),
                         shape,
-                        subtitle = hints,
-                        onClick = onHints,
+                        subtitle = hintsLine(prefs.hintsOff),
+                        onClick = { open(Route.Hints) },
                         glyph = R.drawable.ic_tip,
                     )
                 }
             }
-            SettingsGroup(stringResource(R.string.settings_general), above = BetweenGroups) {
+            SettingsGroup(stringResource(R.string.general), above = BetweenGroups) {
                 row { shape ->
                     SettingRow(
                         stringResource(R.string.settings_appearance),
                         shape,
                         subtitle = stringResource(R.string.settings_appearance_detail),
-                        onClick = onAppearance,
+                        onClick = { open(Route.Appearance) },
                         glyph = R.drawable.ic_palette,
                     )
                 }
@@ -173,7 +155,7 @@ fun SettingsScreen(
                     SettingRow(
                         stringResource(R.string.downloads),
                         shape,
-                        subtitle = downloadsLine(downloads.account, downloads.usedBytes),
+                        subtitle = downloadsLine(downloads),
                         onClick = { choosing = SettingsSheet.Downloads },
                         glyph = R.drawable.ic_download,
                     )
@@ -183,18 +165,7 @@ fun SettingsScreen(
                     SettingRow(
                         stringResource(R.string.settings_updates),
                         shape,
-                        subtitle = when (update) {
-                            is UpdateState.Available -> stringResource(R.string.update_out, update.version)
-
-                            is UpdateState.Downloading -> stringResource(
-                                R.string.update_downloading,
-                                update.update.version,
-                            )
-
-                            UpdateState.Newest -> stringResource(R.string.settings_version_newest, state.appVersion)
-
-                            else -> stringResource(R.string.settings_version, state.appVersion)
-                        },
+                        subtitle = updateLine(update, state.appVersion),
                         onClick = { choosing = SettingsSheet.Updates },
                         glyph = R.drawable.ic_updates,
                         mark = if (waiting) ({ MossDot() }) else null,
@@ -205,7 +176,7 @@ fun SettingsScreen(
                         stringResource(R.string.licences),
                         shape,
                         subtitle = stringResource(R.string.licences_detail),
-                        onClick = onLicences,
+                        onClick = { open(Route.Licences) },
                         glyph = R.drawable.ic_licences,
                     )
                 }
@@ -219,15 +190,15 @@ fun SettingsScreen(
                 SettingsSheet.Updates -> UpdatesSheetContent(
                     update,
                     state.appVersion,
-                    checkAtStart = state.lookForUpdates,
-                    onCheckAtStartChange = onCheckForUpdatesChange,
+                    checkAtStart = prefs.lookForUpdates,
+                    onCheckAtStartChange = { save { setLookForUpdates(it) } },
                     onCheck = onCheckForUpdate,
                     onInstall = onInstallUpdate,
                 )
 
                 SettingsSheet.Downloads -> DownloadsSheetContent(
-                    downloads.copy(wifiOnly = state.downloadOnWifi),
-                    onDownloadOnWifiChange,
+                    downloads,
+                    onWifiOnlyChange = { save { setDownloadOnWifi(it) } },
                     onAbsSignIn,
                     onAbsSignOut,
                 )
@@ -244,11 +215,11 @@ fun SettingsScreen(
                 SettingsSheet.VolumeLimit -> ChoiceSheet(
                     stringResource(R.string.settings_volume_limit),
                     LIMITS,
-                    state.volumeLimit,
+                    prefs.volumeLimit,
                     label = { limitLabel(it) },
                     detail = stringResource(R.string.settings_volume_limit_detail),
                     onPick = {
-                        onVolumeLimitChange(it)
+                        save { setVolumeLimit(it) }
                         close()
                     },
                 )
@@ -259,51 +230,39 @@ fun SettingsScreen(
 
 internal val BetweenGroups = Space.S8
 
-/** From the big title's baseline to the first group's name. */
 private val TitleToGroup = Space.S8
 
 private enum class SettingsSheet { VolumeLimit, Updates, Downloads, SignOut }
 
 @Composable
 private fun limitLabel(level: Int): String =
-    if (level == 0) stringResource(R.string.sleep_off) else stringResource(R.string.player_volume_percent, level)
+    if (level == 0) stringResource(R.string.off) else stringResource(R.string.player_volume_percent, level)
 
 /** 0 is no limit; the others are loud enough for a room and short of startling. */
 private val LIMITS = listOf(0, 40, 50, 60, 70, 80)
 
 @Composable
-fun SettingsRoute(navigator: Navigator, modifier: Modifier = Modifier, asPlace: Boolean = false) {
+fun SettingsRoute(navigator: Navigator, asPlace: Boolean = false) {
     val graph = LocalContext.current.graph
+    val actions = LocalAppActions.current
     val viewModel = rememberSettingsViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val update by graph.updates.state.collectAsStateWithLifecycle()
-    val actions = LocalAppActions.current
-    val account by graph.downloading.account.collectAsStateWithLifecycle()
-    val entries by graph.downloading.entries.collectAsStateWithLifecycle()
-    val prefs by graph.data.prefs.prefs.collectAsStateWithLifecycle()
-    val used by produceState<Long?>(null, entries) { value = graph.data.downloads.used() }
+    val account by graph.data.abs.account.collectAsStateWithLifecycle()
+    val used by graph.data.downloads.used.collectAsStateWithLifecycle(null)
     SettingsScreen(
         state = state,
-        onBack = if (asPlace) null else ({ navigator.back() }),
-        onOpenWebUi = { actions.openWebUi() },
+        onBack = if (asPlace) null else navigator::back,
+        open = navigator::open,
+        save = graph::saveSetting,
+        onOpenWebUi = actions::openWebUi,
         onSignOut = viewModel::onSignOut,
         followSpeakers = rememberFollowSpeakers(),
-        onFollow = { navigator.open(Route.Follow) },
-        onAskBeforePlayingChange = viewModel::onAskBeforePlayingChange,
-        onVolumeLimitChange = viewModel::onVolumeLimitChange,
-        onSleepTimer = { navigator.open(Route.SleepTimer) },
-        hintsOff = prefs?.hintsOff.orEmpty(),
-        onHints = { navigator.open(Route.Hints) },
-        onAppearance = { navigator.open(Route.Appearance) },
         update = update,
-        onCheckForUpdatesChange = viewModel::onCheckForUpdatesChange,
         onCheckForUpdate = graph.updates::checkNow,
         onInstallUpdate = graph.updates::install,
-        downloads = DownloadSettings(account, used, last = prefs?.lastAbsAccount()),
-        onDownloadOnWifiChange = viewModel::onDownloadOnWifiChange,
+        downloads = DownloadSettings(account, used, state.prefs.downloadOnWifi, state.prefs.lastAbsAccount()),
         onAbsSignIn = graph.downloading::signIn,
         onAbsSignOut = graph.downloading::signOut,
-        onLicences = { navigator.open(Route.Licences) },
-        modifier = modifier,
     )
 }

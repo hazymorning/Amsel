@@ -41,7 +41,6 @@ class WidgetOpensTest {
         }
     }
 
-    /** The link the activity opened with: null opens Amsel as it stands. */
     private fun tapped(setup: WidgetSetup, size: SizeF, nowPlaying: Boolean): Uri? {
         val views = WidgetViews(context)
         val fit = views.fit(size.width, size.height, WidgetKind.NowPlaying, setup, WidgetSample.music)

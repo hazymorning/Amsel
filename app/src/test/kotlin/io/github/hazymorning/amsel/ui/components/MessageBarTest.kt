@@ -28,11 +28,10 @@ class MessageBarTest {
     private fun show(sentence: String, action: String, fontScale: Float = 1f) = compose.setContent {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-            AmselTheme { MessageBar(sentence, action = action) }
+            AmselTheme { MessageBar(sentence, action, onAction = {}) }
         }
     }
 
-    /** The text's own node, not the touch target an action spreads around it. */
     private fun bounds(text: String): DpRect = compose.onNodeWithText(text, useUnmergedTree = true).getBoundsInRoot()
 
     @Test fun aShortActionStandsBesideTheSentenceOnItsLine() {
@@ -82,7 +81,6 @@ class MessageBarTest {
     private companion object {
         val WIDTH = 411.dp
 
-        /** A text's box ends a side bearing past its last glyph. */
         const val BEARING = 2f
     }
 }

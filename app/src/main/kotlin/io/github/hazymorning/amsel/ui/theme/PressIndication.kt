@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.ui.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.launch
 
 private const val HIGHLIGHT_ALPHA = 0.06f
@@ -83,9 +85,16 @@ private class PressNode(
     }
 }
 
-/** A null [shape] keeps only the sink, for a tile whose cover shows the press. */
 @Composable
 fun rememberPress(shape: Shape?, sink: Boolean = true): PressIndication {
     val ink = MaterialTheme.colorScheme.onSurface
     return remember(ink, shape, sink) { PressIndication(ink, shape, sink) }
 }
+
+@Composable
+fun Modifier.pressable(
+    shape: Shape?,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier = clickable(null, rememberPress(shape), enabled, onClickLabel, Role.Button, onClick = onClick)

@@ -42,7 +42,6 @@ class CoverSchemeTest {
         }
     }
 
-    /** Within a step the eye barely sees (ΔE under 5) of the play cell and the deep colour Android gives them. */
     @Test fun aCoverGivesTheColoursAndroidWould() {
         val material = mapOf(
             "podcast_2" to listOf(0xFFFFDBCF, 0xFF812900),

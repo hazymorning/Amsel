@@ -28,7 +28,7 @@ class SeekTrackerTest {
     private var now = 0L
     private val api = MaApi(MaClient(OkHttpClient(), CoroutineScope(Dispatchers.Unconfined)))
 
-    private fun speakers(scope: CoroutineScope? = null) = SpeakerRepository(api, { now }, scope)
+    private fun speakers(scope: CoroutineScope = TestScope()) = SpeakerRepository(api, { now }, scope)
 
     private fun queue(
         state: String,
@@ -161,7 +161,6 @@ class SeekTrackerTest {
         val scope = TestScope()
         val s = speakers(scope)
         s.onEvent(queue("playing", 1_106.65, inProgress = false))
-        // Chapter 25 of 30 starts at 16:00.
         val ticket = s.startAndSendSeek(960.0)
         assertEquals(960.0, s.shown(), 0.0)
         now = 20
@@ -170,7 +169,6 @@ class SeekTrackerTest {
         s.onEvent(queue("playing", 1_109.67, inProgress = false))
         s.answered(PHONE, ticket)
         assertEquals(960.0, s.shown(), 0.0)
-        // The server starts the chapter 0.5 s early and reports that twice; the chapter shows from its start.
         now = 430
         s.onEvent(time(959.25))
         now = 435
@@ -181,7 +179,6 @@ class SeekTrackerTest {
         scope.runCurrent()
         assertEquals(PositionAnchor(960.0, 435 + 750), s.at())
         assertFalse(s.state().seeking)
-        // Once a report reaches the chapter, the server's time counts again.
         now = 2_000
         s.onEvent(time(961.0))
         now = 3_000
@@ -375,7 +372,6 @@ class SeekTrackerTest {
         s.onEvent(queue("playing", 100.0, inProgress = false))
         now = 1_000
         s.setPausedPosition(PHONE, ItemPosition(BOOK, 130.0))
-        // Shown paused, at the place.
         assertFalse(s.state().isPlaying)
         assertEquals(130.0, s.state().secondsAt(now + 5_000), 0.0)
         now = 1_010

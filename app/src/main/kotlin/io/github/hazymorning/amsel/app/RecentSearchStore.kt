@@ -1,8 +1,8 @@
 package io.github.hazymorning.amsel.app
 
 import android.content.Context
-import androidx.compose.runtime.Immutable
 import io.github.hazymorning.amsel.ui.model.ArtRef
+import io.github.hazymorning.amsel.ui.model.FoundItem
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
@@ -14,24 +14,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 
-// A song keeps its TrackUi, so its ⋮ still offers its album and artist.
-@Immutable
-sealed interface RecentItem {
-    val key: String
-
-    data class Song(val track: TrackUi) : RecentItem {
-        override val key: String get() = track.key
-    }
-
-    data class Other(val item: MediaUi) : RecentItem {
-        override val key: String get() = item.key
-    }
-}
-
 class RecentSearchStore(context: Context, scope: CoroutineScope) {
     private val store = JsonListStore(File(context.filesDir, "recent_searches.json"), Stored.serializer(), scope)
 
-    val items: StateFlow<List<RecentItem>> =
+    val items: StateFlow<List<FoundItem>> =
         store.items.map { all -> all.mapNotNull(Stored::item) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     fun add(track: TrackUi) = add(Stored(track))
@@ -84,16 +70,16 @@ class RecentSearchStore(context: Context, scope: CoroutineScope) {
             mosaic = item.art?.mosaic == true,
         )
 
-        fun item(): RecentItem? {
+        fun item(): FoundItem? {
             val kind = MediaKind.entries.firstOrNull { it.name == kind } ?: return null
             val art = art?.let { ArtRef(it, mosaic, quarters.map(::ArtRef)) }
             return if (kind == MediaKind.Track) {
-                RecentItem.Song(
+                FoundItem.Song(
                     TrackUi(key, title, subtitle.orEmpty(), album, art, albumKey = albumKey, artistKey = artistKey),
                 )
             } else {
                 val item = MediaUi(key, kind, title, subtitle, art, parentKey = parentKey, artistKey = artistKey)
-                RecentItem.Other(item.copy(dynamic = dynamic))
+                FoundItem.Other(item.copy(dynamic = dynamic))
             }
         }
     }

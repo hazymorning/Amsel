@@ -7,29 +7,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.components.FieldNote
-import io.github.hazymorning.amsel.ui.components.LabelledField
-import io.github.hazymorning.amsel.ui.components.TextAction
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
@@ -45,18 +33,15 @@ fun SignInScreen(
     onSignInWithHomeAssistant: () -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
-    onPasswordVisibleChange: (Boolean) -> Unit,
     onSignIn: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val signingIn = stringResource(R.string.setup_signing_in)
     SetupPage(
-        modifier,
-        title = stringResource(R.string.setup_sign_in),
+        title = stringResource(R.string.sign_in),
         onBack = onBack,
         action = {
             SetupButton(
-                stringResource(R.string.setup_sign_in),
+                stringResource(R.string.sign_in),
                 onSignIn,
                 enabled = state.canSignIn,
                 busy = state.busy == SignInMethod.Password,
@@ -87,9 +72,15 @@ fun SignInScreen(
                 if (haError) FieldNote(stringResource(R.string.setup_error_home_assistant), error = true)
                 OrLabel(above = if (haError) afterLines else Space.Group)
             }
-            UsernameField(state, onUsernameChange)
+            UsernameField(state.username, onUsernameChange, readOnly = !state.editable)
             Spacer(Modifier.height(Space.Group))
-            PasswordField(state, onPasswordChange, onPasswordVisibleChange, onSignIn)
+            PasswordField(
+                state.password,
+                onPasswordChange,
+                error = stringResource(R.string.setup_error_password).takeIf { error == SignInError.WrongPassword },
+                onDone = { if (state.canSignIn) onSignIn() else defaultKeyboardAction(ImeAction.Done) },
+                readOnly = !state.editable,
+            )
             if (error != null && error != SignInError.WrongPassword && !haError) {
                 FieldNote(stringResource(error.message), error = true)
             }
@@ -119,63 +110,6 @@ private fun ServerName(name: String, address: String) {
     }
 }
 
-@Composable
-private fun UsernameField(state: SignInUiState, onUsernameChange: (String) -> Unit) {
-    LabelledField(
-        value = state.username,
-        onValueChange = onUsernameChange,
-        label = stringResource(R.string.setup_username),
-        readOnly = !state.editable,
-        fieldModifier = Modifier.semantics { contentType = ContentType.Username },
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Text,
-            imeAction = ImeAction.Next,
-        ),
-    )
-}
-
-@Composable
-private fun PasswordField(
-    state: SignInUiState,
-    onPasswordChange: (String) -> Unit,
-    onPasswordVisibleChange: (Boolean) -> Unit,
-    onSignIn: () -> Unit,
-) {
-    LabelledField(
-        value = state.password,
-        onValueChange = onPasswordChange,
-        label = stringResource(R.string.setup_password),
-        readOnly = !state.editable,
-        error = if (state.error == SignInError.WrongPassword) stringResource(R.string.setup_error_password) else null,
-        fieldModifier = Modifier.semantics { contentType = ContentType.Password },
-        visualTransformation = if (state.passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Password,
-            imeAction = ImeAction.Done,
-        ),
-        keyboardActions = KeyboardActions(onDone = {
-            if (state.canSignIn) onSignIn() else defaultKeyboardAction(ImeAction.Done)
-        }),
-        trailing = { ShowHideButton(state.passwordVisible, onPasswordVisibleChange) },
-    )
-}
-
-/** Words rather than an eye icon, so the toggle explains itself. */
-@Composable
-private fun ShowHideButton(visible: Boolean, onChange: (Boolean) -> Unit) {
-    TextAction(
-        stringResource(if (visible) R.string.setup_hide else R.string.setup_show),
-        onClick = { onChange(!visible) },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        contentDescription = stringResource(
-            if (visible) R.string.setup_hide_password else R.string.setup_show_password,
-        ),
-    )
-}
-
 private val SignInError.message: Int
     get() = when (this) {
         SignInError.WrongPassword -> R.string.setup_error_password
@@ -188,29 +122,24 @@ private val SignInError.message: Int
 enum class SignInMethod { HomeAssistant, Password }
 
 enum class SignInError {
-    /** The server refused the username or the password. */
     WrongPassword,
 
     TooManyAttempts,
 
     AccountDisabled,
 
-    /** Any other failure: the server stopped answering, or the token could not be kept ([attempt]). */
     Unreachable,
 
-    /** It could not start, the page returned without a code, or completing the sign-in failed. */
     HomeAssistant,
 }
 
 @Immutable
 data class SignInUiState(
     val serverName: String,
-    /** Host only, without scheme or port: for display. */
     val serverAddress: String,
     val offersHomeAssistant: Boolean = false,
     val username: String = "",
     val password: String = "",
-    val passwordVisible: Boolean = false,
     val busy: SignInMethod? = null,
     val error: SignInError? = null,
 ) {

@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 class ChoiceRowTest {
     @get:Rule val compose = createComposeRule()
 
-    /** The What sheet's longest choice, chosen and not, above a short one for a one-line height. */
     private fun show(fontScale: Float) = compose.setContent {
         AmselTheme {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {

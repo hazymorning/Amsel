@@ -29,7 +29,6 @@ jobs:
           KEEP: ${{ inputs.keep }}
         run: |
           case "$KEEP" in ''|*[!0-9]*) echo "::error::keep must be a number, got '$KEEP'"; exit 1 ;; esac
-          # Read first: piped straight into the loop, a failed listing would read as "nothing to do".
           # A draft is not out yet, so the release before it stays.
           tags=$(gh release list --exclude-drafts --limit 1000 --json tagName,createdAt \
             --jq "sort_by(.createdAt) | reverse | .[$KEEP:] | .[].tagName")
@@ -73,7 +72,6 @@ jobs:
           echo "Deleted the Actions caches"
       - name: Workflow runs but the newest of each
         run: |
-          # This run is still going, so it is never among those listed as completed.
           runs=$(gh run list --limit 1000 --status completed --json databaseId,workflowName,createdAt \
             --jq 'group_by(.workflowName) | map(sort_by(.createdAt) | reverse | .[1:]) | flatten | .[].databaseId')
           while read -r run; do

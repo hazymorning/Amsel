@@ -8,20 +8,18 @@ import kotlinx.serialization.json.put
 
 public const val POPULAR_TRACKS: Int = 5
 
+private const val TOP_TRACKS = "music/artists/top_tracks"
 private val TOP_TRACKS_TIMEOUT = 10.seconds
 
 /**
- * `top_tracks` is the slow call, and empty for local files. From schema 92 the fallback, the
- * artist's first tracks, is asked at the same time; before it only when needed, as it then answers
- * every track. See docs/API-NOTES.md, "The artist page: where the time goes".
+ * `top_tracks` is slow, and empty for local files. From schema 92 the artist's first tracks are asked alongside; before
+ * it only when needed, as the server then answers every track.
  */
 public suspend fun MaApi.artistTopTracks(itemId: String, provider: String): List<MediaItem> {
     val paged = schema() >= Schema.LISTING_PAGING
     val own = suspend { artistTracks(itemId, provider) }
     val top = suspend {
-        orNullOnFailure {
-            firstTracks("music/artists/top_tracks", itemId, provider, paged, TOP_TRACKS_TIMEOUT)
-        }.orEmpty()
+        orNullOnFailure { firstTracks(TOP_TRACKS, itemId, provider, paged, TOP_TRACKS_TIMEOUT) }.orEmpty()
     }
     if (!paged) return top().ifEmpty { own() }
     // A failing fallback must not cancel the ranking; it is needed only when the ranking is empty.
@@ -32,7 +30,6 @@ public suspend fun MaApi.artistTopTracks(itemId: String, provider: String): List
     }
 }
 
-/** The artist's first [POPULAR_TRACKS] songs; for a library artist a database read. */
 public suspend fun MaApi.artistTracks(itemId: String, provider: String): List<MediaItem> =
     firstTracks("music/artists/artist_tracks", itemId, provider, schema() >= Schema.LISTING_PAGING)
 
@@ -43,7 +40,7 @@ private suspend fun MaApi.firstTracks(
     provider: String,
     paged: Boolean,
     timeout: Duration = MaSocket.CALL_TIMEOUT,
-): List<MediaItem> = list(command, MediaItem.serializer(), timeout) {
+): List<MediaItem> = items(command, timeout) {
     ids(itemId, provider)
     if (paged) put("limit", POPULAR_TRACKS)
 }.take(POPULAR_TRACKS)

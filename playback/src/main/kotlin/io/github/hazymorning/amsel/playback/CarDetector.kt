@@ -8,13 +8,11 @@ import androidx.media3.session.MediaSession
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Media3 knows a car by package name alone, which any app can take where the car's is not installed
- * and which a controller names itself before Android 13. So a car counts when Android trusts it or its
- * package is a system app under the controller's uid (Android Auto from Play on Android 9 is not).
+ * Media3 knows a car by package name alone, which any app can take. So a car counts when Android trusts it or its
+ * package is a system app under the controller's uid.
  */
 @OptIn(UnstableApi::class)
 class CarDetector(private val packages: PackageManager) {
-    /** Cached by uid: an app stays a system app, or not, while it is installed. */
     private val checked = ConcurrentHashMap<Int, Boolean>()
 
     fun isCar(controller: MediaSession.ControllerInfo): Boolean {
@@ -34,7 +32,6 @@ class CarDetector(private val packages: PackageManager) {
     }
 
     private companion object {
-        /** The packages Media3's isAutoCompanionController and isAutomotiveController check. */
         val NAMES = setOf(
             "com.google.android.projection.gearhead",
             "com.android.car.media",

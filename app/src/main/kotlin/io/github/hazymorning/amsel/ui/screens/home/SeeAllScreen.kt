@@ -25,6 +25,7 @@ import io.github.hazymorning.amsel.data.home.SectionSource
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.LocalAppActions
 import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.MediaRow
 import io.github.hazymorning.amsel.ui.components.MediaTile
@@ -50,14 +51,13 @@ fun SeeAllScreen(
     onBack: () -> Unit,
     onOpen: (MediaUi) -> Unit,
     onMore: (MediaUi) -> Unit,
-    modifier: Modifier = Modifier,
-    onRetry: () -> Unit = {},
-    named: String? = null,
+    onRetry: () -> Unit,
+    named: String?,
 ) {
     val title = named ?: stringResource(sectionTitle(state.option, state.fallback))
     val grid = rememberLazyGridState()
     val rows = rememberLazyListState()
-    MaterialScreen(modifier, bar = { PageTopBar(title, onBack) }) { insets ->
+    MaterialScreen(bar = { PageTopBar(title, onBack) }) { insets ->
         ScrollEdges(if (state.grid) grid else rows)
         val body = Modifier.fillMaxSize()
         val message = Modifier.fillMaxSize().padding(insets)
@@ -86,13 +86,7 @@ fun SeeAllScreen(
 
             state.loading -> SeeAllSkeleton(albums = state.grid, insets, body)
 
-            state.failure != null -> EmptyState(
-                R.drawable.ic_offline,
-                stringResource(state.failure),
-                message,
-                actionLabel = stringResource(R.string.retry),
-                onAction = onRetry,
-            )
+            state.failure != null -> FailedState(state.failure, onRetry, message)
 
             else -> EmptyState(state.option.source.glyph, stringResource(R.string.home_section_empty), message)
         }
@@ -115,14 +109,12 @@ private val SectionSource.glyph: Int
         SectionSource.Search -> R.drawable.ic_search
     }
 
-// No top padding: a row keeps its cover 8 dp under its own top. The last glyph ends [Space.ListEnd]
-// above the dock.
 @Composable
 private fun rowsPadding(insets: PaddingValues) =
     insets.plus(bottom = Space.ListEnd - rowGlyphBottom(RowLead.Cover, twoLines = true))
 
 @Composable
-private fun SeeAllSkeleton(albums: Boolean, insets: PaddingValues, modifier: Modifier = Modifier) {
+private fun SeeAllSkeleton(albums: Boolean, insets: PaddingValues, modifier: Modifier) {
     val loading = stringResource(R.string.loading)
     val quiet = modifier.clearAndSetSemantics { contentDescription = loading }
     if (albums) {
@@ -142,15 +134,8 @@ private fun SeeAllSkeleton(albums: Boolean, insets: PaddingValues, modifier: Mod
 
 private const val PLACEHOLDERS = 12
 
-/** [section]: the section of pins whose pins it lists, or the section whose row it lists. */
 @Composable
-fun SeeAllRoute(
-    navigator: Navigator,
-    option: SectionOption,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    section: String? = null,
-) {
+fun SeeAllRoute(navigator: Navigator, option: SectionOption, title: String?, section: String?) {
     val graph = LocalContext.current.graph
     val viewModel = viewModel {
         val home = graph.data.home
@@ -173,9 +158,7 @@ fun SeeAllRoute(
         onMore = { actions.more(ActionTarget.Media(it)) },
         onRetry = rememberRetry(viewModel::retry),
         named = title,
-        modifier = modifier,
     )
 }
 
-// More than anyone scrolls through from Home.
 private const val SEE_ALL = 500

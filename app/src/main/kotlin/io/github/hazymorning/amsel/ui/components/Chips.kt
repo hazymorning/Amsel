@@ -9,7 +9,6 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +29,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,12 +51,8 @@ private val ChipReach = (Sizes.TouchTarget - Sizes.ChipHeight) / 2
 
 private val ChipPadding = 16.dp
 
-/**
- * The fill alone marks the selection: an outline or a tick would only repeat it. The layout is the
- * visible chip; the 48 dp target overhangs it vertically.
- */
 @Composable
-fun ChoiceChip(selected: Boolean, onClick: () -> Unit, label: String, role: Role, modifier: Modifier = Modifier) {
+fun ChoiceChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.titleSmall
     val fill by animateColorAsState(
@@ -76,9 +70,9 @@ fun ChoiceChip(selected: Boolean, onClick: () -> Unit, label: String, role: Role
                 selected,
                 interactionSource = touch,
                 indication = null,
-                role = role,
+                role = Role.Tab,
                 onClick = {
-                    if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    if (!selected) haptics.tick()
                     onClick()
                 },
             )
@@ -100,7 +94,6 @@ fun ChoiceChip(selected: Boolean, onClick: () -> Unit, label: String, role: Role
     }
 }
 
-/** Shared by rows that show the same choice (a header repeated on each page), so they scroll as one. */
 @Stable
 class ChipRowState internal constructor(internal val scroll: ScrollState) {
     internal var shown = -1
@@ -112,32 +105,23 @@ fun rememberChipRowState(): ChipRowState {
     return remember(scroll) { ChipRowState(scroll) }
 }
 
-/**
- * The first chip's edge, not its label, sits on the margin, so a selected fill never reaches past it.
- * Whenever [selected] changes, by a tap or by a swipe between pages, the row centres that chip.
- */
 @Composable
 fun <T> ChoiceChipRow(
     options: List<T>,
     selected: T,
     onSelect: (T) -> Unit,
     label: @Composable (T) -> String,
-    /** [Role.Tab] when the choice switches the content below, [Role.RadioButton] for a setting's values. */
-    role: Role,
     modifier: Modifier = Modifier,
     state: ChipRowState = rememberChipRowState(),
 ) {
     val scroll = state.scroll
-    // Plain map, not state: read only in the effect below, never in composition.
     val middles = remember { mutableMapOf<Int, Int>() }
     val chosen = options.indexOf(selected)
     val still = LocalReducedMotion.current
     LaunchedEffect(chosen) {
-        // Wait a frame, so onPlaced has recorded the chips' positions.
         withFrameNanos {}
         val middle = middles[chosen] ?: return@LaunchedEffect
         val target = (middle - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue)
-        // Jump on first display; animate later changes unless motion is reduced.
         if (state.shown >= 0 && !still) scroll.animateScrollTo(target, Motion.spatial()) else scroll.scrollTo(target)
         state.shown = chosen
     }
@@ -147,7 +131,7 @@ fun <T> ChoiceChipRow(
             .fadingEdges(scroll)
             .horizontalScroll(scroll)
             .selectableGroup()
-            .padding(PaddingValues(horizontal = Keyline.Margin)),
+            .padding(horizontal = Keyline.Margin),
         horizontalArrangement = Arrangement.spacedBy(Space.Part),
     ) {
         options.forEachIndexed { index, option ->
@@ -155,37 +139,24 @@ fun <T> ChoiceChipRow(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = label(option),
-                role = role,
                 modifier = Modifier.onPlaced {
-                    middles[index] =
-                        (it.positionInParent().x + it.size.width / 2f).roundToInt()
+                    middles[index] = (it.positionInParent().x + it.size.width / 2f).roundToInt()
                 },
             )
         }
     }
 }
 
-/** [contentDescription], if given, names the setting and its value ("Show as: Grid"). */
 @Composable
-fun DropdownChip(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
+fun DropdownChip(label: String, onClick: () -> Unit, modifier: Modifier, contentDescription: String?) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge
-    val described = if (contentDescription != null) {
-        Modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        Modifier
-    }
     val touch = remember { MutableInteractionSource() }
     Row(
         modifier
             .overhang(top = DropdownReach, bottom = DropdownReach)
             .clickable(touch, indication = null, role = Role.DropdownList, onClick = onClick)
-            .then(described)
+            .semantics { contentDescription?.let { this.contentDescription = it } }
             .padding(vertical = DropdownReach)
             .indication(touch, rememberPress(Shapes.Pill))
             .heightIn(min = DropdownHeight)

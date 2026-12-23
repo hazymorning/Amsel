@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- updatePeriodMillis 0: WidgetController pushes every redraw. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="io.github.hazymorning.amsel.widget.WidgetSetupActivity"

@@ -30,7 +30,6 @@ class HomeAssistantPageTest {
     }
 
     @Test fun theEndOfTheStepDestroysThePage() {
-        // The waiting spinner animates forever, so frames advance only by hand.
         compose.mainClock.autoAdvance = false
         compose.setContent {
             if (signingIn) HomeAssistantSignIn(URL, onCode = {}, onFailed = {}, onClose = {}, plainHttp = { true })

@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.playback
 
 import io.github.hazymorning.amsel.api.MaException
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.data.CurrentItemStatus
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
@@ -11,47 +12,42 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Each seek costs the server a new stream and starts playback (docs/API-NOTES.md, "A seek starts
- * playback"): one goes out at a time, taps within [SETTLE_MS] become one, and none while paused. The
- * server overruns a pause asked during a start ("A pause or a stop"), so it is sent again after it.
+ * Each seek costs the server a new stream and starts playback: one goes out at a time, taps within [SETTLE_MS] become
+ * one, and none while paused. The server overruns a pause asked during a start, so it is sent again after it.
  */
 internal class SeekController(
     private val queueId: String,
     private val seeks: SeekTracker,
     private val scope: CoroutineScope,
     private val elapsedRealtime: () -> Long,
-    /** Returns once the server has answered. */
     private val seekOnServer: suspend (seconds: Int) -> Unit,
     private val pauseOnServer: suspend () -> Unit,
-    private val onFailed: (error: Exception, retry: () -> Unit) -> Unit,
+    private val onFailed: (error: MaException, retry: () -> Unit) -> Unit,
 ) {
-    private class Waiting(
+    private class Seek(
         val seconds: Int,
         val dueAtMs: Long,
-        /** The place and its SeekTracker ticket; null for another source's seek. */
         val shown: Pair<ItemPosition, Long>?,
         /** A play from the paused position, which is set again should the seek fail. */
-        val fromParked: Boolean = false,
+        val fromPaused: Boolean = false,
         /** The speaker is only starting the item: it may not report holding it yet. */
         val starting: Boolean = false,
     ) {
-        /** Done once it was answered, failed, or gave way to another. */
         val done = CompletableDeferred<Unit>()
     }
 
-    private var waiting: Waiting? = null
+    private var waiting: Seek? = null
     private var worker: Job? = null
 
-    /** Sent and not answered yet. */
-    private var flight: Waiting? = null
+    private var sent: Seek? = null
 
     /** Plays, skips and picks sent here and not answered yet. */
-    private var plays = 0
+    private var unansweredStarts = 0
 
     /** A pause came while a start was unanswered: it is sent again once that is answered. */
-    private var pauseOnLanding = false
+    private var pauseAgain = false
 
-    /** The last play or pause asked here: for [WISH_MS] it counts over the speaker's slower report. */
+    /** The last play or pause asked here: for [WANTED_MS] it counts over the speaker's slower report. */
     private var wantsPlay: Boolean? = null
     private var wantedAtMs = 0L
 
@@ -61,7 +57,7 @@ internal class SeekController(
             val settleMs = if (step) SETTLE_MS else 0
             val currentItemStatus = seeks.currentItemStatus(queueId)
             val place = currentItemStatus?.let { ItemPosition(it.uri, seconds.toDouble()) }
-            if (currentItemStatus == null || place == null || plays(currentItemStatus)) {
+            if (currentItemStatus == null || place == null || isPlaying(currentItemStatus)) {
                 startSeek(place, seconds, settleMs)
             } else {
                 waiting = null
@@ -70,12 +66,10 @@ internal class SeekController(
         }
     }
 
-    /** For an item the speaker is starting; if paused since, the place becomes the paused position. */
+    /** If paused since, the place becomes the paused position. */
     fun seekIn(place: ItemPosition) {
         synchronized(this) {
-            if (wantsPlay ==
-                false
-            ) {
+            if (wantsPlay == false) {
                 seeks.setPausedPosition(queueId, place)
             } else {
                 startSeek(place, place.seconds.toInt(), starting = true)
@@ -89,32 +83,32 @@ internal class SeekController(
             starting()
             val pausedPosition = seeks.pausedPosition(queueId) ?: return@synchronized null
             // A book or an episode never starts at 0, which the server takes as "resume".
-            startSeek(pausedPosition, pausedPosition.seconds.toInt().coerceAtLeast(1), fromParked = true)
+            startSeek(pausedPosition, pausedPosition.seconds.toInt().coerceAtLeast(1), fromPaused = true)
         }
-        if (seek == null) starts(plain) else seek.done.await()
+        if (seek == null) sendStart(plain) else seek.done.await()
     }
 
     /** A waiting seek belonged to the item being left, so it is dropped. */
     suspend fun skip(send: suspend () -> Unit) {
-        dropped()
+        dropWaiting()
         starting()
-        starts(send)
+        sendStart(send)
     }
 
     /** Playback is starting by other means, or was asked again: a pause waiting for a start is dropped. */
     fun starting() {
         synchronized(this) {
-            wish(true)
-            pauseOnLanding = false
+            rememberWanted(true)
+            pauseAgain = false
         }
     }
 
-    private suspend fun starts(send: suspend () -> Unit) {
-        synchronized(this) { plays++ }
+    private suspend fun sendStart(send: suspend () -> Unit) {
+        synchronized(this) { unansweredStarts++ }
         try {
             send()
         } finally {
-            synchronized(this) { plays-- }
+            synchronized(this) { unansweredStarts-- }
         }
         streamStarted()
     }
@@ -124,25 +118,23 @@ internal class SeekController(
         if (synchronized(this) { pauseDueNow() }) pauseAfterStart()
     }
 
-    /** Call with the lock held. */
     private fun pauseDueNow(): Boolean {
-        if (flight != null || waiting != null || plays > 0) return false
-        return pauseOnLanding.also { pauseOnLanding = false }
+        if (sent != null || waiting != null || unansweredStarts > 0) return false
+        return pauseAgain.also { pauseAgain = false }
     }
 
     /**
-     * The latest seek's place becomes the paused position; one not sent yet waits for the next play.
-     * A seek or a play still unanswered, here or elsewhere ([starting]), restarts the stream: the pause
-     * is sent again after it.
+     * The latest seek's place becomes the paused position. A seek or a play still unanswered restarts the stream: the
+     * pause is sent again after it.
      */
-    fun paused(starting: Boolean = false) {
+    fun paused(starting: Boolean) {
         synchronized(this) {
-            wish(false)
-            pauseOnLanding = starting || flight != null || plays > 0
+            rememberWanted(false)
+            pauseAgain = starting || sent != null || unansweredStarts > 0
             val unsent = waiting
             waiting = null
             unsent?.done?.complete(Unit)
-            val latest = unsent ?: flight ?: return
+            val latest = unsent ?: sent ?: return
             latest.shown?.let { (place, _) ->
                 seeks.setPausedPosition(queueId, ItemPosition(place.uri, latest.seconds.toDouble()))
             }
@@ -150,7 +142,7 @@ internal class SeekController(
     }
 
     /** Another item is coming: a waiting seek belonged to this one and fails. */
-    fun dropped() {
+    fun dropWaiting() {
         synchronized(this) {
             val unsent = waiting ?: return
             waiting = null
@@ -163,34 +155,34 @@ internal class SeekController(
         place: ItemPosition?,
         seconds: Int,
         settleMs: Long = 0,
-        fromParked: Boolean = false,
+        fromPaused: Boolean = false,
         starting: Boolean = false,
-    ): Waiting {
-        pauseOnLanding = false
+    ): Seek {
+        pauseAgain = false
         waiting?.done?.complete(Unit)
         val shown = place?.let { it to seeks.startSeek(queueId, it) }
-        val seek = Waiting(seconds, elapsedRealtime() + settleMs, shown, fromParked, starting)
+        val seek = Seek(seconds, elapsedRealtime() + settleMs, shown, fromPaused, starting)
         waiting = seek
         if (worker?.isActive != true) worker = scope.launch { run() }
         return seek
     }
 
-    private fun wish(play: Boolean) {
+    private fun rememberWanted(play: Boolean) {
         wantsPlay = play
         wantedAtMs = elapsedRealtime()
     }
 
-    private fun plays(currentItemStatus: CurrentItemStatus): Boolean =
-        wantsPlay?.takeIf { elapsedRealtime() - wantedAtMs < WISH_MS } ?: currentItemStatus.playing
+    private fun isPlaying(currentItemStatus: CurrentItemStatus): Boolean =
+        wantsPlay?.takeIf { elapsedRealtime() - wantedAtMs < WANTED_MS } ?: currentItemStatus.playing
 
     private suspend fun run() {
         while (true) {
-            val next = settled() ?: return
+            val next = nextDue() ?: return
             send(next)
         }
     }
 
-    private suspend fun settled(): Waiting? {
+    private suspend fun nextDue(): Seek? {
         while (true) {
             val wait = synchronized(this) {
                 val next = waiting
@@ -203,32 +195,25 @@ internal class SeekController(
                 waiting = null
                 // A seek made on an item that has since ended belongs to that item.
                 val shown = next.shown
-                val own = next.starting || next.fromParked
+                val own = next.starting || next.fromPaused
                 if (shown != null && !own && seeks.currentItemStatus(queueId)?.uri != shown.first.uri) {
                     seeks.failed(queueId, shown.second)
                     next.done.complete(Unit)
                     return@synchronized 0L
                 }
-                flight = next
+                sent = next
                 return next
             }
             delay(wait)
         }
     }
 
-    private suspend fun send(seek: Waiting) {
+    private suspend fun send(seek: Seek) {
         val (place, ticket) = seek.shown ?: (null to null)
         if (ticket != null) seeks.sent(queueId, ticket)
-        val error = try {
-            seekOnServer(seek.seconds)
-            null
-        } catch (e: MaException) {
-            e
-        } catch (e: PhoneNotReadyException) {
-            e
-        }
+        val error = failureOf { seekOnServer(seek.seconds) }
         val (latest, pause) = synchronized(this) {
-            flight = null
+            sent = null
             (waiting == null) to pauseDueNow()
         }
         when {
@@ -237,10 +222,9 @@ internal class SeekController(
                 if (pause) pauseAfterStart()
             }
 
-            // Reported only when no newer seek waits; otherwise the failure changes nothing shown.
             latest -> {
                 if (ticket != null) seeks.failed(queueId, ticket)
-                if (seek.fromParked && place != null) seeks.setPausedPosition(queueId, place)
+                if (seek.fromPaused && place != null) seeks.setPausedPosition(queueId, place)
                 onFailed(error) { retry(seek) }
             }
         }
@@ -255,14 +239,14 @@ internal class SeekController(
         }
     }
 
-    private fun retry(seek: Waiting) {
-        if (seek.fromParked) scope.launch { play {} } else seek(seek.seconds, step = false)
+    private fun retry(seek: Seek) {
+        if (seek.fromPaused) scope.launch { play {} } else seek(seek.seconds, step = false)
     }
 
     companion object {
         /** Taps closer than this become one seek. */
         const val SETTLE_MS = 600L
 
-        const val WISH_MS = 5_000L
+        const val WANTED_MS = 5_000L
     }
 }

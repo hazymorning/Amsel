@@ -7,13 +7,23 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
+import io.github.hazymorning.amsel.data.PrefsStore
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -23,12 +33,11 @@ class SettingsRowsTest {
 
     private var signedOut = 0
 
-    private fun show(user: String) = compose.setContent {
+    private fun show(user: String, save: SaveSetting = {}) = compose.setContent {
         AmselTheme {
-            SettingsScreen(
+            TestSettings(
                 SettingsUiState(userName = user, serverName = "Home", serverAddress = "192.168.1.20", appVersion = "1"),
-                onBack = {},
-                onOpenWebUi = {},
+                save = save,
                 onSignOut = { signedOut++ },
             )
         }
@@ -36,17 +45,31 @@ class SettingsRowsTest {
 
     private fun bounds(text: String): DpRect = compose.onNodeWithText(text, useUnmergedTree = true).getBoundsInRoot()
 
-    @Test fun signOutStandsBesideAnAccountWhoseWordsFit() {
-        show("Anna")
-        val name = bounds("Signed in as Anna")
-        val button = bounds("Sign out")
-        assertTrue("beside", button.left > name.right && button.top < name.bottom)
+    private fun signOutAsksFirst() {
         compose.onNodeWithText("Sign out").performClick()
         assertEquals(0, signedOut)
         compose.onNodeWithText("Sign out?").assertExists()
         compose.onAllNodesWithText("Sign out").onLast().performClick()
         compose.waitForIdle()
         assertEquals(1, signedOut)
+    }
+
+    @Test fun aTapOnTheSwitchStopsHomeAskingBeforePlaying() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = PrefsStore(RuntimeEnvironment.getApplication(), scope)
+        show("Anna", save = { write -> runBlocking { store.write() } })
+        assertEquals(true, withTimeout(5_000) { store.prefs.filterNotNull().first() }.askBeforePlaying)
+        compose.onNodeWithText("Ask before playing").performClick()
+        withTimeout(5_000) { store.prefs.first { it?.askBeforePlaying == false } }
+        scope.cancel()
+    }
+
+    @Test fun signOutStandsBesideAnAccountWhoseWordsFit() {
+        show("Anna")
+        val name = bounds("Signed in as Anna")
+        val button = bounds("Sign out")
+        assertTrue("beside", button.left > name.right && button.top < name.bottom)
+        signOutAsksFirst()
     }
 
     @Test fun signOutTakesARowOfItsOwnRatherThanBreakAWordOfTheAccount() {
@@ -56,11 +79,6 @@ class SettingsRowsTest {
         val button = bounds("Sign out")
         assertTrue("under", button.top > name.bottom)
         assertEquals("from the row's start", name.left.value, button.left.value, 1f)
-        compose.onNodeWithText("Sign out").performClick()
-        assertEquals(0, signedOut)
-        compose.onNodeWithText("Sign out?").assertExists()
-        compose.onAllNodesWithText("Sign out").onLast().performClick()
-        compose.waitForIdle()
-        assertEquals(1, signedOut)
+        signOutAsksFirst()
     }
 }

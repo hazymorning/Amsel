@@ -4,8 +4,8 @@ import io.github.hazymorning.amsel.api.FavoriteUpdate
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaEvent
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaItem
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.api.itemByUri
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.setFavorite
@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// The server never updates a queued item after a like (docs/API-NOTES.md, "Queue fields used"), so
-// the playing item is read again ([refresh]) and events keep each item read here current.
+// The server never updates a queued item after a like, so the playing item is read again and events keep each item read
+// here current.
 class FavoritesRepository(
     private val api: MaApi,
     private val library: LibraryRepository,
@@ -34,14 +34,12 @@ class FavoritesRepository(
 ) {
     private val _known = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
-    /** Keyed by the uri each item was read or changed under. */
     val known: StateFlow<Map<String, Boolean>> = _known.asStateFlow()
 
-    // Service uri to library uri: the server announces a like under the library uri, while a queue
-    // names the song by the music service it plays from.
+    // The server announces a like under the library uri, while a queue names the song by the music service it plays
+    // from.
     private val libraryUris = ConcurrentHashMap<String, String>()
 
-    // Bumped on every change, so a read that started before it cannot overwrite it.
     private val changes = AtomicLong()
 
     init {
@@ -55,7 +53,7 @@ class FavoritesRepository(
                         apply(it.uri, it.favorite == true)
                     }
 
-                    // 2.10 announces a like here; 2.11 sends null (docs/API-NOTES.md, "Events").
+                    // 2.10 announces a like here; 2.11 sends null.
                     "media_item_updated" -> event.objectId?.takeIf(::followed)?.let { uri ->
                         event.decode(MediaItem.serializer())?.favorite?.let { apply(uri, it) }
                     }
@@ -81,14 +79,8 @@ class FavoritesRepository(
         _known.update { it + (uri to favorite) }
         scope.launch {
             library.setFavoriteLocally(uri, favorite)
-            val failure = try {
-                api.setFavorite(item, favorite)
-                return@launch
-            } catch (e: MaException) {
-                e
-            }
+            val failure = failureOf { api.setFavorite(item, favorite) } ?: return@launch
             changes.incrementAndGet()
-            // Reverted, unless a later tap has changed it since.
             _known.update { known ->
                 when {
                     known[uri] != favorite -> known
@@ -101,7 +93,6 @@ class FavoritesRepository(
         }
     }
 
-    // Only items read or changed here: the library index applies the events itself.
     private fun followed(uri: String): Boolean = uri in _known.value || libraryUris.containsValue(uri)
 
     private fun apply(uri: String, favorite: Boolean) {

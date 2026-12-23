@@ -15,7 +15,6 @@ class WidgetFadeTest {
     private fun Bitmap.alphaAt(x: Float, y: Float) =
         Color.alpha(getPixel((x * (width - 1)).toInt(), (y * (height - 1)).toInt()))
 
-    /** Nearly solid at the words' corner, easing over the whole widget to a trace at the far one. */
     @Test fun theColourCrossesTheWholeWidgetFromTheWordsCorner() {
         val mask = WidgetFade(fromRight = false, fromBottom = false).mask()
         val near = mask.alphaAt(0f, 0f)

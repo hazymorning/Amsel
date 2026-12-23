@@ -41,7 +41,6 @@ class WidgetCssTest {
         val written = listOf(
             "", "#ab", "#abcde", "#ggg", "rgb(1, 2)", "rgb(1 2 3 4)", "rgb(1, 2, 3, 4, 5)", "rgb(1f, 2, 3)",
             "rgb(0x10, 2, 3)", "rgb(Infinity, 2, 3)", "rgb(1e99, 2, 3)", "hsl(1x 2% 3%)", "url(x)", "bluish", "12px",
-            // Finite as written, beyond a float once turned into degrees.
             "hsl(1e38turn 100% 50%)", "hsl(3e37rad 100% 50%)",
         )
         for (value in written) assertNull(value, cssColor(value))
@@ -128,9 +127,9 @@ class WidgetCssTest {
     @Test fun amselsOwnSheetHoldsAmselsColours() {
         val css = WidgetCss.parse(WidgetCss.Amsel)
         assertEquals(emptyList<CssProblem>(), css.problems)
-        assertEquals(Day.Background.toArgb(), css.day(InkRole.Ground))
-        assertEquals(Night.Ink.toArgb(), css.night(InkRole.Words))
-        assertEquals(Night.Secondary.toArgb(), css.night(InkRole.Quiet))
+        assertEquals(Day.background.toArgb(), css.day(InkRole.Ground))
+        assertEquals(Night.ink.toArgb(), css.night(InkRole.Words))
+        assertEquals(Night.secondary.toArgb(), css.night(InkRole.Quiet))
     }
 
     @Test fun theNightTakesWhatTheDarkSchemeSets() {
@@ -360,7 +359,6 @@ class WidgetCssTest {
         }
     }
 
-    /** Sheets as a hand might write them, numbers at the edges of a float: none may throw or tell a line it lacks. */
     @Test(timeout = 20_000)
     fun noSheetThrows() {
         val random = Random(SEED)
@@ -372,19 +370,15 @@ class WidgetCssTest {
         }
     }
 
-    /** Each as long as a sheet may be, and each as costly as its kind can make it. */
     @Test(timeout = 5_000)
     fun theCostliestSheetsReadInTime() {
         val many = WidgetCss.MAX_LENGTH / 16
         val fallbacks = "var(--y, ".repeat(8) + "red" + ")".repeat(8)
         fun root(each: (Int) -> String) = ":root { " + (1..many).joinToString(" ", transform = each) + " }\n"
         val sheets = listOf(
-            // A chain of custom properties far deeper than they are followed.
             root { "--v$it: var(--v${it + 1});" } + ".widget { color: var(--v1) }",
-            // Each twice the one before, until too long.
             root { "--v$it: var(--v${it - 1}) var(--v${it - 1});" } + ":root { --v0: #fff }\n" +
                 ".widget { color: var(--v9) }",
-            // Fallbacks as deep as they are read, over and over.
             root { "--x$it: $fallbacks;" } + ".widget { color: var(--x1) }",
             ".widget { color: " + "var(--none,)".repeat(many) + " }",
         )
@@ -413,7 +407,6 @@ class WidgetCssTest {
         else -> "var(--" + FuzzedNames.random(this) + (if (nextBoolean()) ", " + value(depth + 1) else "") + ")"
     }
 
-    /** A colour in a mix, perhaps with a share before or after it. */
     private fun Random.share(depth: Int): String {
         val share = number() + "%"
         return when (nextInt(3)) {
@@ -423,7 +416,6 @@ class WidgetCssTest {
         }
     }
 
-    /** Three arguments and perhaps an alpha, the first in one of [units], written either way CSS writes them. */
     private fun Random.arguments(vararg units: String): String {
         val first = number() + units.random(this)
         val rest = List(2 + nextInt(2)) { number() + listOf("", "%").random(this) }

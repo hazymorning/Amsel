@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.sample.PlayerSample
+import io.github.hazymorning.amsel.ui.NoDockActions
+import io.github.hazymorning.amsel.ui.navigation.DockControl
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -25,17 +27,17 @@ class DockCardTest {
     @Test fun whatPlaysStandsOnTheMargin() {
         val playing = PlayerSample.nowPlaying
         compose.setContent {
-            AmselTheme { Dock(playing, playing.speaker, onOpen = {}, onControl = {}, onSpeaker = {}) {} }
+            AmselTheme {
+                Dock(playing, playing.speaker, DockControl.Default.visible, NoDockActions, covered = false) {}
+            }
         }
         val dock = compose.onRoot().getUnclippedBoundsInRoot()
-        // Play is centred on the row, which is the cover's middle.
         val button = compose.onNode(hasContentDescription("Pause").or(hasContentDescription("Play")))
             .getUnclippedBoundsInRoot()
         val coverMiddle = Keyline.Margin + Sizes.DockArt / 2
         assertEquals(coverMiddle.value, ((button.top + button.bottom) / 2 - dock.top).value, HALF_A_PIXEL)
         val next = compose.onNode(hasContentDescription("Next")).getUnclippedBoundsInRoot()
         val inkEnd = (next.left + next.right) / 2 + glyphWidth(R.drawable.ic_skip_next) / 2
-        // The controls end 40 dp in from the screen's edge, within thumb reach, not on the margin.
         assertEquals(40f, (dock.right - inkEnd).value, 1.dp.value)
     }
 }

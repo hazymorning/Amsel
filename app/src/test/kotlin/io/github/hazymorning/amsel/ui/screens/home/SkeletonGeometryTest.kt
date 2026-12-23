@@ -42,7 +42,6 @@ class SkeletonGeometryTest(private val fontScale: Float) {
 
     @Before fun setFontScale() = RuntimeEnvironment.setFontScale(fontScale)
 
-    // One-line titles, as most are: a two-line title makes its card row taller than the skeleton's.
     private fun section(
         layout: SectionLayout,
         count: Int,
@@ -51,8 +50,10 @@ class SkeletonGeometryTest(private val fontScale: Float) {
     ) = SectionUi("s", option, layout, items.take(count))
 
     private fun assertSameHeight(section: SectionUi) = assertSameHeight(
-        content = { SectionContent(section, onOpen = {}, onMore = {}, modifier = it) },
-        skeleton = { SectionSkeleton(section.copy(items = emptyList(), loading = true), it) },
+        content = {
+            Box(it) { SectionContent(section, onOpen = {}, onMore = {}, onResume = {}, itemActions = emptyList()) }
+        },
+        skeleton = { Box(it) { SectionSkeleton(section.copy(items = emptyList(), loading = true)) } },
     )
 
     @Test fun grid() = assertSameHeight(section(SectionLayout.Grid, 4))
@@ -83,13 +84,11 @@ class SkeletonGeometryTest(private val fontScale: Float) {
         compose.setContent {
             AmselTheme(mode = ThemeMode.Light) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    // A box per block, so the bounds include the space a row keeps under its band.
                     Box(Modifier.testTag("content")) { content(Modifier) }
                     Box(Modifier.testTag("skeleton")) { skeleton(Modifier) }
                 }
             }
         }
-        // Rows round their text to whole pixels; over a few rows at 200% that adds up to about a dp.
         assertEquals(height("content").value, height("skeleton").value, 2f)
     }
 

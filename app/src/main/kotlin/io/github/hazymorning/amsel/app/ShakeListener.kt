@@ -6,9 +6,18 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 import kotlin.math.sqrt
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+
+internal fun SensorManager.shakes(): Flow<Unit> = callbackFlow {
+    val listener = ShakeListener { trySend(Unit) }
+    registerListener(listener, getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_UI)
+    awaitClose { unregisterListener(listener) }
+}
 
 // Several shakes in a row, so a single bump in a pocket does not count.
-internal class ShakeListener(private val onShake: () -> Unit) : SensorEventListener {
+private class ShakeListener(private val onShake: () -> Unit) : SensorEventListener {
     private var count = 0
     private var firstAt = 0L
     private var lastShake = 0L

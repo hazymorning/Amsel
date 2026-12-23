@@ -39,7 +39,6 @@ class ConnectsTest {
             SessionState.NeedsSetup,
             SessionState.Waiting(null),
             anna,
-            // Signed out.
             SessionState.NeedsSetup,
             SessionState.Waiting(null),
             SessionState.Offline("Home"),

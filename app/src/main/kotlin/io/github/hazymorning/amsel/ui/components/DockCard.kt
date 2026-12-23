@@ -19,23 +19,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.playback.R as PlaybackR
-import io.github.hazymorning.amsel.playback.SKIP_BACK_MS
-import io.github.hazymorning.amsel.playback.SKIP_FORWARD_MS
+import io.github.hazymorning.amsel.playback.skipBackText
+import io.github.hazymorning.amsel.playback.skipForwardText
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
-import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.byline
 import io.github.hazymorning.amsel.ui.model.sideSwipe
@@ -48,41 +44,32 @@ import io.github.hazymorning.amsel.ui.theme.dockLine
 
 private val Inset = Keyline.Margin
 
-/** The last control's glyph sits this far in from the screen edge, more than the margin: within thumb reach. */
 private val ControlsInset = Space.S10
 
 private val BeforePlay = Space.S6
 
-/** Also shown when nothing plays, so a speaker can be chosen before the first song. */
 @Composable
 internal fun PlayerCard(
     nowPlaying: NowPlayingUi?,
     speaker: SpeakerUi,
+    controls: List<DockControl>,
+    actions: DockActions,
     covered: Boolean,
-    onOpen: () -> Unit,
-    onControl: (PlayerControl) -> Unit,
-    onSpeaker: () -> Unit,
-    modifier: Modifier = Modifier,
-    controls: List<DockControl> = DockControl.Default.visible,
-    onDockControl: (DockControl) -> Unit = {},
-    onArrange: () -> Unit = {},
-    above: Dp = Inset,
-    below: Dp = Inset,
+    edges: PaddingValues,
+    modifier: Modifier,
 ) {
     val last = remember { mutableStateOf(nowPlaying) }
     SideEffect { if (nowPlaying != null) last.value = nowPlaying }
     val colors = MaterialTheme.colorScheme
-    // Covers use surfaceContainerLow as their background, this band's own tone: raise it a step.
     val raised = remember(colors) { colors.copy(surfaceContainerLow = colors.surfaceContainerHigh) }
     MaterialTheme(colorScheme = raised) {
         Box(modifier.fillMaxWidth()) {
             Crossfade(nowPlaying != null, animationSpec = Motion.effects(), label = "player") { playing ->
                 val shown = nowPlaying ?: last.value
-                val edges = PaddingValues(top = above, bottom = below)
                 if (playing && shown != null) {
-                    PlayerRow(shown, speaker, covered, onOpen, onControl, controls, onDockControl, onArrange, edges)
+                    PlayerRow(shown, speaker, controls, actions, covered, edges)
                 } else {
-                    IdleRow(speaker, onSpeaker, speakerButton = DockControl.Speaker in controls, edges)
+                    IdleRow(speaker, actions.playOn, speakerButton = DockControl.Speaker in controls, edges)
                 }
             }
         }
@@ -101,7 +88,7 @@ private fun IdleRow(speaker: SpeakerUi, onSpeaker: () -> Unit, speakerButton: Bo
             .clickable(
                 interactionSource = null,
                 indication = null,
-                onClickLabel = stringResource(R.string.dock_speaker),
+                onClickLabel = stringResource(R.string.speaker),
                 role = Role.Button,
                 onClick = onSpeaker,
             )
@@ -137,34 +124,21 @@ private fun IdleRow(speaker: SpeakerUi, onSpeaker: () -> Unit, speakerButton: Bo
 private fun PlayerRow(
     state: NowPlayingUi,
     speaker: SpeakerUi,
-    covered: Boolean,
-    onOpen: () -> Unit,
-    onControl: (PlayerControl) -> Unit,
     controls: List<DockControl>,
-    onDockControl: (DockControl) -> Unit,
-    onArrange: () -> Unit,
+    actions: DockActions,
+    covered: Boolean,
     edges: PaddingValues,
 ) {
     val openLabel = stringResource(R.string.open_now_playing)
-    val forwardSeconds = (SKIP_FORWARD_MS / 1000).toInt()
-    val backSeconds = (SKIP_BACK_MS / 1000).toInt()
-    val nextLabel = if (state.spoken) {
-        pluralStringResource(PlaybackR.plurals.forward_seconds, forwardSeconds, forwardSeconds)
-    } else {
-        stringResource(state.nextLabel)
-    }
-    val previousLabel = if (state.spoken) {
-        pluralStringResource(PlaybackR.plurals.back_seconds, backSeconds, backSeconds)
-    } else {
-        stringResource(state.previousLabel)
-    }
-    val skip: (Boolean) -> Unit = { forward -> onControl(sideSwipe(forward, state.spoken)) }
+    val resources = LocalResources.current
+    val nextLabel = if (state.spoken) resources.skipForwardText() else stringResource(state.nextLabel)
+    val previousLabel = if (state.spoken) resources.skipBackText() else stringResource(state.previousLabel)
+    val skip: (Boolean) -> Unit = { forward -> actions.control(sideSwipe(forward, state.spoken)) }
     val swipe = rememberSideSwipeState(
         state.key ?: state.title,
         enabled = if (state.spoken) state.canSeek else state.canSkip,
         onGo = skip,
     )
-    // The empty space beside the last control's glyph, so the glyph itself sits [ControlsInset] in.
     val endSpare = when (val end = controls.lastOrNull() ?: DockControl.PlayPause) {
         DockControl.PlayPause -> (Sizes.TouchTarget - PlayDisc) / 2
         DockControl.Next -> if (state.spoken) endReach(R.drawable.ic_skip_forward, PlayGlyph) else endReach(end.icon)
@@ -179,25 +153,19 @@ private fun PlayerRow(
                 null,
                 indication = null,
                 role = Role.Button,
-                onClick = onOpen,
+                onClick = actions.open,
                 onLongClickLabel = arrangeLabel,
-                onLongClick = onArrange,
+                onLongClick = actions.arrange,
             )
             .then(swipe.detect)
             .semantics {
                 onClick(label = openLabel) {
-                    onOpen()
+                    actions.open()
                     true
                 }
                 customActions = listOf(
-                    CustomAccessibilityAction(nextLabel) {
-                        skip(true)
-                        true
-                    },
-                    CustomAccessibilityAction(previousLabel) {
-                        skip(false)
-                        true
-                    },
+                    accessibilityAction(nextLabel) { skip(true) },
+                    accessibilityAction(previousLabel) { skip(false) },
                 )
             }
             .padding(edges)
@@ -214,11 +182,10 @@ private fun PlayerRow(
         Spacer(Modifier.width(Space.Sibling))
         PlayerWords(state, speaker, Modifier.weight(1f), song = swipe.follow, runs = !covered)
         Spacer(Modifier.width(BeforePlay))
-        controls.forEach { control -> DockButton(control, state, onControl, onDockControl) }
+        controls.forEach { control -> DockButton(control, state, actions) }
     }
 }
 
-/** [song] (the swipe's offset) moves only the song line: a skip changes the song, not the speaker. */
 @Composable
 private fun PlayerWords(state: NowPlayingUi, speaker: SpeakerUi, modifier: Modifier, song: Modifier, runs: Boolean) {
     val type = MaterialTheme.typography

@@ -21,8 +21,8 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
 
-    // FakeMaServer exposes its MockWebServer to the tests of :data, :playback and :app.
     testFixturesApi(libs.okhttp.mockwebserver)
+    testFixturesImplementation(libs.junit)
 
     testImplementation(libs.junit)
 }

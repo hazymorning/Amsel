@@ -1,15 +1,5 @@
 name: Release
 
-# A release is drafted when release/VERSION or release/NOTES.md changes on main, or by hand (Actions →
-# Release → Run workflow). This workflow builds and signs main's version and drafts the release here,
-# titled "Name • 1.1": the name is the first line of release/NOTES.md, and the release carries the rest
-# of it. Until it is published, every run drafts it anew, so its APK and notes are main's; a published
-# release stays as it is. Try its APK, then publish the draft. Then the workflow fills the Gradle cache
-# the next pull request's CI starts from.
-#
-# Two repository secrets sign it: AMSEL_SIGNING_KEY, the release key encrypted with
-# AMSEL_SIGNING_PASSWORD (AES-256, PBKDF2 600,000 iterations), in base64. See docs/RELEASING.md.
-
 on:
   push:
     branches: [main]
@@ -25,7 +15,6 @@ permissions:
 
 jobs:
   release:
-    # By hand too, only main's version is released: a working branch already carries its new VERSION.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -68,14 +57,11 @@ jobs:
             echo "::error::Add the AMSEL_SIGNING_KEY and AMSEL_SIGNING_PASSWORD repository secrets (docs/RELEASING.md)."
             exit 1
           fi
-          # keytool accepts only ASCII passwords, so the keystore uses an ASCII password derived
-          # from the secret (its SHA-256 in hex); the secret itself encrypts the key.
           storepass=$(printf '%s' "$AMSEL_SIGNING_PASSWORD" | sha256sum | cut -d' ' -f1)
           echo "::add-mask::$storepass"
           export AMSEL_STOREPASS="$storepass"
           jks="$RUNNER_TEMP/amsel-release.jks"
           trap 'rm -f "$jks"' EXIT
-          # A pasted secret may carry line breaks.
           printf '%s' "$AMSEL_SIGNING_KEY" | tr -d '[:space:]' | base64 -d \
             | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -out "$jks" -pass env:AMSEL_SIGNING_PASSWORD
           # Gradle and its plugins never see the secrets, only the derived passwords.
@@ -91,8 +77,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A draft, which the update check and Obtainium cannot see until it is published as the latest
-          # release. The notes are the notes, nothing added; the APK is the one file.
           tail -n +2 release/NOTES.md > notes.md
           # The draft before this one goes only now, once its successor is built; a published release never.
           if [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
@@ -100,10 +84,6 @@ jobs:
           fi
           gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md --draft
 
-  # A pull request can read main's caches and no others, and CI runs only on pull requests. So once a
-  # release is out, CI's checks run here on its tree only to fill the Gradle cache the next pull
-  # request starts from: the dependencies, Robolectric's Android and the build's outputs. They passed
-  # on the pull request already; a failure here fails nothing.
   caches:
     needs: release
     runs-on: ubuntu-latest

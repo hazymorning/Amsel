@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.data.wholeSeconds
 import io.github.hazymorning.amsel.ui.components.formatDuration
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.PlayerControl
@@ -14,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
-/** [chapter] counts from 1, as the chapter list shows it. */
 @Immutable
 @Serializable
 data class Bookmark(
@@ -38,7 +38,6 @@ class BookmarkStore(
 ) {
     private val store = JsonListStore(File(context.filesDir, "bookmarks.json"), Bookmark.serializer(), scope)
 
-    /** Newest first. */
     val all: StateFlow<List<Bookmark>> = store.items
 
     fun add(bookmark: Bookmark) = store.change { all -> (all + bookmark).sortedByDescending(Bookmark::createdAtMs) }
@@ -78,10 +77,7 @@ class BookmarkStore(
     }
 }
 
-/** "Chapter 4 · 1:02:13", or the time alone outside chapters. */
 fun Context.placeText(chapter: Int?, positionMs: Long): String = listOfNotNull(
-    chapter?.let { getString(R.string.bookmark_chapter, it) },
-    formatDuration((positionMs / MS_PER_SECOND).toInt()),
+    chapter?.let { getString(R.string.chapter, it) },
+    formatDuration(positionMs.wholeSeconds()),
 ).joinToString(DOT_SEPARATOR)
-
-private const val MS_PER_SECOND = 1000L

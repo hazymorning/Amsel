@@ -1,70 +1,73 @@
 package io.github.hazymorning.amsel.ui.screens.library
 
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.saveable.Saver
 
 @Stable
+internal sealed interface KindScrollState {
+    val state: ScrollableState
+    val index: Int
+    val offset: Int
+    val visibleItems: Int
+    val totalItems: Int
+
+    val progress: Float get() = index.toFloat() / (totalItems - visibleItems).coerceAtLeast(1)
+
+    fun requestScrollTo(index: Int, offset: Int)
+
+    suspend fun scrollTo(index: Int)
+
+    class Rows(override val state: LazyListState) : KindScrollState {
+        override val index get() = state.firstVisibleItemIndex
+        override val offset get() = state.firstVisibleItemScrollOffset
+        override val visibleItems get() = state.layoutInfo.visibleItemsInfo.size
+        override val totalItems get() = state.layoutInfo.totalItemsCount
+
+        override fun requestScrollTo(index: Int, offset: Int) = state.requestScrollToItem(index, offset)
+
+        override suspend fun scrollTo(index: Int) = state.scrollToItem(index)
+    }
+
+    class Covers(override val state: LazyGridState) : KindScrollState {
+        override val index get() = state.firstVisibleItemIndex
+        override val offset get() = state.firstVisibleItemScrollOffset
+        override val visibleItems get() = state.layoutInfo.visibleItemsInfo.size
+        override val totalItems get() = state.layoutInfo.totalItemsCount
+
+        override fun requestScrollTo(index: Int, offset: Int) = state.requestScrollToItem(index, offset)
+
+        override suspend fun scrollTo(index: Int) = state.scrollToItem(index)
+    }
+}
+
+@Stable
 internal class LibraryScrollPositions(private val saved: Map<String, List<Int>> = emptyMap()) {
-    private val lists = mutableMapOf<LibraryKind, LazyListState>()
-    private val grids = mutableMapOf<LibraryKind, LazyGridState>()
+    private val states = mutableMapOf<LibraryKind, KindScrollState>()
 
-    fun list(kind: LibraryKind): LazyListState = lists.getOrPut(kind) {
-        val (index, offset) = saved[kind.name].takeUnless { kind.covers } ?: TOP
-        LazyListState(index, offset)
+    operator fun get(kind: LibraryKind): KindScrollState = states.getOrPut(kind) {
+        val (index, offset) = saved[kind.name] ?: listOf(0, 0)
+        if (kind.covers) {
+            KindScrollState.Covers(LazyGridState(index, offset))
+        } else {
+            KindScrollState.Rows(LazyListState(index, offset))
+        }
     }
 
-    fun grid(kind: LibraryKind): LazyGridState = grids.getOrPut(kind) {
-        val (index, offset) = saved[kind.name].takeIf { kind.covers } ?: TOP
-        LazyGridState(index, offset)
-    }
-
-    /**
-     * Call before [to] replaces [from]: [to] opens at its first item, and a switch never shows or hides the
-     * header: with the header in view, [to] opens at the same offset, else just below its header.
-     */
     fun handOver(from: LibraryKind, to: LibraryKind) {
-        val (index, offset) = place(from)
-        if (index == 0) request(to, 0, offset) else request(to, 1, 0)
-    }
-
-    private fun place(kind: LibraryKind): Pair<Int, Int> = if (kind.covers) {
-        grid(kind).let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
-    } else {
-        list(kind).let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
-    }
-
-    private fun request(kind: LibraryKind, index: Int, offset: Int) = if (kind.covers) {
-        grid(kind).requestScrollToItem(index, offset)
-    } else {
-        list(kind).requestScrollToItem(index, offset)
-    }
-
-    private fun places(): HashMap<String, List<Int>> = HashMap<String, List<Int>>().apply {
-        putAll(saved)
-        lists.forEach { (kind, state) ->
-            if (!kind.covers) {
-                put(
-                    kind.name,
-                    arrayListOf(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset),
-                )
-            }
-        }
-        grids.forEach { (kind, state) ->
-            if (kind.covers) {
-                put(
-                    kind.name,
-                    arrayListOf(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset),
-                )
-            }
-        }
+        val left = get(from)
+        if (left.index == 0) get(to).requestScrollTo(0, left.offset) else get(to).requestScrollTo(1, 0)
     }
 
     companion object {
-        private val TOP = listOf(0, 0)
-
-        val Saver: Saver<LibraryScrollPositions, HashMap<String, List<Int>>> =
-            Saver(save = { it.places() }, restore = { LibraryScrollPositions(it) })
+        val Saver: Saver<LibraryScrollPositions, HashMap<String, List<Int>>> = Saver(
+            save = { positions ->
+                val now = positions.states.map { (kind, state) -> kind.name to arrayListOf(state.index, state.offset) }
+                HashMap(positions.saved + now)
+            },
+            restore = { LibraryScrollPositions(it) },
+        )
     }
 }

@@ -3,8 +3,6 @@ package io.github.hazymorning.amsel.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 
 /** Whatever the speaker plays, from its queue or an external source. */
 @Serializable
@@ -33,10 +31,7 @@ public data class Player(
     @SerialName("private") val isPrivate: Boolean = false,
     @SerialName("needs_setup") val needsSetup: Boolean = false,
     @SerialName("playback_state") val playbackState: String? = null,
-    /**
-     * False when its power control says off, a Home Assistant entity linked in Music Assistant too;
-     * its queue can still say playing. True when it has no power control.
-     */
+    /** False when its power control says off; its queue can still say playing. */
     val powered: Boolean? = null,
     @SerialName("volume_control") val volumeControl: String = "none",
     @SerialName("volume_level") val volumeLevel: Int? = null,
@@ -82,10 +77,12 @@ public data class Player(
 public fun Map<String, Player>.membersOf(leaderId: String): List<Player> =
     values.filter { it.syncedTo == leaderId && it.playerId != leaderId }
 
+public fun Map<String, Player>.withMembers(leaderId: String): List<Player> =
+    listOfNotNull(this[leaderId]) + membersOf(leaderId)
+
 /**
- * From the members' `synced_to`, reported one at a time seconds apart; the leader's list names a
- * speaker for 2 s after it left, and asking it to leave again is an error. See docs/API-NOTES.md,
- * "Player fields used".
+ * From the members' `synced_to`: the leader's list names a speaker for 2 s after it left, and asking it to leave again
+ * is an error.
  */
 public fun Map<String, Player>.syncGroups(): Map<String, Set<String>> = buildMap<String, MutableSet<String>> {
     for (member in this@syncGroups.values) {
@@ -131,23 +128,20 @@ public data class PlayerQueue(
     @SerialName("elapsed_time_last_updated") val elapsedTimeLastUpdated: Double? = null,
     /** The rate the position moves at: 1.0, or a book's or episode's speed set in Music Assistant. */
     @SerialName("playback_speed") val playbackSpeed: Double = 1.0,
-    @SerialName(
-        "current_item",
-    ) @Serializable(with = QueueItemOrNullSerializer::class) val currentItem: QueueItem? = null,
+    @SerialName("current_item") @Serializable(with = QueueItemOrNullSerializer::class)
+    val currentItem: QueueItem? = null,
     @SerialName("next_item") @Serializable(with = QueueItemOrNullSerializer::class) val nextItem: QueueItem? = null,
     @SerialName("extra_attributes") val extraAttributes: JsonObject? = null,
 ) {
     public val isPlaying: Boolean get() = state == PLAYING
 
     public val playActionInProgress: Boolean
-        get() = (extraAttributes?.get("play_action_in_progress") as? JsonPrimitive)?.booleanOrNull ?: false
+        get() = extraAttributes["play_action_in_progress"].flag()
 }
 
 public enum class QueueOption(public val api: String) {
     Replace("replace"),
-
     Next("next"),
-
     Add("add"),
 }
 

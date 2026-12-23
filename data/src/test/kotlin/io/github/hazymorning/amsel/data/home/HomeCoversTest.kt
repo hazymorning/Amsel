@@ -86,7 +86,7 @@ class HomeCoversTest {
                 }
             },
         ) { api: MaApi, fake ->
-            val library = LibraryRepository(db.dao(), api)
+            val library = LibraryRepository(db.dao(), api) { null }
             library.syncIfNeeded(info)
             block(ServerSectionLoader(api, { library }, { null }), fake)
         }

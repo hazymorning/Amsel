@@ -15,35 +15,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.search
 import io.github.hazymorning.amsel.app.ActionTarget
-import io.github.hazymorning.amsel.app.RecentItem
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.LocalAppActions
 import io.github.hazymorning.amsel.ui.LocalNewSearch
 import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.SearchField
 import io.github.hazymorning.amsel.ui.components.TabHeader
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.withTop
+import io.github.hazymorning.amsel.ui.model.FoundItem
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.rememberOpenItem
 import io.github.hazymorning.amsel.ui.rememberRetry
-import kotlinx.coroutines.flow.map
 
-/** A running search shows as a spinner in the field, so nothing below it moves; earlier results stay meanwhile. */
 @Composable
 fun SearchScreen(
     state: SearchUiState,
@@ -53,18 +50,15 @@ fun SearchScreen(
     onTrackMore: (TrackUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-    recent: List<RecentItem> = emptyList(),
+    recent: List<FoundItem> = emptyList(),
     onClearRecent: () -> Unit = {},
     focus: FocusRequester = remember { FocusRequester() },
-    /** Replaces the tab's title, for the widget picker. */
     bar: (@Composable BoxScope.() -> Unit)? = null,
-    /** Shown in place of recent items while the field is empty; the field then waits for a tap to focus. */
     browse: (@Composable (PaddingValues) -> Unit)? = null,
 ) {
-    MaterialScreen(modifier, bar = bar) { insets ->
+    MaterialScreen(bar = bar) { insets ->
         Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())) {
-            if (bar == null) TabHeader(stringResource(R.string.tab_search))
+            if (bar == null) TabHeader(stringResource(R.string.search))
             QueryField(state.query, busy = state.searching, onQueryChange, focus, typeAtOnce = browse == null)
             val results = state.results
             val rest = Modifier.fillMaxSize().padding(insets.withTop(0.dp))
@@ -78,13 +72,7 @@ fun SearchScreen(
                     RecentList(recent, state.playingKey, actions, onClearRecent, insets)
                 }
 
-                state.failure != null -> EmptyState(
-                    R.drawable.ic_offline,
-                    stringResource(state.failure),
-                    rest,
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = onRetry,
-                )
+                state.failure != null -> FailedState(state.failure, onRetry, rest)
 
                 results == null -> Unit
 
@@ -128,24 +116,14 @@ private fun QueryField(
 }
 
 @Composable
-fun SearchRoute(navigator: Navigator, modifier: Modifier = Modifier) {
+fun SearchRoute(navigator: Navigator) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val haptics = LocalHapticFeedback.current
-    val viewModel = viewModel {
-        SearchViewModel(
-            handle = createSavedStateHandle(),
-            search = { graph.data.session.api.search(it) },
-            mapper = graph.mapper,
-            playing = graph.playing.playingUri,
-            library = graph.data.library.everything.map { items -> items.map(graph.mapper::media) },
-        )
-    }
+    val viewModel = searchViewModel(graph)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recent by graph.recentSearches.items.collectAsStateWithLifecycle()
     val open = rememberOpenItem(navigator)
-    // A Search shortcut or link bumps LocalNewSearch: clear the field and focus it. answered starts at
-    // the current value, as Search shown for the first time is a new search already.
     val focus = remember { FocusRequester() }
     val asked = LocalNewSearch.current
     var answered by rememberSaveable { mutableIntStateOf(asked) }
@@ -156,7 +134,7 @@ fun SearchRoute(navigator: Navigator, modifier: Modifier = Modifier) {
         focus.requestFocus()
     }
     fun play(key: String, title: String) {
-        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        haptics.click()
         graph.playback.play(listOf(key), title = title)
     }
     SearchScreen(
@@ -173,7 +151,6 @@ fun SearchRoute(navigator: Navigator, modifier: Modifier = Modifier) {
         onTrackMore = { actions.more(ActionTarget.Track(it)) },
         onMore = { actions.more(ActionTarget.Media(it)) },
         onRetry = rememberRetry(viewModel::retry),
-        modifier = modifier,
         recent = recent,
         onClearRecent = graph.recentSearches::clear,
         focus = focus,

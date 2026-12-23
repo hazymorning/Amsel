@@ -28,13 +28,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Fixtures are recorded 2.11 server replies.
 @OptIn(ExperimentalCoroutinesApi::class)
 class ArtistViewModelTest {
     private val messages = MessageController(MutableStateFlow(true))
     private val mapper = UiMapper { null }
 
-    // Builds image URLs, as the app does once connected.
     private val drawn = UiMapper { ImageUrls(ServerAddress.parse("http://ma.local:8095") ?: error("address")) }
     private val playing = MutableStateFlow<String?>(null)
 
@@ -44,7 +42,7 @@ class ArtistViewModelTest {
 
     @Test fun `Retry on a page that was unavailable shows its skeleton again`() = runTest {
         val source = FakePageSource().apply { failure = MaCommandException("music/item_by_uri", 2, "not found") }
-        val vm = ArtistViewModel("library://artist/3", source, mapper, playing, messages)
+        val vm = ArtistViewModel("library://artist/3", source, mapper, playing, messages, flowOf(false))
         val state = watch(vm.state)
         assertTrue(state.value.showUnavailable)
 
@@ -62,7 +60,9 @@ class ArtistViewModelTest {
             tracks = list("music_artists_artist_tracks").take(5)
             albums = list("music_artists_artist_albums")
         }
-        val state = watch(ArtistViewModel("library://artist/3", source, mapper, playing, messages).state).value
+        val state = watch(
+            ArtistViewModel("library://artist/3", source, mapper, playing, messages, flowOf(false)).state,
+        ).value
         assertEquals("Aurora Tone", state.artist?.title)
         assertEquals(5, state.popular.size)
         assertEquals("First Light", state.subtitleOf(state.popular.first()))
@@ -77,7 +77,7 @@ class ArtistViewModelTest {
             tracks = list("music_artists_artist_tracks").take(5)
             albums = list("music_artists_artist_albums")
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         assertTrue(state.value.showUnavailable)
 
         source.failure = null
@@ -90,7 +90,7 @@ class ArtistViewModelTest {
     // Only a connection failure is retried by itself; a refusal is an answer.
     @Test fun `an artist the server refused waits for Retry`() = runTest {
         val source = FakePageSource().apply { failure = MaCommandException("music/item_by_uri", 2, "not found") }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         val asked = source.itemCalls
         source.connections.emit(Unit)
         assertEquals(asked, source.itemCalls)
@@ -99,7 +99,8 @@ class ArtistViewModelTest {
 
     @Test fun `an artist the server cannot find is unavailable`() = runTest {
         val source = FakePageSource().apply { failure = MaCommandException("music/item_by_uri", 2, "not found") }
-        val state = watch(ArtistViewModel("library://artist/99", source, mapper, playing, messages).state)
+        val state =
+            watch(ArtistViewModel("library://artist/99", source, mapper, playing, messages, flowOf(false)).state)
         assertTrue(state.value.showUnavailable)
         // The page says it in its own place, not in a message too.
         assertTrue(messages.pending.value.isEmpty())
@@ -111,7 +112,7 @@ class ArtistViewModelTest {
             tracks = list("music_artists_artist_tracks").take(5)
             albums = list("music_artists_artist_albums")
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         assertFalse(state.value.showUnavailable)
         assertEquals("Aurora Tone", state.value.artist?.title)
         assertEquals(listOf("Second Wind", "First Light"), state.value.albums.map { it.title })
@@ -126,7 +127,7 @@ class ArtistViewModelTest {
                 row("library://album/5", "album", "Second Wind", artist = ARTIST, year = 2023),
             )
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state).value
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state).value
         assertEquals("Aurora Tone", state.artist?.title)
         assertEquals(
             listOf("Second Wind" to "2023", "First Light" to "2021"),
@@ -145,7 +146,7 @@ class ArtistViewModelTest {
             tracks = list("music_artists_artist_tracks").take(5)
             albums = list("music_artists_artist_albums")
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         assertEquals(listOf("Second Wind", "First Light"), state.value.albums.map { it.title })
         assertEquals("Aurora Tone", state.value.artist?.title)
         assertTrue(state.value.popularPending)
@@ -160,7 +161,6 @@ class ArtistViewModelTest {
 
     private fun artist(id: Int, name: String) = MediaItem("$id", "library", name, "library://artist/$id", "artist")
 
-    // The page's artist, without a picture of its own.
     private val bare = MediaItem("3", "library", "Aurora Tone", ARTIST, "artist")
 
     private fun album(id: Int, year: Int?, cover: String, compilation: Boolean = false) = MediaItem(
@@ -270,7 +270,9 @@ class ArtistViewModelTest {
                 album(4, null, "c4"),
             )
         }
-        val art = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        val art = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         assertEquals(listOf("c3", "c1", "c4", "comp").map { "$IMAGES/$it" }, art?.quarters?.map { it.base })
     }
 
@@ -280,13 +282,17 @@ class ArtistViewModelTest {
             item = bare
             tracks = songs
         }
-        val art = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        val art = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         assertEquals("$IMAGES/${songs.first().cover?.proxyId}", art?.base)
         assertEquals(emptyList<Any>(), art?.quarters)
 
         source.tracks = emptyList()
         source.albums = listOf(album(1, 2020, "c1"))
-        val one = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        val one = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         assertEquals("$IMAGES/c1", one?.base)
         assertEquals(emptyList<Any>(), one?.quarters)
     }
@@ -297,7 +303,9 @@ class ArtistViewModelTest {
             item = bare
             tracks = songs
         }
-        val art = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        val art = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         val albums = songs.mapNotNull { it.album?.cover?.proxyId }.map { "$IMAGES/$it" }.toSet()
         val shown = art?.quarters?.map { it.base }.orEmpty().ifEmpty { listOfNotNull(art?.base) }
         assertTrue(shown.isNotEmpty() && shown.all { it in albums })
@@ -308,12 +316,16 @@ class ArtistViewModelTest {
             item = one("music_artists_get")
             albums = listOf(album(1, 2020, "c1"))
         }
-        val own = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        val own = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         assertEquals("$IMAGES/${one("music_artists_get").cover?.proxyId}", own?.base)
 
         source.item = bare
-        source.rows.value = row(ARTIST, "artist", "Aurora Tone").copy(albumCovers = "i1\ni2")
-        val held = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.artist?.art
+        source.rows.value = row(ARTIST, "artist", "Aurora Tone").copy(albumCovers = listOf("i1", "i2"))
+        val held = watch(
+            ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state,
+        ).value.artist?.art
         assertEquals("$IMAGES/i1", held?.base)
     }
 
@@ -324,7 +336,7 @@ class ArtistViewModelTest {
             item = bare
             albums = shelf
         }
-        val state = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state)
         assertEquals("$IMAGES/c2", state.value.artist?.art?.base)
 
         source.open()
@@ -346,7 +358,7 @@ class ArtistViewModelTest {
             albumRows = listOf(row("library://album/4", "album", "First Light", artist = ARTIST, year = 2021))
             failure = MaCommandException("music/item_by_uri", 2, "not found")
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         assertTrue(state.value.showUnavailable)
         assertTrue(state.value.albums.isEmpty())
     }

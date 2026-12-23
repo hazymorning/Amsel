@@ -18,32 +18,22 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.lineHeight
 import io.github.hazymorning.amsel.ui.theme.tabular
 
-/** Decide [twoLines] per list, not per row, so one guest artist does not change an album's rhythm. */
 @Composable
 fun TrackRow(
     track: TrackUi,
     lead: RowLead,
     onClick: () -> Unit,
     onMore: () -> Unit,
-    modifier: Modifier = Modifier,
-    playing: Boolean = false,
+    playing: Boolean,
     showAlbum: Boolean = false,
-    subtitle: String? = if (showAlbum &&
-        track.album != null
-    ) {
-        "${track.artist}$DOT_SEPARATOR${track.album}"
-    } else {
-        track.artist
-    },
+    subtitle: String? = listOfNotNull(track.artist, track.album.takeIf { showAlbum }).joinToString(DOT_SEPARATOR),
     twoLines: Boolean = subtitle != null,
-    /** The list's [numberLeadWidth], for [RowLead.Glyph]; unused beside a cover. */
     leadWidth: Dp = Sizes.Lead,
 ) {
     val hasSecond = twoLines && !subtitle.isNullOrBlank()
     ListRow(
         title = track.title,
         subtitle = subtitle,
-        modifier = modifier,
         lead = lead,
         twoLines = lead == RowLead.Cover || twoLines,
         playing = playing,
@@ -60,7 +50,6 @@ fun TrackRow(
     )
 }
 
-/** [onTitleLine] lifts the number to the title's line in a two-line row; the play bars replace it while playing. */
 @Composable
 internal fun TrackNumber(number: Int?, playing: Boolean, onTitleLine: Boolean) {
     val type = MaterialTheme.typography
@@ -74,7 +63,7 @@ internal fun TrackNumber(number: Int?, playing: Boolean, onTitleLine: Boolean) {
 }
 
 @Composable
-fun LeadNumber(text: String, modifier: Modifier = Modifier) {
+fun LeadNumber(text: String, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyMedium.tabular()
     Box(modifier) {
         Text(
@@ -86,11 +75,4 @@ fun LeadNumber(text: String, modifier: Modifier = Modifier) {
             modifier = Modifier.trimStartBearing(text, style),
         )
     }
-}
-
-fun formatDuration(totalSec: Int): String {
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }

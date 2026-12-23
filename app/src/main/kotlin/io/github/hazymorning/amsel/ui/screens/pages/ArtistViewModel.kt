@@ -9,6 +9,7 @@ import io.github.hazymorning.amsel.app.MessageController
 import io.github.hazymorning.amsel.app.retryWhileOpen
 import io.github.hazymorning.amsel.data.CachedPage
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
+import io.github.hazymorning.amsel.ui.WhileShown
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import io.github.hazymorning.amsel.ui.mapping.albumBesides
 import io.github.hazymorning.amsel.ui.model.ArtRef
@@ -16,116 +17,93 @@ import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
-/** [playing] is the URI playing on the current speaker, or starting there. */
 class ArtistViewModel(
     private val key: String,
     private val source: PageSource,
     private val mapper: UiMapper,
     playing: Flow<String?>,
     private val messages: MessageController,
-    private val similarOffered: Flow<Boolean> = flowOf(false),
+    private val similarOffered: Flow<Boolean>,
 ) : ViewModel() {
     private val page = MutableStateFlow(ArtistUiState(loading = true, popularLoading = true))
-    private var loading: Job? = null
-
-    // [pageCovers] of what the page lists, for an artist without a picture: the cached page's until the
-    // server's.
     private val covers = MutableStateFlow<ArtRef?>(null)
-
-    val state: StateFlow<ArtistUiState> = combine(page, source.row(key), playing, covers) { page, row, uri, covers ->
-        shown(page, row, uri, covers)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        ArtistUiState(loading = true, popularLoading = true),
-    )
-
-    // The index row gives the header until the server answers, and the favourite as changed anywhere.
-    // An artist without a picture of its own or in the index gets the [covers].
-    private fun shown(page: ArtistUiState, row: LibraryItemEntity?, uri: String?, covers: ArtRef?): ArtistUiState {
-        val artist = (page.artist ?: row?.let(mapper::media))?.let { it.copy(art = it.art ?: covers) }
-        return page.copy(artist = row?.let { artist?.copy(favorite = it.favorite) } ?: artist, currentTrackKey = uri)
-    }
-
+    private val loader = PageLoader(viewModelScope, source) { load() }
     private val retryLoad = retryWhileOpen(messages, ::retry)
 
+    val state: StateFlow<ArtistUiState> = combine(page, source.row(key), playing, covers) { page, row, uri, covers ->
+        shown(page, row, covers).copy(currentTrackKey = uri)
+    }.stateIn(viewModelScope, WhileShown, page.value)
+
     init {
-        load(first = true)
+        loader.load()
     }
 
-    fun retry() = load()
+    fun retry() = loader.load()
 
-    /** Only the [first] load shows the cached page while the server is asked. */
-    private fun load(first: Boolean = false) {
-        loading?.cancel()
+    // The index row gives the header until the server answers. An artist without a picture gets the [covers].
+    private fun shown(page: ArtistUiState, row: LibraryItemEntity?, covers: ArtRef?): ArtistUiState {
+        val artist = mapper.following(row, page.artist ?: row?.let(mapper::media) ?: return page)
+        return page.copy(artist = artist.copy(art = artist.art ?: covers))
+    }
+
+    private suspend fun PageLoad.load() {
         page.update { it.copy(loading = true, popularLoading = true, unavailable = false) }
-        loading = viewModelScope.launch {
-            val load = PageLoad()
-            val item = async { load.attempt { source.item(key) } }
-            val popular = async { load.attempt { source.artistTopTracks(key) } }
-            val albums = async { load.attempt { source.artistAlbums(key) } }
-            launch { similarArtists(item) }
-            if (first) source.shown(key)?.let { last -> paintShown(last) }
-            val albumsFromIndex = paintCached()
-            // Each part shows as it answers, as popular songs are the slow call (docs/API-NOTES.md, "The
-            // artist page"); the page is unavailable only once all have answered.
-            val songs = launch {
-                val list = popular.await()
-                page.update {
-                    it.copy(
-                        artist = it.artist ?: list?.let(::namedIn),
-                        popular = list?.map(mapper::track) ?: it.popular,
-                        popularLoading = false,
-                    )
-                }
-            }
-            val discography = launch {
-                albums.await()?.let { list ->
-                    val shown = mapper.covered(mapper.newestFirst(list), source)
-                    page.update { it.copy(artist = it.artist ?: namedIn(list), albums = shown) }
-                }
-            }
-            val served = item.await()
-            served?.let { artistOf(it) }?.let { artist -> page.update { it.copy(artist = artist) } }
-            songs.join()
-            discography.join()
-            // The server's artist, else the one its albums and songs name, so an artist a music service
-            // is slow to describe still gets a page.
-            val artist = page.value.artist
-            val servedAlbums = albums.await()
-            val servedPopular = popular.await()
-            if (servedAlbums != null || servedPopular != null) {
-                covers.value = mapper.pageCovers(servedAlbums.orEmpty(), servedPopular.orEmpty())
-            }
-            val unavailable = artist == null || (servedPopular == null && servedAlbums == null)
+        val item = ask { source.item(key) }
+        val popular = ask { source.artistTopTracks(key) }
+        val albums = ask { source.artistAlbums(key) }
+        launch { similarArtists(item) }
+        if (first) source.shown(key)?.let { last -> showAgain(last) }
+        val albumsFromIndex = showIndexedAlbums()
+        // Each part shows as it answers, as popular songs are the slow call; the page is unavailable only once all
+        // have answered.
+        val songsShown = launch {
+            val list = popular.await()
             page.update {
                 it.copy(
-                    loading = false,
-                    unavailable = unavailable,
-                    // Index albums are dropped for an artist the server cannot give; albums an earlier
-                    // visit got from the server stay.
-                    albums = if (unavailable && servedAlbums == null && albumsFromIndex) emptyList() else it.albums,
+                    artist = it.artist ?: list?.let(::namedIn),
+                    popular = list?.map(mapper::track) ?: it.popular,
+                    popularLoading = false,
                 )
             }
-            messages.loadFailed(load, shown(page.value, source.row(key).first(), null, null).showUnavailable, retryLoad)
-            if (served != null && servedPopular != null && servedAlbums != null) {
-                source.keep(key, CachedPage(served, servedPopular, servedAlbums))
-            }
-            source.againOnceConnected(load, ::retry)
+        }
+        val albumsShown = launch {
+            val list = albums.await() ?: return@launch
+            val shown = mapper.covered(mapper.newestFirst(list), source)
+            page.update { it.copy(artist = it.artist ?: namedIn(list), albums = shown) }
+        }
+        val served = item.await()
+        if (served != null) page.update { it.copy(artist = mapper.media(served)) }
+        joinAll(songsShown, albumsShown)
+        val servedPopular = popular.await()
+        val servedAlbums = albums.await()
+        if (servedAlbums != null || servedPopular != null) {
+            covers.value = mapper.pageCovers(servedAlbums.orEmpty(), servedPopular.orEmpty())
+        }
+        page.update {
+            // An artist a music service is slow to describe still gets a page, named by its albums and songs.
+            val unavailable = it.artist == null || (servedPopular == null && servedAlbums == null)
+            it.copy(
+                loading = false,
+                unavailable = unavailable,
+                // Index albums are dropped for an artist the server cannot give; albums an earlier visit got from the
+                // server stay.
+                albums = if (unavailable && servedAlbums == null && albumsFromIndex) emptyList() else it.albums,
+            )
+        }
+        messages.loadFailed(failure, shown(page.value, source.row(key).first(), null).showUnavailable, retryLoad)
+        if (served != null && servedPopular != null && servedAlbums != null) {
+            source.keep(key, CachedPage(served, servedPopular, servedAlbums))
         }
     }
 
@@ -134,41 +112,32 @@ class ArtistViewModel(
         return MediaUi(key, MediaKind.Artist, named.name, art = mapper.art(named.cover))
     }
 
-    // Without a picture of its own an artist gets its index row's art (its albums' covers), as in the
-    // Library list.
-    private suspend fun artistOf(item: MediaItem): MediaUi = mapper.media(item).let { shown ->
-        shown.copy(art = shown.art ?: source.row(key).first()?.let(mapper::media)?.art)
-    }
-
-    private suspend fun paintShown(last: CachedPage) {
-        val artist = artistOf(last.item)
+    private suspend fun showAgain(last: CachedPage) {
         covers.value = mapper.pageCovers(last.shelf, last.rows)
         val shelf = mapper.covered(mapper.newestFirst(last.shelf), source)
         page.update {
             it.copy(
-                artist = it.artist ?: artist,
+                artist = it.artist ?: mapper.media(last.item),
                 popular = it.popular.ifEmpty { last.rows.map(mapper::track) },
                 albums = it.albums.ifEmpty { shelf },
             )
         }
     }
 
-    // Optional: a failure leaves the shelf out without a message. Waits until the server offers similar
-    // artists, which right after a connect is not known yet.
-    private suspend fun similarArtists(artist: Deferred<MediaItem?>) {
-        if (similarOffered.firstOrNull { it } != true) return
-        val found = orNullOnFailure { source.similarArtists(key) } ?: return
-        val shown = mapper.covered(found.similarTo(key, artist.await()).map(mapper::media), source)
-        page.update { it.copy(similar = shown) }
-    }
-
-    /** Returns true when the shown albums now come from the library index. */
-    private suspend fun paintCached(): Boolean {
+    private suspend fun showIndexedAlbums(): Boolean {
         if (page.value.albums.isNotEmpty()) return false
         val rows = source.cachedAlbums(key)
         if (rows.isEmpty()) return false
         page.update { it.copy(albums = it.albums.ifEmpty { mapper.newestFirstRows(rows) }) }
         return true
+    }
+
+    // Waits until the server offers similar artists, which right after a connect is not known yet.
+    private suspend fun similarArtists(artist: Deferred<MediaItem?>) {
+        if (similarOffered.firstOrNull { it } != true) return
+        val found = orNullOnFailure { source.similarArtists(key) } ?: return
+        val shown = mapper.covered(found.similarTo(key, artist.await()).map(mapper::media), source)
+        page.update { it.copy(similar = shown) }
     }
 }
 
@@ -177,23 +146,19 @@ data class ArtistUiState(
     val artist: MediaUi? = null,
     val popular: List<TrackUi> = emptyList(),
     val albums: List<MediaUi> = emptyList(),
-    /** In the server's order; never what makes a page available. */
     val similar: List<MediaUi> = emptyList(),
     val currentTrackKey: String? = null,
     val loading: Boolean = false,
     val popularLoading: Boolean = false,
-    /** The last load failed or the artist is gone; the page says so only when [showUnavailable]. */
     val unavailable: Boolean = false,
 ) {
-
     val showUnavailable: Boolean = unavailable && (artist == null || (popular.isEmpty() && albums.isEmpty()))
 
     val contentLoading: Boolean = popular.isEmpty() && albums.isEmpty() && (loading || artist == null)
 
     val popularPending: Boolean = popularLoading && popular.isEmpty() && !contentLoading
 
-    // The song's album; for a single, its artists unless they are just this artist, which would say
-    // nothing on its own page.
+    // For a single, its artists unless they are just this artist, which would say nothing on its own page.
     fun subtitleOf(track: TrackUi): String? = albumBesides(track.title, track.album)
         ?: track.artist.takeUnless { it.equals(artist?.title, ignoreCase = true) }
 }

@@ -7,11 +7,7 @@ import coil3.transform.Transformation
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Crops the server's six-by-six smart playlist collage to its top-left corner, as few covers across as
- * stay sharp at [px] (two on a tile, three on its page), never enlarged; any other picture stays
- * whole. See docs/API-NOTES.md, "Images".
- */
+/** Crops the server's six-by-six smart playlist collage to its top-left corner; any other picture stays whole. */
 internal class MosaicCrop(private val px: Int) : Transformation() {
     override val cacheKey: String = "mosaic-$px"
 
@@ -32,7 +28,6 @@ internal class MosaicCrop(private val px: Int) : Transformation() {
     override fun hashCode(): Int = px
 }
 
-/** A six-by-six grid: luma changes across its seams far more than across the middles of its tiles. */
 private fun isGrid(bitmap: Bitmap): Boolean {
     val w = bitmap.width
     val h = bitmap.height
@@ -64,5 +59,4 @@ private const val SPAN = 2
 private const val MIN_SEAM = 10.0
 private const val CONTRAST = 3.0
 
-/** The crop keeps at least a third of the side (two of six covers), so a collage loads this much larger. */
 internal const val MOSAIC_SCALE = 3

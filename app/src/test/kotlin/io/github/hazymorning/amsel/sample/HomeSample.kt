@@ -82,7 +82,6 @@ object HomeSample {
 
     val grid = HomeUiState(listOf(pins, recent, smart))
 
-    // Audiobookshelf's row of what is in progress and new books as cards; Continue listening in big covers.
     val cards = HomeUiState(
         listOf(
             SectionUi(
@@ -131,14 +130,10 @@ object HomeSample {
 
     val editing = HomeUiState(listOf(pins, recent, smart, newAlbums), editing = true)
 
-    val empty = HomeUiState(
-        home.sections.map { it.copy(items = emptyList(), more = false) },
-        libraryEmpty = true,
-    )
+    val empty = HomeUiState(home.sections.map { it.copy(items = emptyList(), more = false) }, libraryEmpty = true)
 
     val nothingShown = HomeUiState(listOf(noPins), libraryEmpty = false)
 
-    // Four pins show as four covers two by two, one as its own cover, none as the pin.
     val pinSections = listOf(
         pins.items.take(4).let { first ->
             val covers = first.mapNotNull { it.art }

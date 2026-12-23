@@ -12,16 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.search
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.components.ChoiceChipRow
-import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.MediaRow
 import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.ScrollEdges
@@ -31,62 +27,36 @@ import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
 import io.github.hazymorning.amsel.ui.screens.library.LibraryKind
 import io.github.hazymorning.amsel.ui.screens.library.LibraryUiState
-import io.github.hazymorning.amsel.ui.screens.library.LibraryViewModel
-import io.github.hazymorning.amsel.ui.screens.library.label
+import io.github.hazymorning.amsel.ui.screens.library.libraryViewModel
 import io.github.hazymorning.amsel.ui.screens.search.SearchScreen
-import io.github.hazymorning.amsel.ui.screens.search.SearchViewModel
+import io.github.hazymorning.amsel.ui.screens.search.searchViewModel
 import io.github.hazymorning.amsel.ui.theme.Space
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 
 @Composable
-fun WidgetPicker(onPick: (WidgetItem) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun WidgetPicker(onPick: (WidgetItem) -> Unit, onBack: () -> Unit) {
     val graph = LocalContext.current.graph
-    val search = viewModel(key = PICK) {
-        SearchViewModel(
-            handle = createSavedStateHandle(),
-            search = { graph.data.session.api.search(it) },
-            mapper = graph.mapper,
-            playing = graph.playing.playingUri,
-            library = graph.data.library.everything.map { items -> items.map(graph.mapper::media) },
-        )
-    }
-    val library = viewModel(key = SHELF) {
-        val data = graph.data
-        LibraryViewModel(
-            handle = createSavedStateHandle(),
-            observe = data.library::observe,
-            syncing = data.library.syncing,
-            synced = data.library.synced,
-            failures = data.library.failures,
-            session = data.session.state,
-            user = data.session.user,
-            mapper = graph.mapper,
-            resync = { type -> data.library.syncType(type, data.session.client.server()) },
-            messages = graph.messages,
-            held = data.library.heldTypes,
-            arranged = data.prefs.prefs.map { LibraryKind.arrangement(it?.libraryKinds).visible },
-        )
-    }
-    val state by search.state.collectAsStateWithLifecycle()
-    val shelf by library.state.collectAsStateWithLifecycle()
-    val media = { item: MediaUi -> onPick(WidgetItem(item.key, item.title, item.art?.face())) }
-    val track = { item: TrackUi -> onPick(WidgetItem(item.key, item.title, item.art?.face())) }
+    val searchModel = searchViewModel(graph, key = "widget-pick")
+    val libraryModel = libraryViewModel(graph, downloads = flowOf(emptyList()), key = "widget-library")
+    val state by searchModel.state.collectAsStateWithLifecycle()
+    val library by libraryModel.state.collectAsStateWithLifecycle()
+    val media = { item: MediaUi -> onPick(WidgetItem(item.key, item.title, item.art?.coverUrl())) }
+    val track = { item: TrackUi -> onPick(WidgetItem(item.key, item.title, item.art?.coverUrl())) }
     SearchScreen(
         state = state,
-        onQueryChange = search::onQueryChange,
+        onQueryChange = searchModel::onQueryChange,
         onPlayTrack = track,
         onOpen = media,
         onTrackMore = track,
         onMore = media,
-        onRetry = search::retry,
-        modifier = modifier,
+        onRetry = searchModel::retry,
         bar = { PageTopBar(stringResource(R.string.widget_pick_title), onBack) },
-        browse = { insets -> WidgetShelf(shelf, library::selectKind, library::retry, media, insets) },
+        browse = { insets -> WidgetLibrary(library, libraryModel::selectKind, libraryModel::retry, media, insets) },
     )
 }
 
 @Composable
-internal fun WidgetShelf(
+internal fun WidgetLibrary(
     state: LibraryUiState,
     onKind: (LibraryKind) -> Unit,
     onRetry: () -> Unit,
@@ -102,20 +72,14 @@ internal fun WidgetShelf(
     ) {
         state.kinds?.filter { it != LibraryKind.Downloads }?.takeIf { it.size > 1 }?.let { kinds ->
             item(key = KINDS, contentType = KINDS) {
-                // The same space below the chips as the search field leaves above them.
                 Column(Modifier.padding(bottom = Space.Part)) {
-                    ChoiceChipRow(kinds, state.kind, onKind, label = { stringResource(it.label) }, role = Role.Tab)
+                    ChoiceChipRow(kinds, state.kind, onKind, label = { stringResource(it.label) })
                 }
             }
         }
         if (state.offline || state.failure != null) {
             item(key = FAILURE, contentType = FAILURE) {
-                EmptyState(
-                    R.drawable.ic_offline,
-                    stringResource(state.failure ?: PlaybackR.string.error_not_connected),
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = onRetry,
-                )
+                FailedState(state.failure ?: PlaybackR.string.error_not_connected, onRetry)
             }
         } else {
             items(state.items, key = { it.key }, contentType = { ROW }) { item ->
@@ -125,13 +89,9 @@ internal fun WidgetShelf(
     }
 }
 
-/** An artist without a picture (a mosaic) takes its first album's cover. */
-private fun ArtRef.face(): String = (if (mosaic) quarters.firstOrNull() ?: this else this).sized(FACE_PX)
+private fun ArtRef.coverUrl(): String = (if (mosaic) quarters.firstOrNull() ?: this else this).sized(PICKED_COVER_PX)
 
-/** A tile's cover is about 80 dp, 240 px at xxhdpi; the covers in cells are made from the same picture. */
-private const val FACE_PX = 256
-private const val PICK = "widget-pick"
-private const val SHELF = "widget-shelf"
+private const val PICKED_COVER_PX = 256
 private const val KINDS = "kinds"
 private const val FAILURE = "failure"
 private const val ROW = "row"

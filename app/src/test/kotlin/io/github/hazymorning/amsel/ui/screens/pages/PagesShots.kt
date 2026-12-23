@@ -13,26 +13,28 @@ import io.github.hazymorning.amsel.testing.ShotVariant
 import org.junit.Test
 
 class PagesShots : ScreenshotTest() {
-    @Test fun album() = snap("album") { Album(PagesSample.album) }
+    @Test fun album() = snap("album") { Album() }
 
-    /** A tablet held sideways: the cover beside the songs. */
-    @Test fun albumWide() = snap("album_wide", qualifiers = "w1280dp-h800dp") { Album(PagesSample.album) }
+    @Test fun albumWide() = snap("album_wide", qualifiers = "w1280dp-h800dp") { Album() }
 
-    @Test fun playlist() = snap("playlist") { Playlist(PagesSample.playlist) }
+    @Test fun playlist() = snap("playlist") { Playlist() }
 
     @Test fun artistSimilar() = snap("artist_similar", before = { toTheEnd() }) {
-        Artist(PagesSample.artist)
+        Artist()
     }
 
     @Test fun audiobookDownloading() = snap("audiobook_downloading", ShotVariant.entries) {
         val page = SpokenSample.audiobookPage
         AudiobookScreen(
-            page.copy(book = page.book?.copy(downloadable = true), download = DownloadState.Running(41, 100)),
+            page.copy(download = DownloadState.Running(41, 100)),
             onBack = {},
             onResume = {},
             onPlayChapter = {},
             onMore = {},
             onOpenAuthor = {},
+            onDownload = {},
+            onCancelDownload = {},
+            onRemoveDownload = {},
             onRetry = {},
         )
     }
@@ -41,13 +43,17 @@ class PagesShots : ScreenshotTest() {
         val episodes = SpokenSample.podcastPage.episodes
         PodcastScreen(
             SpokenSample.podcastPage,
+            downloads = mapOf(
+                episodes[0].media.key to DownloadState.Done,
+                episodes[1].media.key to DownloadState.Running(62, 100),
+            ),
             onBack = {},
             onPlayEpisode = {},
             onMore = {},
             onMoreEpisode = {},
             onLoadMore = {},
+            onRetryMore = {},
             onRetry = {},
-            downloads = mapOf(episodes[0].key to DownloadState.Done, episodes[1].key to DownloadState.Running(62, 100)),
         )
     }
 
@@ -57,14 +63,10 @@ class PagesShots : ScreenshotTest() {
 }
 
 @Composable
-private fun Album(state: AlbumUiState) = AlbumBody(state)
-
-@Composable
-private fun AlbumBody(state: AlbumUiState) = AlbumScreen(
-    state,
+private fun Album() = AlbumScreen(
+    PagesSample.album,
     onBack = {},
     onPlay = {},
-    onShuffle = {},
     onPlayTrack = {},
     onMore = {},
     onMoreTrack = {},
@@ -74,29 +76,21 @@ private fun AlbumBody(state: AlbumUiState) = AlbumScreen(
 )
 
 @Composable
-private fun Playlist(state: PlaylistUiState) = PlaylistBody(state)
-
-@Composable
-private fun PlaylistBody(state: PlaylistUiState) = PlaylistScreen(
-    state,
+private fun Playlist() = PlaylistScreen(
+    PagesSample.playlist,
     onBack = {},
     onPlay = {},
-    onShuffle = {},
-    onPlayTrack = { _, _ -> },
+    onPlayRow = {},
     onMore = {},
-    onMoreTrack = { _, _ -> },
+    onMoreRow = {},
     onRetry = {},
 )
 
 @Composable
-private fun Artist(state: ArtistUiState) = ArtistBody(state)
-
-@Composable
-private fun ArtistBody(state: ArtistUiState) = ArtistScreen(
-    state,
+private fun Artist() = ArtistScreen(
+    PagesSample.artist,
     onBack = {},
     onPlay = {},
-    onShuffle = {},
     onPlayTrack = {},
     onMore = {},
     onMoreTrack = {},

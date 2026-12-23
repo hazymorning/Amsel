@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.widget
 
 import androidx.compose.runtime.Immutable
 import io.github.hazymorning.amsel.api.RepeatMode
+import io.github.hazymorning.amsel.data.SECOND_MS
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
@@ -12,78 +13,54 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class WidgetContent(
     val signedIn: Boolean = true,
-    /** Null until the speaker is known. */
     val speakerId: String? = null,
     val speaker: String = "",
-    /** 0 to 100; null for This phone and a speaker without volume control. */
     val volume: Int? = null,
     val phone: Boolean = false,
-    /** Null while nothing plays. */
     val title: String? = null,
     val subtitle: String? = null,
-    /** At [COVER_PX], for the cover's hue. */
     val art: String? = null,
-    /** At [ART_PX], for covers shown sharp. */
     val artLarge: String? = null,
     val playing: Boolean = false,
-    /** A book or an episode. */
     val spoken: Boolean = false,
-    /** A failed tap's message, shown in place of the subtitle until the content changes. */
     val failure: String? = null,
-    /** The item's uri. */
     val key: String? = null,
-    /** Null where the item cannot be a favourite or the user may not change it. */
     val favourite: Boolean? = null,
-    /** Null, as [repeat], for a book, an episode, a station, or where shuffle is unavailable. */
     val shuffle: Boolean? = null,
     val repeat: RepeatMode? = null,
-    /** 0 where unknown, as for a station. */
     val durationMs: Long = 0,
-    /**
-     * [android.os.SystemClock.elapsedRealtime] to the second, for a Chronometer: a song's virtual
-     * start, or a book's or an episode's end at its speed. Null while not playing.
-     */
+    /** For a Chronometer: a song's virtual start, or a book's or an episode's end at its speed. */
     val clockMs: Long? = null,
-    /** While not playing: a song's position, or the time a book or an episode has left at its speed. */
     val restMs: Long? = null,
 ) {
     val hasTime: Boolean get() = signedIn && title != null && durationMs > 0 && (clockMs != null || restMs != null)
 
-    /** Nothing to show: signed out, or nothing plays. */
     val resting: Boolean get() = !signedIn || title == null
 
-    /** For stored content read after a restart: not playing, position unknown. */
     fun atRest(): WidgetContent = copy(playing = false, failure = null, clockMs = null, restMs = null)
 
-    /** As a page shows a widget while nothing plays: titled [title], with every button it holds. */
     fun asPlaying(title: String): WidgetContent = if (!resting) {
         this
     } else {
         copy(signedIn = true, title = title, favourite = false, shuffle = false, repeat = RepeatMode.Off)
     }
 
-    /** Now Playing shows the speaker Amsel plays on ([amsels]): a tap opens it while that one plays this. */
     fun opensNowPlaying(followsAmsel: Boolean, amsels: String?): Boolean =
         playing && (followsAmsel || speakerId == amsels)
 }
 
-/** Small: only the cover's hue is read from it. */
 const val COVER_PX = 128
 
-/** For covers shown sharp: a 4 × 3 player on a 411 dp phone shows one of 162 dp, 486 px at xxhdpi. */
 const val ART_PX = 512
 
-/**
- * Without [current] (connected, closed on purpose, or refreshed since) the last known state shows
- * as not playing and without a position: it may be stale.
- */
+/** Without [current] the last known state shows as not playing and without a position: it may be stale. */
 fun widgetContent(
     speaker: SpeakerUi,
     name: String,
     nowPlaying: NowPlayingUi?,
     session: SessionState,
-    canWrite: Boolean = false,
-    current: Boolean = session is SessionState.Ready,
+    canWrite: Boolean,
+    current: Boolean,
 ): WidgetContent {
     val signedIn = session != SessionState.NeedsSetup && session != SessionState.Unsupported
     val connected = signedIn && current
@@ -122,19 +99,17 @@ fun widgetContent(
 
 private val NowPlayingUi.pace: Double get() = speed.toDouble().takeIf { it > 0 } ?: 1.0
 
-/** Rounded so the jitter of position reports during playback does not redraw the widgets. */
 private fun toSecond(atMs: Long): Long = Math.floorDiv(atMs + SECOND_MS / 2, SECOND_MS) * SECOND_MS
 
-private const val SECOND_MS = 1000L
-
-/** A clock within CLOCK_SLACK_MS of [shown] keeps the shown value: position reports jitter, and each change redraws. */
+/** Position reports jitter, and each change redraws the widgets. */
 internal fun steadyClocks(
-    looks: Map<String, WidgetContent>,
+    contents: Map<String, WidgetContent>,
     shown: Map<String, WidgetContent>?,
-): Map<String, WidgetContent> = looks.mapValues { (key, look) ->
+): Map<String, WidgetContent> = contents.mapValues { (key, content) ->
     val before = shown?.get(key)?.clockMs
-    val now = look.clockMs
-    if (before != null && now != null && abs(before - now) <= CLOCK_SLACK_MS) look.copy(clockMs = before) else look
+    val now = content.clockMs
+    val jitter = before != null && now != null && abs(before - now) <= CLOCK_SLACK_MS
+    if (jitter) content.copy(clockMs = before) else content
 }
 
 private const val CLOCK_SLACK_MS = 1_500L

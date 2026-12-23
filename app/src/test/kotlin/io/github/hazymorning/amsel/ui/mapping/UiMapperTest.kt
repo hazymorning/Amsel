@@ -20,10 +20,10 @@ import io.github.hazymorning.amsel.data.home.HomeItem
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.playback.snapshotOf
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
+import io.github.hazymorning.amsel.ui.model.mediaActions
 import io.github.hazymorning.amsel.ui.screens.player.moreTarget
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
@@ -73,10 +73,10 @@ class UiMapperTest {
         val book =
             HomeItem("library://audiobook/2", "audiobook", "The Lantern Road", durationSec = 270, resumeMs = 90_000)
         val shown = mapper.media(book)
-        assertEquals(1f / 3, shown.progress!!, 0.001f)
-        assertEquals(180, shown.remainingSec)
-        assertNull(mapper.media(book.copy(fullyPlayed = true)).progress)
-        assertNull(mapper.media(book.copy(resumeMs = null)).remainingSec)
+        assertEquals(1f / 3, shown.listened!!.share, 0.001f)
+        assertEquals(180, shown.listened!!.leftSec)
+        assertNull(mapper.media(book.copy(fullyPlayed = true)).listened)
+        assertNull(mapper.media(book.copy(resumeMs = null)).listened)
         // A card shows the length of a book not begun; an album's is no one's concern there.
         assertEquals(270, mapper.media(book.copy(resumeMs = null)).durationSec)
         assertNull(mapper.media(HomeItem("library://album/2", "album", "Lanterns", durationSec = 2400)).durationSec)
@@ -132,7 +132,7 @@ class UiMapperTest {
             playedRank = null,
             isEditable = false,
             artistUri = null,
-            albumCovers = "c4\nc3\nc2\nc1",
+            albumCovers = listOf("c4", "c3", "c2", "c1"),
         )
         assertEquals(four, mapper.media(row).art)
 
@@ -179,8 +179,8 @@ class UiMapperTest {
         val mapping = ProviderMapping("li_8xq2", AUDIOBOOKSHELF, "audiobookshelf--Vw3pQe7s")
         val abs = local.copy(currentItem = item.copy(mediaItem = media.copy(providerMappings = listOf(mapping))))
         fun actions(queue: PlayerQueue): List<ItemAction> {
-            val target = nowPlaying(queue).moreTarget() as ActionTarget.Media
-            return ItemActionsUiState.forMedia(target.item, context = target.context).actions
+            val target = nowPlaying(queue).moreTarget(yours = true) as ActionTarget.Media
+            return mediaActions(target.item, context = target.context).actions
         }
         assertFalse(ItemAction.Download in actions(local))
         assertTrue(ItemAction.Download in actions(abs))

@@ -44,12 +44,9 @@ import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.isNight
 import kotlin.math.roundToInt
 
-/**
- * The README header's drawing at one scale ([ReadmeHeader], `scripts/design/readme-header.py`); the two
- * stay in step. Decorative only: not spoken, no touch, the same size at any font scale.
- */
+/** The README header's drawing (`scripts/design/readme-header.py`); the two stay in step. */
 @Composable
-internal fun SettingsBird(modifier: Modifier = Modifier) {
+internal fun SettingsBird() {
     val colors = MaterialTheme.colorScheme
     val disc = if (colors.isNight) NightMoon else DaySun
     val trees = if (colors.isNight) NightTrees else DayTrees
@@ -68,11 +65,10 @@ internal fun SettingsBird(modifier: Modifier = Modifier) {
     val dock by LocalDockInset.current
     val dockPx = with(LocalDensity.current) { dock.toPx() }
     Canvas(
-        modifier
+        Modifier
             .fillMaxWidth()
             .height(BirdHeight)
             .onGloballyPositioned { at ->
-                // Above the dock's edge, not merely in the window: the dock covers the page's foot.
                 val top = at.positionInWindow().y
                 val edge = window.containerSize.height - dockPx
                 if (top + at.size.height * IN_VIEW <= edge) {
@@ -85,10 +81,8 @@ internal fun SettingsBird(modifier: Modifier = Modifier) {
         val scale = Disc.toPx() / 2 / ReadmeHeader.DISC
         val centre = Offset(size.width / 2, ReadmeHeader.DISC * scale)
         val unit = ReadmeHeader.ICON_UNIT * scale
-        // The painter renders through a bitmap of its own, so whole-pixel offsets keep it as sharp as the icon.
         val right = (centre.x + ReadmeHeader.Head.x * scale + ReadmeHeader.IconHead.x * unit).roundToInt().toFloat()
         val top = (centre.y + ReadmeHeader.Head.y * scale - ReadmeHeader.IconHead.y * unit).roundToInt().toFloat()
-        // The drop that puts the whole bird below the clipped bottom edge.
         val below = size.height - (top + ReadmeHeader.ICON_CROWN * unit)
         clipRect {
             drawCircle(disc, ReadmeHeader.DISC * scale * rise.disc.value, centre)
@@ -105,7 +99,6 @@ internal fun SettingsBird(modifier: Modifier = Modifier) {
     }
 }
 
-/** 0 to 1, read only in the draw phase. */
 private class HeaderAnimation {
     val disc = Animatable(0f)
     val bird = Animatable(0f)
@@ -135,7 +128,7 @@ private fun DrawScope.drawTree(crown: TreeCircle, tint: Color, disc: Offset, sca
     drawCircle(tint, crown.radius * scale, disc + Offset(crown.x, crown.y) * scale)
 
 @Composable
-internal fun PageWithBird(modifier: Modifier = Modifier, settings: @Composable ColumnScope.() -> Unit) {
+internal fun PageWithBird(modifier: Modifier, settings: @Composable ColumnScope.() -> Unit) {
     Layout(
         content = {
             Column(content = settings)
@@ -160,10 +153,8 @@ internal fun PageWithBird(modifier: Modifier = Modifier, settings: @Composable C
     }
 }
 
-/** [bird] is the picture's top, null where the picture is left out. */
 internal data class PicturePlacement(val height: Int, val bird: Int?)
 
-/** The picture is left out where only it would make the page scroll. */
 internal fun picturePlacement(settings: Int, bird: Int, gap: Int, end: Int, room: Int): PicturePlacement {
     val withBird = settings + gap + bird
     return when {
@@ -173,22 +164,18 @@ internal fun picturePlacement(settings: Int, bird: Int, gap: Int, end: Int, room
     }
 }
 
-/** In the header's units (a 1200 by 450 card), measured from the disc's centre. */
 internal object ReadmeHeader {
     const val DISC = 150f
 
-    /** The card's lower edge, which cuts the crowns. */
     const val FOOT = 200f
     val Back = TreeCircle(-164f, 290f, 150f)
     val Behind = TreeCircle(161f, 255f, 175f)
     val Front = TreeCircle(1f, 270f, 200f)
 
-    /** The middle of the bird's head, the same point in the icon's 108 units, and one icon unit's size. */
     val Head = Offset(6f, -12f)
     val IconHead = Offset(46.5f, 62f)
     const val ICON_UNIT = 4.4f
 
-    /** Just above the icon's highest drawing (the sprig over the bird's head, at 42), in icon units. */
     const val ICON_CROWN = 40f
 }
 
@@ -199,26 +186,18 @@ internal data class TreeColors(val back: Color, val behind: Color, val front: Co
 internal val DayTrees = TreeColors(Color(0xFFD3DAC4), Color(0xFFB8C5A2), Color(0xFFC7D1B5))
 internal val NightTrees = TreeColors(Color(0xFF2B3425), Color(0xFF34402C), Color(0xFF3B4832))
 
-/**
- * The page tone lightened by the step that Surface 1 lies below it: the header's own sun is lost on the
- * app's lighter page.
- */
 private val DaySun = Color(0xFFFBFAF7)
 
-/** Between the night page's first and second surface tones and darker than the crowns, so the moon stays faint. */
 private val NightMoon = Color(0xFF21221E)
 
-/** Large enough for the bird's eye and beak to be legible, and no larger. */
 private val Disc = 72.dp
 
 internal val BirdHeight = Disc / 2 * ((ReadmeHeader.DISC + ReadmeHeader.FOOT) / ReadmeHeader.DISC)
 
-/** From the licence line's baseline to the sun. */
 private val BirdGap = Space.S12
 
 private const val ICON_SIDE = 108f
 
-/** The name is set as the README header sets it (Display's face, weight and tracking). */
 @Composable
 internal fun LicenceNote() {
     val type = MaterialTheme.typography
@@ -246,7 +225,6 @@ internal fun LicenceNote() {
     }
 }
 
-/** Sized so the licence line is about as wide as the name above it. */
 private val LicenceSize = 8.5.sp
 private val LicenceLine = 11.sp
 

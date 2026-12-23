@@ -1,51 +1,34 @@
 package io.github.hazymorning.amsel.playback
 
-import io.github.hazymorning.amsel.api.ConnectionState
+import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.api.MaApi
-import io.github.hazymorning.amsel.api.MaAuth
-import io.github.hazymorning.amsel.api.MaClient
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.QueueOption
-import io.github.hazymorning.amsel.api.ServerAddress
-import io.github.hazymorning.amsel.api.SignInResult
 import io.github.hazymorning.amsel.api.allLibraryItems
+import io.github.hazymorning.amsel.api.fakeSpeakers
+import io.github.hazymorning.amsel.api.waitFor
+import io.github.hazymorning.amsel.api.withLiveApi
 import io.github.hazymorning.amsel.data.QueueState
 import io.github.hazymorning.amsel.data.SeekTracker
 import io.github.hazymorning.amsel.data.SpeakerRepository
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/**
- * Against scripts/test-server with its fake speaker "Kitchen"; skipped unless MA_URL is set. MA_SEEK_URI
- * names another item to seek in (a long book, by hand); the default is the library's longest song.
- */
+/** MA_SEEK_URI names another item to seek in; the default is the library's longest song. */
 class LiveSeekTest {
-    private val url = System.getenv("MA_URL")
-    private val http = OkHttpClient()
-
     private class Rig(
         val api: MaApi,
         val speakers: SpeakerRepository,
         val commands: SpeakerCommands,
         val sent: AtomicInteger,
+        val kitchen: String,
     ) {
-        lateinit var kitchen: String
         var length = 0
 
         fun state(): QueueState? = speakers.queues.value[kitchen]
@@ -53,53 +36,32 @@ class LiveSeekTest {
         fun shown(): Double = state()?.secondsAt(now()) ?: -1.0
     }
 
-    private fun live(block: suspend (Rig) -> Unit) = runBlocking {
-        assumeTrue("MA_URL not set", url != null)
-        val address = ServerAddress.parse(url!!)!!
-        val id = MaAuth(http).probe(address).info.serverId
-        val signIn = MaAuth(http).signIn(address, id, "amsel", "amsel-test-pw", "Amsel (live test)")
-        assertTrue("sign in: $signIn", signIn is SignInResult.Success)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(http, scope)
+    private fun live(block: suspend (Rig) -> Unit) = withLiveApi { api, client ->
+        val speakers = SpeakerRepository(api, ::now, this)
+        launch { client.events.collect(speakers::onEvent) }
+        val sent = AtomicInteger()
+        val counted = object : SeekTracker by speakers {
+            override fun sent(queueId: String, ticket: Long) {
+                sent.incrementAndGet()
+                speakers.sent(queueId, ticket)
+            }
+        }
+        val commands = speakerCommands(api, counted, this, elapsedRealtime = ::now)
+        val rig = Rig(api, speakers, commands, sent, api.fakeSpeakers().getValue("Kitchen"))
+        val uri = System.getenv("MA_SEEK_URI")
+            ?: api.allLibraryItems(MediaType.Track, LibrarySort.AToZ).maxBy { it.duration ?: 0 }.uri
+        speakers.refresh()
+        api.playMedia(rig.kitchen, listOf(uri), QueueOption.Replace)
+        waitFor { rig.state()?.takeIf { it.queue.isPlaying && it.queue.currentItem != null } }
+        // A book resumes where it was left: every test starts from the item's first seconds.
+        api.seek(rig.kitchen, 1)
+        delay(1_500)
+        rig.length = rig.state()?.queue?.currentItem?.let { it.mediaItem?.duration ?: it.duration } ?: 0
+        assertTrue("an item of 15 s or more to seek in, was ${rig.length}", rig.length >= 15)
         try {
-            client.start(address, (signIn as SignInResult.Success).token, id)
-            withTimeout(15_000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
-            val api = MaApi(client)
-            val speakers = SpeakerRepository(api, ::now, scope)
-            scope.launch { client.events.collect(speakers::onEvent) }
-            val sent = AtomicInteger()
-            val counted = object : SeekTracker by speakers {
-                override fun sent(queueId: String, ticket: Long) {
-                    sent.incrementAndGet()
-                    speakers.sent(queueId, ticket)
-                }
-            }
-            val dispatcher = PlayDispatcher(api, NoPhone, scope, elapsedRealtime = ::now)
-            val commands =
-                MaSpeakerCommands(api, dispatcher, {
-                }, counted, SeekDispatcher(api, {}, counted, NoPhone, scope, ::now), scope)
-            val rig = Rig(api, speakers, commands, sent)
-            rig.kitchen = waitFor(60_000) {
-                api.players().firstOrNull { it.shownName == "Kitchen" && it.available }?.playerId
-            }
-            val uri = System.getenv("MA_SEEK_URI")
-                ?: api.allLibraryItems(MediaType.Track).maxBy { it.duration ?: 0 }.uri
-            speakers.refresh()
-            api.playMedia(rig.kitchen, listOf(uri), QueueOption.Replace)
-            waitFor { rig.state()?.takeIf { it.queue.isPlaying && it.queue.currentItem != null } }
-            // A book resumes where it was left: every test starts from the item's first seconds.
-            api.seek(rig.kitchen, 1)
-            delay(1_500)
-            rig.length = rig.state()?.queue?.currentItem?.let { it.mediaItem?.duration ?: it.duration } ?: 0
-            assertTrue("an item of 15 s or more to seek in, was ${rig.length}", rig.length >= 15)
-            try {
-                block(rig)
-            } finally {
-                api.stop(rig.kitchen)
-            }
+            block(rig)
         } finally {
-            client.stop()
-            scope.cancel()
+            api.stop(rig.kitchen)
         }
     }
 
@@ -132,7 +94,6 @@ class LiveSeekTest {
     @Test fun `taps that follow one another reach the server as one seek`() = live { rig ->
         val taps = (System.getenv("MA_SEEK_TAPS")?.toIntOrNull() ?: 5)
         val gap = (System.getenv("MA_SEEK_GAP_MS")?.toLongOrNull() ?: 150)
-        // Spread over the item: far apart in a long book, where each seek needs a new stream on the server.
         val step = ((rig.length - if (rig.length > 600) 60 else 6) / taps).coerceAtLeast(1)
         var target = 2
         var tapped = now()
@@ -211,16 +172,6 @@ class LiveSeekTest {
             shown >= target && shown <= target + passed + 0.5,
         )
     }
-
-    private suspend fun <T : Any> waitFor(timeoutMs: Long = 20_000, check: suspend () -> T?): T =
-        withTimeout(timeoutMs) {
-            var value = check()
-            while (value == null) {
-                delay(100)
-                value = check()
-            }
-            value
-        }
 
     private companion object {
         fun now(): Long = System.nanoTime() / 1_000_000

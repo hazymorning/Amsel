@@ -36,7 +36,7 @@ class NavBarTest {
                 line = colors.onSurfaceVariant
                 moss = colors.tertiary
                 NavBar(Modifier.background(colors.surfaceContainerHigh)) {
-                    NavBarSpeaker(SpeakerUi("kitchen", "Kitchen"), playing = true, onClick = {})
+                    NavBarSpeaker(SpeakerUi("kitchen", "Kitchen"), true, onClick = {}, onArrange = {}, rail = false)
                 }
             }
         }
@@ -44,7 +44,6 @@ class NavBarTest {
             .captureToImage()
             .toPixelMap()
 
-        // The glyph by its stroke colour and the dot by its own, each where it is drawn at full colour.
         var left = Int.MAX_VALUE
         var right = -1
         var top = Int.MAX_VALUE
@@ -69,9 +68,6 @@ class NavBarTest {
         assertTrue("no glyph drawn", right > left)
         assertTrue("no dot drawn", dots > 0)
 
-        // On its 256 grid the glyph spans 56 to 200 across and starts 16 down; its top arc (centre
-        // 128, 88, radius 64) is half way round at (173.25, 42.75). The dot's centre lies 2 dp further
-        // out along that radius.
         val unit = (right - left) / 144.0
         val out = 2 * compose.density.density * 0.70710677
         val wantX = right - (200 - 173.25) * unit + out

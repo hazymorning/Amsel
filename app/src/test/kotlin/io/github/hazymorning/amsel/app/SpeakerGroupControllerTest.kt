@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.Player
 import io.github.hazymorning.amsel.api.membersOf
 import io.github.hazymorning.amsel.playback.R
+import io.github.hazymorning.amsel.ui.model.PlayOnUiState
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ class SpeakerGroupControllerTest {
 
     private fun TestScope.groups() = SpeakerGroupController(
         players,
+        loads = MutableStateFlow(1),
         listed,
         MutableStateFlow("phone"),
         nameOf = { it },
@@ -59,7 +61,6 @@ class SpeakerGroupControllerTest {
         canGroupWith = with,
     )
 
-    // The server's players now, and the speaker list built from them as PlaybackState.speakers does.
     private fun server(vararg all: Player, phoneLeads: Boolean = true, plays: Set<String> = emptySet()) {
         val phone = speaker("phone", with = if (phoneLeads) all.map { it.playerId } else emptyList())
         val map = (all.toList() + phone).associateBy { it.playerId }
@@ -88,7 +89,7 @@ class SpeakerGroupControllerTest {
 
     private fun everyoneFree() = server(*everyone.map { speaker(it, with = everyone) }.toTypedArray())
 
-    private fun PlayOnGroups.rows() = speakers.map { row ->
+    private fun PlayOnUiState.rows() = speakers.map { row ->
         if (row.isPhone) "phone" else row.name + if (row.others > 0) " +${row.others}" else ""
     }
 
@@ -263,13 +264,13 @@ class SpeakerGroupControllerTest {
         val none = groups.playOnNow("office")
         assertEquals("office", none.leader?.id)
         assertEquals(listOf("Bath", "Kitchen", "Living"), none.choices.map { it.name })
-        assertTrue(none.choices.none { it.member })
+        assertTrue(none.members.isEmpty())
 
         kitchenLeadsTwo()
         // The Office is in use and leads nothing: the step is Kitchen's, its members first.
         val other = groups.playOnNow("office")
         assertEquals("kitchen", other.leader?.id)
-        val choices = other.choices.map { it.name to it.member }
+        val choices = other.choices.map { it.name to (it.id in other.members) }
         assertEquals(listOf("Bath" to true, "Living" to true, "Office" to false), choices)
 
         // Two groups: the speaker in use's own comes before the first in the list.

@@ -17,7 +17,6 @@ public data class TokenClaims(
     public companion object {
         public fun parse(token: String): TokenClaims? {
             val payload = token.split('.').getOrNull(1) ?: return null
-            // Bad base64 and JSON that is not the claims both throw IllegalArgumentException.
             return try {
                 val json = String(Base64.getUrlDecoder().decode(payload.padEnd((payload.length + 3) / 4 * 4, '=')))
                 MaJson.decodeFromString(serializer(), json)

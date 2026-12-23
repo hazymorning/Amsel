@@ -10,19 +10,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.test.core.app.ApplicationProvider
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.annotation.DelicateCoilApi
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
-import kotlinx.coroutines.Dispatchers
-import org.junit.After
-import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -35,34 +28,11 @@ enum class ShotVariant(val mode: ThemeMode, val fontScale: Float) {
     LargeFont(ThemeMode.Light, 2f),
 }
 
-/**
- * `-Plook=<qualifiers>` (such as `de-w360dp`) records every shot in all variants under those qualifiers
- * into app/build/look/<look>/ rather than the goldens, at full resolution for scripts/design/measure.py.
- */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 abstract class ScreenshotTest {
-    @OptIn(DelicateCoilApi::class)
-    @Before
-    fun setUpCovers() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        SingletonImageLoader.setUnsafe(
-            ImageLoader.Builder(context)
-                .components { add(SampleCovers()) }
-                .coroutineContext(Dispatchers.Unconfined)
-                .build(),
-        )
-    }
-
-    @OptIn(DelicateCoilApi::class)
-    @After
-    fun tearDownLoader() {
-        SingletonImageLoader.reset()
-    }
-
-    /** [qualifiers] are Android resource qualifiers joined by '-', such as "de" or "de-w360dp". */
     fun snap(
         name: String,
         variants: List<ShotVariant> = listOf(ShotVariant.Light),
@@ -75,7 +45,6 @@ abstract class ScreenshotTest {
         onRoot().captureRoboImage(it, roborazziOptions = options)
     }
 
-    /** Captures every window, so a modal sheet shows with its scrim. */
     @OptIn(ExperimentalRoborazziApi::class)
     fun snapScreen(
         name: String,
@@ -99,9 +68,7 @@ abstract class ScreenshotTest {
         val group = javaClass.simpleName.removeSuffix("Shots")
         val folder = if (look.isEmpty()) "src/test/screenshots" else "build/look/$look"
         for (variant in if (look.isEmpty()) variants else ShotVariant.entries) {
-            // Set before runComposeUiTest starts the variant's own activity with this configuration.
             RuntimeEnvironment.setQualifiers(if (variant.mode == ThemeMode.Dark) "+night" else "+notnight")
-            // One at a time: in a single string Android needs the language before the width.
             for (qualifier in "$qualifiers-$look".split('-')) {
                 if (qualifier.isNotEmpty()) RuntimeEnvironment.setQualifiers("+$qualifier")
             }
@@ -126,7 +93,6 @@ abstract class ScreenshotTest {
     )
 }
 
-/** Goldens are compared at half size: a layout change still shows, at a quarter of the bytes. */
 private const val GOLDEN_SCALE = 0.5
 
 private const val LOOK = "amsel.look"

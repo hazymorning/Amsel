@@ -9,7 +9,6 @@ import android.content.pm.PackageInstaller
 import androidx.core.content.IntentCompat
 import io.github.hazymorning.amsel.graph
 
-/** Android's answer to an update session: its confirmation to show, or that it did not install. */
 class UpdateResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val version = intent.getStringExtra(VERSION) ?: return
@@ -42,7 +41,6 @@ class UpdateResultReceiver : BroadcastReceiver() {
             context,
             session,
             Intent(context, UpdateResultReceiver::class.java).putExtra(VERSION, version),
-            // Mutable: Android adds the status and its confirmation to it.
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
     }

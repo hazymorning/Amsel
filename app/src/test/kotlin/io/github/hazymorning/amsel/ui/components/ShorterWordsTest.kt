@@ -27,21 +27,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** A line with shorter ones to take its place in turn, each in a width between two of them. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ShorterWordsTest {
     @get:Rule val compose = createComposeRule()
 
-    /** Shows the line with its shorter ones and, beside it, the one that should show, in each width. */
     private fun show() = compose.setContent {
         AmselTheme {
             val style = MaterialTheme.typography.bodyMedium
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             val widths = LINES.map { with(density) { measurer.measure(it, style).size.width.toDp() } }
-            // Half way between each line and the next shorter one; the last is too narrow for any.
             val room = LINES.indices.map { if (it == 0) widths[0] + 8.dp else (widths[it - 1] + widths[it]) / 2 } +
                 widths.last() / 2
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {

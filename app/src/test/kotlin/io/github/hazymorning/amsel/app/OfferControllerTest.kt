@@ -1,24 +1,26 @@
 package io.github.hazymorning.amsel.app
 
 import io.github.hazymorning.amsel.data.HINTS_ALL
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import io.github.hazymorning.amsel.data.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class OfferControllerTest {
-    private val offers = OfferController()
+    private val prefs = MutableStateFlow<Prefs?>(Prefs())
+    private val inFront = MutableStateFlow(true)
+    private val offers = OfferController(prefs, inFront, ::setPasses, CoroutineScope(Dispatchers.Unconfined))
     private val taken = mutableListOf<String>()
 
-    private fun offer(about: String) = Offer(about, title = about, button = 0, secondTapTakes = true, take = {
-        taken +=
-            about
-    })
+    private fun setPasses(kind: HintKind, passes: Int) =
+        prefs.update { it?.copy(hintPasses = it.hintPasses + (kind.key to passes)) }
+
+    private fun offer(key: String) = Offer(title = key, button = 0, tapped = key, take = { taken += key })
 
     @Test fun anOfferShowsUntilTakenAndRunsOnce() {
         val station = offer("radio/1")
@@ -39,10 +41,8 @@ class OfferControllerTest {
     }
 
     @Test fun aHintAskedForAgainShowsAnewAndIsNeverTakenUnasked() {
-        val first =
-            Offer("headphones", title = "Blue Hour", button = 0, hint = "headphones", take = { taken += "first" })
-        val again =
-            Offer("headphones", title = "Blue Hour", button = 0, hint = "headphones", take = { taken += "again" })
+        val first = Offer(title = "Blue Hour", button = 0, hint = HintKind.Headphones, take = { taken += "first" })
+        val again = Offer(title = "Blue Hour", button = 0, hint = HintKind.Headphones, take = { taken += "again" })
         offers.offer(first)
         offers.offer(again)
         assertSame(again, offers.shown.value)
@@ -50,47 +50,40 @@ class OfferControllerTest {
     }
 
     @Test fun aHintPassedUpThreeTimesInARowIsNotOfferedAgainAndOneTakenStartsOver() {
-        val passes = mutableMapOf<String, Int>()
-        val hints = OfferController(passes = { passes }, setPasses = { kind, n -> passes[kind] = n })
-        fun hint() = Offer("headphones", title = "Blue Hour", button = 0, hint = "headphones", take = {
-            taken += "here"
-        })
+        fun hint() = Offer(title = "Blue Hour", button = 0, hint = HintKind.Headphones, take = { taken += "here" })
 
-        repeat(2) { hints.dismiss(hint().also(hints::offer)) }
-        hints.offer(hint())
-        hints.take(checkNotNull(hints.shown.value))
-        assertEquals(0, passes["headphones"])
+        repeat(2) { offers.dismiss(hint().also(offers::offer)) }
+        offers.offer(hint())
+        offers.take(checkNotNull(offers.shown.value))
+        assertEquals(0, prefs.value?.hintPasses?.get("headphones"))
 
-        repeat(3) { hints.dismiss(hint().also(hints::offer)) }
-        hints.offer(hint())
-        assertNull(hints.shown.value)
+        repeat(3) { offers.dismiss(hint().also(offers::offer)) }
+        offers.offer(hint())
+        assertNull(offers.shown.value)
         assertEquals(listOf("here"), taken)
     }
 
     @Test fun aKindTurnedOffInSettingsIsNeverOfferedAndAllOffTurnsEveryOneOff() {
-        val off = mutableSetOf("headphones")
-        val hints = OfferController(off = { off })
-        fun hint(kind: String) = Offer(kind, title = kind, button = 0, hint = kind, take = {})
-        assertEquals(false, hints.offer(hint("headphones")))
-        assertEquals(true, hints.offer(hint("ended")))
-        off += HINTS_ALL
-        assertEquals(false, hints.offer(hint("sleep")))
+        prefs.value = Prefs(hintsOff = setOf("headphones"))
+        fun hint(kind: HintKind) = Offer(title = kind.key, button = 0, hint = kind, take = {})
+        assertEquals(false, offers.offer(hint(HintKind.Headphones)))
+        assertEquals(true, offers.offer(hint(HintKind.Ended)))
+        prefs.value = Prefs(hintsOff = setOf("headphones", HINTS_ALL))
+        assertEquals(false, offers.offer(hint(HintKind.Sleep)))
         // An offer that answers a tap has no hint kind and always shows.
-        assertEquals(true, hints.offer(offer("radio/1")))
+        assertEquals(true, offers.offer(offer("radio/1")))
     }
 
-    @Test fun nothingIsOfferedWhileTheAppIsAwayAndWhatShowedGoesWhenItLeaves() = runTest {
-        val inFront = MutableStateFlow(false)
-        val away = OfferController(inFront, scope = backgroundScope)
-        away.offer(offer("radio/1"))
-        assertNull(away.shown.value)
+    @Test fun nothingIsOfferedWhileTheAppIsAwayAndWhatShowedGoesWhenItLeaves() {
+        inFront.value = false
+        offers.offer(offer("radio/1"))
+        assertNull(offers.shown.value)
 
         inFront.value = true
-        away.offer(offer("radio/1"))
-        assertEquals("radio/1", away.shown.value?.about)
+        offers.offer(offer("radio/1"))
+        assertEquals("radio/1", offers.shown.value?.tapped)
         inFront.value = false
-        runCurrent()
-        assertNull(away.shown.value)
+        assertNull(offers.shown.value)
         assertEquals(emptyList<String>(), taken)
     }
 

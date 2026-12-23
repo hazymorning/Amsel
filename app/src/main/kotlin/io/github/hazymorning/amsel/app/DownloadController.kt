@@ -3,12 +3,14 @@ package io.github.hazymorning.amsel.app
 import android.content.Context
 import android.text.format.Formatter
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.data.downloads.AbsAccount
 import io.github.hazymorning.amsel.data.downloads.AbsClient
 import io.github.hazymorning.amsel.data.downloads.AbsException
+import io.github.hazymorning.amsel.data.downloads.Download
 import io.github.hazymorning.amsel.data.downloads.DownloadManifest
 import io.github.hazymorning.amsel.data.downloads.DownloadRepository
+import io.github.hazymorning.amsel.data.downloads.DownloadRepository.Added
 import io.github.hazymorning.amsel.data.downloads.DownloadState
+import io.github.hazymorning.amsel.data.unlessStorageFull
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.DownloadMark
@@ -20,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -40,14 +41,10 @@ class DownloadController(
     private val messages: MessageController,
     private val scope: CoroutineScope,
 ) {
-    val states: StateFlow<Map<String, DownloadState>> get() = downloads.states
-    val entries: StateFlow<Map<String, DownloadManifest>> get() = downloads.entries
-    val account: StateFlow<AbsAccount?> get() = abs.account
-
     /** Lists leave a stopped download unmarked; its page says why. */
-    val marks: StateFlow<Map<String, DownloadMark>> = downloads.states.map { states ->
-        states.mapNotNull { (uri, state) ->
-            when (state) {
+    val marks: StateFlow<Map<String, DownloadMark>> = downloads.all.map { all ->
+        all.mapNotNull { (uri, download) ->
+            when (download.state) {
                 DownloadState.Done -> uri to DownloadMark.Done
                 is DownloadState.Waiting, is DownloadState.Running -> uri to DownloadMark.Coming
                 is DownloadState.Failed -> null
@@ -57,69 +54,55 @@ class DownloadController(
 
     init {
         scope.launch {
-            var before = downloads.states.value
-            downloads.states.collect { now ->
-                now.forEach { (uri, state) ->
-                    if (state is DownloadState.Failed &&
-                        before[uri] != state
-                    ) {
-                        failed(uri, state)
-                    }
+            var before = downloads.all.value
+            downloads.all.collect { now ->
+                for ((uri, download) in now) {
+                    val state = download.state
+                    if (state is DownloadState.Failed && state != before[uri]?.state) failed(download.manifest, state)
                 }
                 before = now
             }
         }
     }
 
-    /** Callers ask for the Audiobookshelf sign-in first. */
     fun download(uri: String) {
+        val retry = { download(uri) }
         scope.launch {
             when (downloads.add(uri)) {
-                DownloadRepository.Added.Yes, DownloadRepository.Added.SignInFirst -> Unit
-
-                DownloadRepository.Added.NotFromAudiobookshelf -> messages.show(R.string.download_not_abs)
-
-                DownloadRepository.Added.NotSaved -> messages.show(R.string.download_not_saved, retry = {
-                    download(uri)
-                })
-
-                DownloadRepository.Added.NotFound -> messages.show(PlaybackR.string.error_not_connected, retry = {
-                    download(uri)
-                })
+                Added.Yes, Added.SignInFirst -> Unit
+                Added.NotFromAudiobookshelf -> messages.show(R.string.download_not_abs)
+                Added.NotSaved -> messages.show(R.string.download_not_saved, retry = retry)
+                Added.NotFound -> messages.show(PlaybackR.string.error_not_connected, retry = retry)
             }
         }
     }
 
-    val rows: Flow<List<MediaUi>> = combine(downloads.entries, downloads.states) { entries, states ->
-        entries.values.sortedByDescending { it.addedAt }.map { row(it, states[it.uri]) }
+    val rows: Flow<List<MediaUi>> = downloads.all.map { all ->
+        all.values.sortedByDescending { it.manifest.addedAt }.map(::row)
     }.flowOn(Dispatchers.IO)
 
-    fun of(uri: String): Flow<ItemDownloadState> = combine(downloads.states, downloads.done) { states, done ->
-        val manifest = done[uri]
-        ItemDownloadState(states[uri], manifest, manifest?.let { downloads.cover(uri) })
+    fun of(uri: String): Flow<ItemDownloadState> = downloads.all.map { all ->
+        val manifest = downloads.manifest(uri)
+        ItemDownloadState(all[uri]?.state, manifest, manifest?.let { downloads.cover(uri) })
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    /** Cancels or deletes [uri]'s download; if it plays, LocalPlayback stops it once it is gone. */
     fun remove(uri: String) {
         scope.launch { downloads.remove(uri) }
     }
 
-    /** Call while the app is in front: only then does Android let the download service start. */
     fun resume() {
         scope.launch { downloads.resume() }
     }
 
-    /** Null when it worked, else why not. */
     suspend fun signIn(address: String, username: String, password: String): AbsException.Reason? {
         try {
             abs.signIn(address, username, password)
         } catch (e: AbsException) {
             return e.reason
         } catch (e: IOException) {
-            // Network failures arrive as AbsException: this is the account failing to save.
             return AbsException.Reason.Server
         }
-        downloads.states.value.filterValues { it == DownloadState.Failed(AbsException.Reason.SignedOut) }
+        downloads.all.value.filterValues { it.state == DownloadState.Failed(AbsException.Reason.SignedOut) }
             .keys.forEach(::download)
         return null
     }
@@ -135,9 +118,10 @@ class DownloadController(
         }
     }
 
-    private fun row(manifest: DownloadManifest, state: DownloadState?): MediaUi {
+    private fun row(download: Download): MediaUi {
+        val manifest = download.manifest
         val res = context.resources
-        val line = when (state) {
+        val line = when (val state = download.state) {
             is DownloadState.Running -> res.getString(R.string.downloading_percent, (state.fraction * PERCENT).toInt())
 
             is DownloadState.Waiting -> res.getString(
@@ -150,7 +134,7 @@ class DownloadController(
 
             is DownloadState.Failed -> res.getString(R.string.download_stopped)
 
-            DownloadState.Done, null ->
+            DownloadState.Done ->
                 listOfNotNull(manifest.author, Formatter.formatShortFileSize(context, manifest.bytes))
                     .joinToString(DOT_SEPARATOR)
         }
@@ -164,17 +148,12 @@ class DownloadController(
         )
     }
 
-    private suspend fun failed(uri: String, state: DownloadState.Failed) {
-        val title = downloads.entries.value[uri]?.title.orEmpty()
-        val retry = { download(uri) }
+    private suspend fun failed(manifest: DownloadManifest, state: DownloadState.Failed) {
+        val title = manifest.title
+        val retry = { download(manifest.uri) }
         when (state.reason) {
             AbsException.Reason.SignedOut -> {
-                // Forgets the lapsed sign-in, so the next download asks for it.
-                try {
-                    abs.signOut()
-                } catch (e: IOException) {
-                    // The account stays shown until the next sign-out; the message says what to do.
-                }
+                unlessStorageFull { abs.signOut() }
                 messages.show(R.string.download_failed_signed_out, title)
             }
 

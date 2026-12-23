@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -60,8 +61,6 @@ class HomeViewModelTest {
         SectionOption.NewAlbums to items(item("album", 4, artist = "library://artist/9")),
     )
 
-    // Shows an edit at once, as HomeRepository does, and stores it when [release] completes. A refresh waits for
-    // [refreshed] and then throws [refreshFailure], if any.
     private class FakeHome(
         layout: HomeLayout? = classicLayout(),
         items: Map<SectionOption, SectionItems>? = null,
@@ -112,10 +111,11 @@ class HomeViewModelTest {
         libraryEmpty,
         uiMapper,
         messages,
+        spokenWord = flowOf(SpokenWord()),
+        speakers = flowOf(HomeSpeakers()),
         editOnly = editOnly,
     )
 
-    // Collected for the rest of the test, as the screen does: the state is shared only while subscribed.
     private fun TestScope.subscribed(
         home: HomeSource,
         libraryEmpty: Flow<Boolean> = MutableStateFlow(false),
@@ -266,14 +266,14 @@ class HomeViewModelTest {
         val home = FakeHome(classicLayout().pin("library://album/1", "s1").setTitle("s1", "Books"))
         val messages = MessageController(MutableStateFlow(true))
         val vm = viewModel(home, messages = messages)
-        vm.remove("s1")
+        vm.edit { remove("s1") }
         assertFalse(home.layout.value!!.isPinned("library://album/1"))
         val undo = messages.pending.value.single()
         assertEquals(R.string.home_section_removed, undo.text)
         undo.action!!.run()
         assertEquals(classicLayout().pin("library://album/1", "s1").setTitle("s1", "Books"), home.layout.value)
         // Without pins, nothing is lost and nothing is said.
-        vm.remove("s2")
+        vm.edit { remove("s2") }
         assertEquals(1, messages.pending.value.size)
     }
 
@@ -351,10 +351,10 @@ class HomeViewModelTest {
 
     @Test fun editModeStartsAndEnds() = runTest {
         val vm = subscribed(FakeHome(items = snapshot))
-        vm.startEditing()
+        vm.setEditing(true)
         assertTrue(vm.state.value.editing)
         assertEquals(4, vm.state.value.visible.size)
-        vm.doneEditing()
+        vm.setEditing(false)
         assertFalse(vm.state.value.editing)
     }
 
@@ -362,7 +362,7 @@ class HomeViewModelTest {
         val vm = viewModel(FakeHome(items = snapshot), editOnly = true)
         assertTrue(vm.state.value.editing)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect() }
-        vm.doneEditing()
+        vm.setEditing(false)
         assertFalse(vm.state.value.editing)
     }
 
@@ -370,39 +370,13 @@ class HomeViewModelTest {
         val release = CompletableDeferred<Unit>()
         val home = FakeHome(items = snapshot, release = release)
         val vm = subscribed(home)
-        vm.setLayout("s3", SectionLayout.Big)
-        vm.moveUp("s3")
+        vm.edit { setLayout("s3", SectionLayout.Big) }
+        vm.edit { move("s3", 1) }
         assertEquals(listOf("s1", "s3", "s2", "s4"), vm.state.value.sections.map { it.id })
         assertEquals(SectionLayout.Big, vm.state.value.sections[1].layout)
         release.complete(Unit)
         assertEquals(home.layout.value?.sections?.map { it.id }, vm.state.value.sections.map { it.id })
         assertEquals(SectionLayout.Big, home.layout.value?.sections?.get(1)?.layout)
-    }
-
-    @Test fun everyEditOperationReachesTheStore() = runTest {
-        val home = FakeHome(items = snapshot)
-        val vm = subscribed(home)
-        vm.setOption("s4", SectionOption.FavoriteAlbums)
-        vm.setLayout("s4", SectionLayout.List)
-        vm.moveDown("s2")
-        vm.move("s4", 0)
-        vm.remove("s1")
-        vm.add(SectionOption.FavoriteSongs)
-        val expected = classicLayout()
-            .setOption("s4", SectionOption.FavoriteAlbums)
-            .setLayout("s4", SectionLayout.List)
-            .moveDown("s2")
-            .move("s4", 0)
-            .remove("s1")
-            .add(SectionOption.FavoriteSongs)
-        assertEquals(expected, home.layout.value)
-        assertEquals(expected.sections.map { it.id }, vm.state.value.sections.map { it.id })
-    }
-
-    @Test fun homeGoesOnTakingSectionsPastSix() = runTest {
-        val vm = subscribed(FakeHome(items = snapshot))
-        repeat(4) { vm.add(SectionOption.Everything) }
-        assertEquals(8, vm.state.value.sections.size)
     }
 
     @Test fun aHomeWithNothingToShowAsksWhetherTheLibraryIsEmpty() = runTest {
@@ -411,7 +385,7 @@ class HomeViewModelTest {
         val vm = subscribed(FakeHome(items = nothing), MutableStateFlow(false))
         assertTrue(vm.state.value.showsNothing)
         assertEquals(false, vm.state.value.libraryEmpty)
-        vm.startEditing()
+        vm.setEditing(true)
         assertFalse(vm.state.value.showsNothing)
     }
 
@@ -430,11 +404,11 @@ class HomeViewModelTest {
         val home = FakeHome(items = snapshot)
         val vm = subscribed(home)
         assertEquals(0, home.rowsAsked)
-        vm.startEditing()
+        vm.setEditing(true)
         assertEquals(1, home.rowsAsked)
         home.rows.value = listOf(MIXES)
         assertEquals(listOf(MIXES), vm.state.value.rows)
-        vm.setRow("s3", MIXES)
+        vm.edit { setRow("s3", MIXES) }
         assertEquals(MIXES, home.layout.value?.sections?.single { it.id == "s3" }?.row)
     }
 

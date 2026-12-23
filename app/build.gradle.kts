@@ -4,16 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
     id("amsel.budgets")
-    id("amsel.robolectric")
+    id("amsel.android")
 }
 
 android {
     namespace = "io.github.hazymorning.amsel"
-    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "io.github.hazymorning.amsel"
-        minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         val version = System.getenv("AMSEL_VERSION_NAME") ?: rootProject.file("release/VERSION").readText()
         versionName = version.trim().removePrefix("v")
@@ -39,20 +37,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
-            // Only Google Play reads the embedded git revision, as it does the dependency blob below.
             vcsInfo { include = false }
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
     androidResources {
-        // The app's languages only, so a library's own translation never mixes in a third one.
         localeFilters += listOf("en", "de")
-        // OkHttp's public suffix list (130 KB) is read only to check cookie domains; no client here keeps cookies.
         ignoreAssetsPatterns += "!PublicSuffixDatabase.list"
     }
 
@@ -65,42 +55,30 @@ android {
         resources.excludes += setOf(
             "/META-INF/*.version",
             "DebugProbesKt.bin",
-            // X25519 uses only BouncyCastle's RFC 7748 math; its 1.2 MB of data files are never read.
             "org/bouncycastle/**",
-            // Read only by kotlin-reflect, which the app does not ship.
             "kotlin/**.kotlin_builtins",
-            // GraalVM's configuration, for native images only.
             "META-INF/native-image/**",
-            // AndroidX's Apache 2.0 copies and the protobuf and Bouncy Castle licences: each ships in assets/licences.
             "META-INF/androidx/**/LICENSE.txt",
             "META-INF/LICENSE.md",
         )
-        // Only multi-process DataStore uses it; every DataStore here lives in one process.
         jniLibs.excludes += "**/libdatastore_shared_counter.so"
     }
 
     lint {
-        warningsAsErrors = true
-        // Pull requests lint already; the release build skips it.
         checkReleaseBuilds = false
     }
 
     testOptions {
-        unitTests.isIncludeAndroidResources = true
-        // Hardware rendering, so the covers' soft shadows render as on a phone.
         unitTests.all { test ->
             test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
-            // -Plook=<qualifiers>, such as de-w360dp: see ScreenshotTest.
             providers.gradleProperty("look").orNull?.let { test.systemProperty("amsel.look", it) }
-            // Tests read these from the source tree; as inputs, a change to them reruns the tests.
-            for (read in listOf("../docs/design/readme", "../playback/src/main/res")) {
-                test.inputs.dir(read).withPathSensitivity(PathSensitivity.RELATIVE)
+            for (readByTests in listOf("../docs/design/readme", "../playback/src/main/res")) {
+                test.inputs.dir(readByTests).withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }
     }
 
     dependenciesInfo {
-        // Keeps the APK free of the Google-encrypted dependency blob (F-Droid/Obtainium friendly).
         includeInApk = false
         includeInBundle = false
     }
@@ -119,7 +97,6 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.profileinstaller)
-    // A cover's hue, which tints Now Playing, item pages' heads and Continue listening's cards.
     implementation(libs.androidx.palette)
 
     implementation(platform(libs.compose.bom))

@@ -30,7 +30,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-// The recorded artists all have a picture, so the tests take Aurora Tone's away.
 @RunWith(RobolectricTestRunner::class)
 class LibraryCoversTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LibraryDb::class.java)
@@ -94,7 +93,7 @@ class LibraryCoversTest {
             album.with("artists", JsonArray(artists + cirrus.with("name", JsonPrimitive("Cirrus"))))
         }
         synced(shared, artistListing.map { if (it.uri == CIRRUS) it.withoutPicture() else it }) { repo ->
-            assertEquals(CIRRUS, repo.get(LOW_END)?.albumArtists)
+            assertEquals(listOf(CIRRUS), repo.get(LOW_END)?.albumArtists)
             assertEquals(listOf(repo.cover(HIGH_CLOUDS), repo.cover(LOW_END)), repo.covers(CIRRUS))
         }
     }
@@ -106,7 +105,7 @@ class LibraryCoversTest {
             null
         }
         withRecordedServer("2.11", overrides = counted) { api, _ ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             assertNull(repo.get(AMSEL_MIX)?.albumCovers)
             assertTrue(repo.coverPlaylists())
@@ -135,13 +134,13 @@ class LibraryCoversTest {
             lists[command]?.let { listOf(FakeMaServer.result(JsonArray(it))) }
         }
         withRecordedServer("2.11", overrides = answer) { api, _ ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             block(repo)
         }
     }
 
-    private suspend fun LibraryRepository.covers(uri: String) = get(uri)?.albumCovers?.lines().orEmpty()
+    private suspend fun LibraryRepository.covers(uri: String) = get(uri)?.albumCovers.orEmpty()
 
     private suspend fun LibraryRepository.cover(uri: String) = get(uri)?.imageProxyId ?: error("no cover for $uri")
 

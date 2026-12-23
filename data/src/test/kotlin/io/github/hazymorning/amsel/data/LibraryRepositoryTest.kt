@@ -7,6 +7,7 @@ import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.ServerInfo
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.data.library.INDEXED_TYPES
 import io.github.hazymorning.amsel.data.library.LibraryDb
@@ -42,7 +43,7 @@ class LibraryRepositoryTest {
     )
 
     @Test fun `full sync fills every kind with ranks`() = withRecordedServer { api, _ ->
-        val repo = LibraryRepository(db.dao(), api)
+        val repo = LibraryRepository(db.dao(), api) { null }
         repo.syncIfNeeded(info)
         val albums = repo.observe(MediaType.Album, LibrarySort.AToZ).first()
         assertTrue(albums.isNotEmpty())
@@ -63,7 +64,7 @@ class LibraryRepositoryTest {
             null
         }
         withRecordedServer(overrides = deleteDuringListing) { api, _ ->
-            repo = LibraryRepository(db.dao(), api)
+            repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             val albums = repo.observe(MediaType.Album, LibrarySort.AToZ).first().map { it.uri }
             assertTrue(deleted)
@@ -74,7 +75,7 @@ class LibraryRepositoryTest {
     @Test fun `smart playlists and the user's own are listed apart`() = listOf("2.10", "2.11").forEach { v ->
         withRecordedServer(v) { api, _ ->
             db.clearAllTables()
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             val smart = repo.smartPlaylists(limit = 100).map { it.name }
             val own = repo.ownPlaylists(limit = 100).map { it.name }
@@ -87,7 +88,7 @@ class LibraryRepositoryTest {
     @Test fun `radio stations are in the index`() = listOf("2.10", "2.11").forEach { v ->
         withRecordedServer(v) { api, _ ->
             db.clearAllTables()
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             val radios = repo.observe(MediaType.Radio, LibrarySort.RecentlyAdded).first()
             assertEquals(listOf("Amsel Test Radio"), radios.map { it.name })
@@ -105,7 +106,7 @@ class LibraryRepositoryTest {
         }
         withRecordedServer(v, overrides = started) { api, _ ->
             db.clearAllTables()
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             val books = repo.observe(MediaType.Audiobook, LibrarySort.RecentlyPlayed).first()
             // The book in progress leads: a book's last play moves only once it is finished.
@@ -155,7 +156,7 @@ class LibraryRepositoryTest {
 
     @Test fun `a refused mark puts back where the person stood, also for an episode the index lacks`() =
         withRecordedServer { api, _ ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             val episode = "library://podcast_episode/7"
             val before = ProgressUpdate(episode, fullyPlayed = false, positionMs = 90_000)
             val seen = mutableListOf<ProgressUpdate>()
@@ -169,7 +170,7 @@ class LibraryRepositoryTest {
         }
 
     @Test fun `an artist's albums come from the index`() = withRecordedServer("2.11") { api, _ ->
-        val repo = LibraryRepository(db.dao(), api)
+        val repo = LibraryRepository(db.dao(), api) { null }
         repo.syncIfNeeded(info)
         val album = repo.observe(MediaType.Album, LibrarySort.AToZ).first().first { it.name == "First Light" }
         val artist = album.artistUri ?: error("no artist")
@@ -179,18 +180,15 @@ class LibraryRepositoryTest {
 
     @Test fun `artists sync while a large album library is still loading`() {
         val albumsAsked = CountDownLatch(1)
-        // No answer for albums: their sync waits while the other kinds go ahead.
         val holdAlbums = { command: String, _: JsonObject? ->
-            if (command ==
-                "music/albums/library_items"
-            ) {
+            if (command == "music/albums/library_items") {
                 emptyList<JsonObject>().also { albumsAsked.countDown() }
             } else {
                 null
             }
         }
         withRecordedServer("2.11", overrides = holdAlbums) { api, _ ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             coroutineScope {
                 val sync = launch(Dispatchers.IO) { runCatching { repo.syncIfNeeded(info) } }
                 val artists = withTimeout(5_000) {
@@ -205,7 +203,6 @@ class LibraryRepositoryTest {
         }
     }
 
-    /** Answers `music/<type>/count` from [counts], keyed `albums` or `albums:favorites`. */
     private fun counted(counts: Map<String, Int>) = { command: String, args: JsonObject? ->
         val plural = command.removePrefix("music/").removeSuffix("/count").takeIf { command.endsWith("/count") }
         val key = if (args?.containsKey("favorite_only") == true) "$plural:favorites" else plural
@@ -213,16 +210,13 @@ class LibraryRepositoryTest {
     }
 
     private suspend fun indexCounts(): Map<String, Int> = INDEXED_TYPES.flatMap { type ->
-        listOf(
-            type.plural to db.dao().count(type.api),
-            "${type.plural}:favorites" to db.dao().favoriteCount(type.api),
-        )
+        listOf(type.plural to db.dao().count(type.api), "${type.plural}:favorites" to db.dao().favoriteCount(type.api))
     }.toMap()
 
     @Test fun `a second sync asks only the counts while they add up`() {
         val counts = mutableMapOf<String, Int>()
         withRecordedServer(overrides = counted(counts)) { api, fake ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             counts += indexCounts()
             val calls = fake.received.size
@@ -235,7 +229,7 @@ class LibraryRepositoryTest {
     @Test fun `a kind whose favorites changed meanwhile syncs again`() {
         val counts = mutableMapOf<String, Int>()
         withRecordedServer(overrides = counted(counts)) { api, fake ->
-            val repo = LibraryRepository(db.dao(), api)
+            val repo = LibraryRepository(db.dao(), api) { null }
             repo.syncIfNeeded(info)
             counts += indexCounts()
             counts["albums:favorites"] = counts.getValue("albums:favorites") + 1
@@ -248,13 +242,10 @@ class LibraryRepositoryTest {
     }
 
     @Test fun `events add, favourite and delete items`() = withRecordedServer { api, _ ->
-        val repo = LibraryRepository(db.dao(), api)
+        val repo = LibraryRepository(db.dao(), api) { null }
         repo.syncIfNeeded(info)
         val album = (
-            fixture(
-                "2.10",
-                "music_albums_library_items",
-            )["response"]!!.jsonObject["result"] as JsonArray
+            fixture("2.10", "music_albums_library_items")["response"]!!.jsonObject["result"] as JsonArray
             ).first().jsonObject
         val renamed = JsonObject(album + ("name" to JsonPrimitive("Renamed")))
         val uri = (album["uri"] as JsonPrimitive).content
@@ -264,12 +255,7 @@ class LibraryRepositoryTest {
             MaEvent(
                 "favorite_updated",
                 uri,
-                JsonObject(
-                    mapOf(
-                        "uri" to JsonPrimitive(uri),
-                        "favorite" to JsonPrimitive(true),
-                    ),
-                ),
+                JsonObject(mapOf("uri" to JsonPrimitive(uri), "favorite" to JsonPrimitive(true))),
             ),
         )
         assertTrue(repo.get(uri)!!.favorite)
@@ -280,8 +266,31 @@ class LibraryRepositoryTest {
         assertFalse(repo.observe(MediaType.Album, LibrarySort.AToZ).first().any { it.uri == uri })
     }
 
+    @Test fun `with the storage full the index stays as it was, and only a sync says so`() {
+        val album = (
+            fixture("2.10", "music_albums_library_items")["response"]!!.jsonObject["result"] as JsonArray
+            ).first().jsonObject
+        val large = JsonObject(album + ("name" to JsonPrimitive("x".repeat(200_000))))
+        var full = false
+        val largeListing = { command: String, _: JsonObject? ->
+            listOf(FakeMaServer.result(JsonArray(listOf(large))))
+                .takeIf { full && command == "music/albums/library_items" }
+        }
+        withRecordedServer(overrides = largeListing) { api, _ ->
+            val repo = LibraryRepository(db.dao(), api) { null }
+            repo.syncIfNeeded(info)
+            val before = repo.observe(MediaType.Album, LibrarySort.AToZ).first()
+            full = true
+            db.openHelper.writableDatabase.query("PRAGMA max_page_count = 1").use { it.moveToFirst() }
+            assertFalse(repo.onEvent(MaEvent("media_item_updated", (album["uri"] as JsonPrimitive).content, large)))
+            assertTrue(failureOf { repo.syncAll(info) } is StorageFullException)
+            assertEquals(setOf(MediaType.Album), repo.failures.value.keys)
+            assertEquals(before, repo.observe(MediaType.Album, LibrarySort.AToZ).first())
+        }
+    }
+
     @Test fun `an event changes the index only where it holds something new`() = withRecordedServer { api, _ ->
-        val repo = LibraryRepository(db.dao(), api)
+        val repo = LibraryRepository(db.dao(), api) { null }
         repo.syncIfNeeded(info)
         fun first(name: String) =
             (fixture("2.10", name)["response"]!!.jsonObject["result"] as JsonArray).first().jsonObject

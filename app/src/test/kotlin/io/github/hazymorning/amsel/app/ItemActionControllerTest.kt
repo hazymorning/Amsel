@@ -9,11 +9,12 @@ import io.github.hazymorning.amsel.sample.PlayerSample
 import io.github.hazymorning.amsel.sample.SampleData
 import io.github.hazymorning.amsel.ui.model.ActionsContext
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
+import io.github.hazymorning.amsel.ui.model.mediaActions
+import io.github.hazymorning.amsel.ui.model.trackActions
 import io.github.hazymorning.amsel.ui.screens.player.moreTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,10 +27,10 @@ class ItemActionControllerTest {
     private val album = SampleData.albums[0]
 
     private fun of(item: MediaUi, dynamicQueue: Boolean = false) =
-        ItemActionsUiState.forMedia(item, pinned = false, extras = extras, dynamicQueue = dynamicQueue).actions
+        mediaActions(item, pinned = false, extras = extras, dynamicQueue = dynamicQueue).actions
 
     private fun of(track: TrackUi, context: ActionsContext = ActionsContext.Library, dynamicQueue: Boolean = false) =
-        ItemActionsUiState.forTrack(track, context, extras, dynamicQueue).actions
+        trackActions(track, context, extras, dynamicQueue).actions
 
     @Test fun `a song, an album, an artist and a playlist offer their endless mix after the queue rows`() {
         val seeds = listOf(album, SampleData.artists[0], SampleData.playlists[0]).map { of(it) } + listOf(of(song))
@@ -74,11 +75,11 @@ class ItemActionControllerTest {
     }
 
     @Test fun `each extra shows only where the server has it`() {
-        fun with(has: ServerExtras) = ItemActionsUiState.forTrack(song, extras = has).actions.filter { it in EXTRAS }
+        fun with(has: ServerExtras) = trackActions(song, extras = has).actions.filter { it in EXTRAS }
         assertEquals(emptyList<ItemAction>(), with(ServerExtras()))
         assertEquals(listOf(ItemAction.EndlessMix), with(ServerExtras(mix = true)))
         assertEquals(listOf(ItemAction.SimilarSongs), with(ServerExtras(similarSongs = true)))
-        assertTrue(ItemActionsUiState.forMedia(album, pinned = false).actions.none(EXTRAS::contains))
+        assertTrue(mediaActions(album, pinned = false).actions.none(EXTRAS::contains))
     }
 
     @Test fun `while a mix plays nothing is added to Up next, and only a song plays next`() {
@@ -106,13 +107,11 @@ class ItemActionControllerTest {
                 ItemAction.Bookmarks,
                 ItemAction.PinToHome,
             ),
-            ItemActionsUiState.forMedia(book.copy(artistKey = "library://artist/1"), pinned = false).actions,
+            mediaActions(book.copy(artistKey = "library://artist/1"), pinned = false).actions,
         )
-        val finished = ItemActionsUiState.forMedia(book.copy(fullyPlayed = true)).actions
+        val finished = mediaActions(book.copy(fullyPlayed = true)).actions
         assertEquals(ItemAction.MarkUnfinished, finished.first())
-        assertTrue(
-            ItemAction.GoToAudiobook in ItemActionsUiState.forMedia(book, context = ActionsContext.NowPlaying).actions,
-        )
+        assertTrue(ItemAction.GoToAudiobook in mediaActions(book, context = ActionsContext.NowPlaying).actions)
     }
 
     @Test fun `an episode plays next, is marked played and leads to its podcast`() {
@@ -130,17 +129,17 @@ class ItemActionControllerTest {
                 ItemAction.GoToPodcast,
                 ItemAction.Bookmarks,
             ),
-            ItemActionsUiState.forMedia(episode).actions,
+            mediaActions(episode).actions,
         )
         assertEquals(
             ItemAction.MarkUnplayed,
-            ItemActionsUiState.forMedia(episode.copy(fullyPlayed = true, parentKey = null)).actions[2],
+            mediaActions(episode.copy(fullyPlayed = true, parentKey = null)).actions[2],
         )
     }
 
     @Test fun `a book or episode from Audiobookshelf downloads, stops on its way and is removed once there`() {
         val book = MediaUi("library://audiobook/3", MediaKind.Audiobook, "Das dicke Buch", downloadable = true)
-        fun downloads(state: DownloadState?, item: MediaUi = book) = ItemActionsUiState.forMedia(item, download = state)
+        fun downloads(state: DownloadState?, item: MediaUi = book) = mediaActions(item, download = state)
             .actions.filter { it in DOWNLOADS }
         assertEquals(listOf(ItemAction.Download), downloads(null))
         assertEquals(emptyList<ItemAction>(), downloads(null, book.copy(downloadable = false)))
@@ -160,16 +159,15 @@ class ItemActionControllerTest {
 
     private val hosts = ServerExtras(djHosts = listOf(DjHost("music_nerd", "Music nerd")))
 
-    // Now Playing's menu, from the same rules [ItemActionController.state] uses.
     private fun menu(playing: NowPlayingUi, extras: ServerExtras = hosts, serverQueue: Boolean = true) =
-        when (val target = playing.moreTarget()) {
+        when (val target = playing.moreTarget(yours = true)) {
             is ActionTarget.Track -> {
                 val dj = offersDj(target.track, extras, serverQueue)
-                ItemActionsUiState.forTrack(target.track, target.context, extras, dj = dj).actions
+                trackActions(target.track, target.context, extras, dj = dj).actions
             }
 
             is ActionTarget.Media ->
-                ItemActionsUiState.forMedia(target.item, context = target.context, extras = extras).actions
+                mediaActions(target.item, context = target.context, extras = extras).actions
 
             null -> emptyList()
         }
@@ -179,7 +177,7 @@ class ItemActionControllerTest {
         assertEquals(speaker + ItemAction.PlayNext, menu(SampleData.nowPlaying).take(4))
         assertFalse(ItemAction.Dj in menu(SampleData.nowPlaying, extras))
         // Only Now Playing is about the speaker.
-        assertFalse(ItemAction.Dj in ItemActionsUiState.forTrack(song, ActionsContext.UpNext, hosts).actions)
+        assertFalse(ItemAction.Dj in trackActions(song, ActionsContext.UpNext, hosts).actions)
     }
 
     @Test fun `a book, an episode, a station and a download on This phone have no DJ`() {
@@ -188,7 +186,6 @@ class ItemActionControllerTest {
             book,
             book.copy(kind = MediaKind.Episode, key = "library://podcast_episode/x"),
             SampleData.nowPlaying.copy(kind = MediaKind.Radio, key = "library://radio/1"),
-            // A download playing from the phone's files, as LocalNowPlaying.kt shows it.
             book.copy(speaker = SampleData.speakers[0], canShuffle = false),
         )
         others.forEach { assertFalse(it.title, ItemAction.Dj in menu(it)) }
@@ -207,8 +204,8 @@ class ItemActionControllerTest {
         // The DJ can be switched off while it talks; a guest, who sees no hosts, has the other two.
         assertEquals(speaker + ItemAction.Dj, menu(playing))
         assertEquals(speaker, menu(playing, extras))
-        assertTrue(ItemActionsUiState.forTrack(words, ActionsContext.UpNext).djBreak)
-        assertFalse(ItemActionsUiState.forTrack(song).djBreak)
+        assertTrue(trackActions(words, ActionsContext.UpNext).djBreak)
+        assertFalse(trackActions(song).djBreak)
     }
 
     private companion object {

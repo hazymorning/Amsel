@@ -1,49 +1,33 @@
 package io.github.hazymorning.amsel.widget
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.zIndex
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.ui.components.AlignedGlyph
+import io.github.hazymorning.amsel.ui.components.DragHandle
 import io.github.hazymorning.amsel.ui.components.IconAction
 import io.github.hazymorning.amsel.ui.components.ReorderState
-import io.github.hazymorning.amsel.ui.components.holdToMove
-import io.github.hazymorning.amsel.ui.components.reorderHandle
+import io.github.hazymorning.amsel.ui.components.accessibilityAction
+import io.github.hazymorning.amsel.ui.components.holdToReorder
+import io.github.hazymorning.amsel.ui.components.moveActions
+import io.github.hazymorning.amsel.ui.components.moved
+import io.github.hazymorning.amsel.ui.components.reorderable
 import io.github.hazymorning.amsel.ui.screens.settings.BetweenRows
 import io.github.hazymorning.amsel.ui.screens.settings.SettingRow
-import io.github.hazymorning.amsel.ui.screens.settings.SettingSwitch
+import io.github.hazymorning.amsel.ui.screens.settings.ToggleRow
 import io.github.hazymorning.amsel.ui.screens.settings.blockShape
-import io.github.hazymorning.amsel.ui.theme.DISABLED_ALPHA
-import io.github.hazymorning.amsel.ui.theme.Sizes
 
-/** A button's key is its kind, item and occurrence, not its [Button.place], so a row keeps it across a reorder. */
 @Immutable
 internal sealed interface WidgetPart {
     val key: String
@@ -68,51 +52,29 @@ internal fun widgetParts(slots: List<WidgetSlot>, at: WidgetWordsPosition): List
 internal fun wordsPositionAt(index: Int, parts: Int): WidgetWordsPosition =
     if (index < parts / 2f) WidgetWordsPosition.Before else WidgetWordsPosition.After
 
+internal fun List<WidgetPart>.buttonPlaces(): List<Int> = filterIsInstance<WidgetPart.Button>().map { it.place }
+
 internal fun LazyListScope.partRows(
     state: WidgetSetupUiState,
     parts: List<WidgetPart>,
     reorder: ReorderState,
-    onSlot: (Int) -> Unit,
-    onRemove: (Int) -> Unit,
-    onMove: (from: Int, to: Int) -> Unit,
-    onShowWords: (Boolean) -> Unit,
-    onMoveWords: (WidgetWordsPosition) -> Unit,
+    actions: WidgetSetupActions,
+    onButton: (Int) -> Unit,
 ) {
     val slots = state.setup.slots
     val adding = slots.size < MAX_BUTTONS
-    val buttons = parts.filterIsInstance<WidgetPart.Button>()
-    val words = state.setup.showsWords
+    val places = parts.buttonPlaces()
     itemsIndexed(parts, key = { _, part -> part.key }) { index, part ->
         val shape = blockShape(first = index == 0, last = index == parts.lastIndex && !adding)
-        Liftable(reorder, part.key) {
+        Column(Modifier.reorderable(this, reorder, part.key)) {
             if (index > 0) Spacer(Modifier.height(BetweenRows))
             when (part) {
-                WidgetPart.Words -> WordsRow(
-                    shown = words,
-                    alone = slots.isEmpty(),
-                    first = index == 0,
-                    shape = shape,
-                    reorder = reorder,
-                    onShow = onShowWords,
-                    onMove = onMoveWords,
-                )
+                WidgetPart.Words -> WordsRow(state.setup, first = index == 0, shape, reorder, actions)
 
                 is WidgetPart.Button -> {
-                    val slot = slots.getOrNull(part.place) ?: return@Liftable
-                    val at = buttons.indexOf(part)
-                    ButtonRow(
-                        slot,
-                        part,
-                        at,
-                        last = buttons.lastIndex,
-                        fits = part.place in state.standing,
-                        removable = words || slots.size > 1,
-                        shape = shape,
-                        reorder = reorder,
-                        onSlot = onSlot,
-                        onRemove = onRemove,
-                        onMove = onMove,
-                    )
+                    val at = places.indexOf(part.place)
+                    val moves = moveActions(at, places.indices) { actions.reorder(places.moved(at, it)) }
+                    ButtonRow(state, part, shape, reorder, moves, actions::remove, onButton)
                 }
             }
         }
@@ -125,7 +87,7 @@ internal fun LazyListScope.partRows(
                     stringResource(R.string.widget_add_button),
                     blockShape(first = false, last = true),
                     glyph = R.drawable.ic_add,
-                    onClick = { onSlot(slots.size) },
+                    onClick = { onButton(slots.size) },
                 )
             }
         }
@@ -133,144 +95,63 @@ internal fun LazyListScope.partRows(
 }
 
 @Composable
-private fun LazyItemScope.Liftable(reorder: ReorderState, key: String, content: @Composable ColumnScope.() -> Unit) {
-    val lifted = reorder.draggingKey == key || reorder.settlingKey == key
-    val modifier = if (lifted) {
-        Modifier.zIndex(1f).graphicsLayer { translationY = reorder.offsetOf(key) }
-    } else {
-        Modifier.animateItem()
-    }
-    Column(modifier, content = content)
-}
-
-/** [alone]: there are no buttons, so the text must stay shown and has nothing to move past. */
-@Composable
 private fun WordsRow(
-    shown: Boolean,
-    alone: Boolean,
+    setup: WidgetSetup,
     first: Boolean,
     shape: Shape,
     reorder: ReorderState,
-    onShow: (Boolean) -> Unit,
-    onMove: (WidgetWordsPosition) -> Unit,
+    actions: WidgetSetupActions,
 ) {
-    val haptics = LocalHapticFeedback.current
-    val held = shown && alone
-    val moves = listOfNotNull(
-        CustomAccessibilityAction(stringResource(if (first) R.string.move_down else R.string.move_up)) {
-            onMove(if (first) WidgetWordsPosition.After else WidgetWordsPosition.Before)
-            true
-        }.takeUnless { alone },
-    )
-    val stays = stringResource(R.string.widget_words_stay)
-    SettingRow(
+    val alone = setup.slots.isEmpty()
+    val move = accessibilityAction(stringResource(if (first) R.string.move_down else R.string.move_up)) {
+        actions.moveWords(if (first) WidgetWordsPosition.After else WidgetWordsPosition.Before)
+    }
+    val key = WidgetPart.Words.key
+    ToggleRow(
         stringResource(R.string.widget_words),
+        setup.showsWords,
         shape,
-        modifier = Modifier
-            .holdToMove(
-                enabled = !alone,
-                onStart = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    reorder.start(WidgetPart.Words.key)
-                },
-                onMove = { reorder.drag(it.y) },
-                onEnd = reorder::end,
-            )
-            .semantics {
-                customActions = moves
-                toggleableState = ToggleableState(shown)
-                if (held) stateDescription = stays
-            },
-        role = Role.Switch,
+        Modifier
+            .holdToReorder(reorder, key, enabled = !alone)
+            .semantics { customActions = if (alone) emptyList() else listOf(move) },
+        held = stringResource(R.string.widget_words_stay).takeIf { setup.showsWords && alone },
         glyph = R.drawable.ic_track,
-        onClick = {
-            if (held) {
-                haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            } else {
-                haptics.performHapticFeedback(if (shown) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                onShow(!shown)
-            }
-        },
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.alpha(if (held) DISABLED_ALPHA else 1f)) { SettingSwitch(shown) }
-                if (!alone) Handle(reorder, WidgetPart.Words.key)
-            }
-        },
+        handle = if (alone) null else ({ DragHandle(reorder, key) }),
+        onChange = actions::showWords,
     )
 }
 
 @Composable
 private fun ButtonRow(
-    slot: WidgetSlot,
+    state: WidgetSetupUiState,
     part: WidgetPart.Button,
-    index: Int,
-    last: Int,
-    fits: Boolean,
-    removable: Boolean,
     shape: Shape,
     reorder: ReorderState,
-    onSlot: (Int) -> Unit,
+    moves: List<CustomAccessibilityAction>,
     onRemove: (Int) -> Unit,
-    onMove: (from: Int, to: Int) -> Unit,
+    onClick: (Int) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val slots = state.setup.slots
+    val slot = slots.getOrNull(part.place) ?: return
     val what = slotTitle(slot)
-    val up = stringResource(R.string.move_up)
-    val down = stringResource(R.string.move_down)
-    val moves = listOfNotNull(
-        CustomAccessibilityAction(up) {
-            onMove(index, index - 1)
-            true
-        }.takeIf { index > 0 },
-        CustomAccessibilityAction(down) {
-            onMove(index, index + 1)
-            true
-        }.takeIf { index < last },
-    )
     SettingRow(
         what,
         shape,
-        modifier = Modifier
-            .holdToMove(
-                onStart = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    reorder.start(part.key)
-                },
-                onMove = { reorder.drag(it.y) },
-                onEnd = reorder::end,
-            )
-            .semantics { customActions = moves },
-        subtitle = if (fits) null else stringResource(R.string.widget_larger),
+        modifier = Modifier.holdToReorder(reorder, part.key).semantics { customActions = moves },
+        subtitle = if (part.place in state.standing) null else stringResource(R.string.widget_larger),
         glyph = slot.button.glyph,
-        onClick = { onSlot(part.place) },
+        onClick = { onClick(part.place) },
         trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (removable) {
-                    IconAction(
-                        R.drawable.ic_close,
-                        stringResource(R.string.widget_remove_button, what),
-                        onClick = { onRemove(part.place) },
-                    )
-                }
-                Handle(reorder, part.key)
+            if (state.setup.showsWords || slots.size > 1) {
+                IconAction(
+                    R.drawable.ic_close,
+                    stringResource(R.string.widget_remove_button, what),
+                    onClick = { onRemove(part.place) },
+                )
             }
+            DragHandle(reorder, part.key)
         },
     )
-}
-
-/** Drags at once, without the long press the rest of the row needs. */
-@Composable
-private fun Handle(reorder: ReorderState, key: String) {
-    Box(
-        Modifier
-            .size(Sizes.TouchTarget)
-            .reorderHandle(reorder, key)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        AlignedGlyph(R.drawable.ic_drag, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 private const val ADD = "add"

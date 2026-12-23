@@ -1,13 +1,6 @@
 package io.github.hazymorning.amsel.data.downloads
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-
-internal val AbsJson = Json {
-    ignoreUnknownKeys = true
-    explicitNulls = false
-    coerceInputValues = true
-}
 
 @Serializable
 internal data class AbsLogin(val user: AbsUser)
@@ -41,7 +34,6 @@ internal data class AbsMetadata(val title: String? = null, val authorName: Strin
 internal data class AbsTrack(
     val startOffset: Double = 0.0,
     val duration: Double = 0.0,
-    /** `/api/items/{id}/file/{ino}`. */
     val contentUrl: String = "",
     val metadata: AbsFileMeta? = null,
 ) {

@@ -1,14 +1,10 @@
 package io.github.hazymorning.amsel.widget
 
-/** Where a declaration holds: always, or only within @media (prefers-color-scheme: light) or (… dark). */
 internal enum class CssScheme { Both, Light, Dark }
 
-/** One declaration as written, under one selector. */
 internal class CssDeclaration(
     val selector: String,
-    /** In lower case, but a custom property's (--name) as written; background-color read as background. */
     val property: String,
-    /** Without !important. */
     val value: String,
     val important: Boolean,
     val scheme: CssScheme,
@@ -16,17 +12,14 @@ internal class CssDeclaration(
 )
 
 /**
- * Reads a style sheet into its declarations, in order, and tells what its shape keeps from being read: a selector
- * other than the parts ([CssParts]), another at-rule, a brace too many or too few. Each character is looked at a
- * few times at most and nothing is a regular expression, so any text reads in time linear in its length.
+ * Tells what keeps a rule from being read: a selector other than the parts ([CssParts]), another at-rule, a brace too
+ * many or too few. Reads in time linear in the text's length, whatever the text.
  */
 internal class CssReader(source: String) {
     private val blanked = Blanked(source)
 
-    /** Read for the sheet's shape: strings can open or close nothing. */
     private val text = blanked.masked
 
-    /** Read for what is quoted and for values: strings as written. */
     private val plain = blanked.plain
     private val breaks = source.indices.filter { source[it] == '\n' }.toIntArray()
     val declarations = mutableListOf<CssDeclaration>()
@@ -46,7 +39,7 @@ internal class CssReader(source: String) {
                 stop == end -> return problem(at, CssProblem.Kind.Brace)
 
                 text[stop] == '{' -> {
-                    val close = closing(stop, end)
+                    val close = closingBracket(text, stop, end) ?: end
                     // As in CSS, a block left open ends with the sheet; unlike CSS, it is told.
                     if (close == end) problem(stop, CssProblem.Kind.Brace)
                     block(plain.substring(at, stop).trim(), at, stop + 1, close, scheme)
@@ -78,7 +71,6 @@ internal class CssReader(source: String) {
                 var from = at
                 for (piece in prelude.split(',')) {
                     val selector = piece.trim()
-                    // Told on its own line: a list of selectors can run over several.
                     val own = from + piece.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
                     if (selector in CssParts) {
                         parts += selector
@@ -99,7 +91,7 @@ internal class CssReader(source: String) {
             if (stop < end && text[stop] == '{') {
                 // A rule within a rule, as CSS nesting writes it, is not read.
                 problem(skipSpace(at, stop), CssProblem.Kind.Brace)
-                at = closing(stop, end) + 1
+                at = (closingBracket(text, stop, end) ?: end) + 1
                 continue
             }
             declaration(at, stop, selectors, scheme)
@@ -121,23 +113,10 @@ internal class CssReader(source: String) {
         }
     }
 
-    /** The value without a closing !important, and whether it had one. */
     private fun important(value: String): Pair<String, Boolean> {
         if (!value.endsWith(IMPORTANT, ignoreCase = true)) return value to false
         val before = value.dropLast(IMPORTANT.length).trimEnd()
         return if (before.endsWith('!')) before.dropLast(1).trimEnd() to true else value to false
-    }
-
-    /** The } that closes the block opened at [open], or [end] where none does. */
-    private fun closing(open: Int, end: Int): Int {
-        var depth = 0
-        for (at in open until end) {
-            when (text[at]) {
-                '{' -> depth++
-                '}' -> if (--depth == 0) return at
-            }
-        }
-        return end
     }
 
     private fun indexOfAny(from: Int, end: Int, vararg wanted: Char): Int {
@@ -168,10 +147,6 @@ private fun schemeOf(condition: String): CssScheme? = when (condition.filterNot 
     else -> null
 }
 
-/**
- * The source with each comment blanked, in [plain], and with the insides of strings masked as well, in [masked]:
- * every character keeps its place and every line break stays, for the lines told.
- */
 private class Blanked(source: String) {
     val plain: String
     val masked: String
@@ -203,7 +178,6 @@ private class Blanked(source: String) {
     }
 }
 
-/** Masks the inside of the string opened at [open], which a line break ends as in CSS; returns where to read on. */
 private fun maskString(source: String, masked: StringBuilder, open: Int): Int {
     val quote = source[open]
     var at = open + 1

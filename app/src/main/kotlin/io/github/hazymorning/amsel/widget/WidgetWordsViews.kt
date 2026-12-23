@@ -1,156 +1,123 @@
 package io.github.hazymorning.amsel.widget
 
-import android.content.Context
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.widget.RemoteViews
+import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.data.SECOND_MS
+import io.github.hazymorning.amsel.ui.components.weighted
 import io.github.hazymorning.amsel.widget.WidgetSizes.LEAD
 
-/** Top: the cap top at the box's top; Bottom: the last baseline at its bottom; Middle: the visible extent centred. */
-internal enum class WordsAlign { Top, Bottom, Middle }
+internal enum class WordsAlign(val gravity: Int, val reachAbove: Float, val reachBelow: Float) {
+    Top(Gravity.TOP, LEAD, 0f),
+    Bottom(Gravity.BOTTOM, 0f, LEAD),
+    Middle(Gravity.CENTER_VERTICAL, LEAD / 2, LEAD / 2),
+}
 
-internal class WidgetWordsViews(
-    private val context: Context,
-    private val type: WidgetTextMetrics,
-    private val look: WidgetContent,
-    private val tone: WidgetColors,
-    private val ink: WidgetInk?,
-    private val px: (Float) -> Int,
-) {
-    /**
-     * The view stands LEAD outside its box on both sides; each line is padded back by LEAD less its first
-     * glyph's side bearing, so visible edges meet the box. The box reaches LEAD past the frame on its
-     * aligned side (WidgetDrawing), so the cap top or the last baseline meets the frame.
-     */
-    fun views(shown: WidgetWords, size: WordSize, align: WordsAlign, width: Float): RemoteViews? {
-        if (shown == WidgetWords.None) return null
-        val text = type.sized(size)
-        val views = RemoteViews(context.packageName, size.layout)
-        val resting = look.resting
-        // At rest "Amsel" heads the words, and the speaker's line makes room for the reason.
-        val words = if (resting) shown.resting() else shown
-        // A failed tap's message takes the first line under the title, or the speaker's where there is none.
-        val failure = look.failure.takeIf { !resting && !words.subtitle && words.speaker }
-        val name = failure
-            ?: look.speaker.takeIf { look.signedIn }?.ifBlank { null }
-            ?: context.getString(R.string.app_name)
-        val title = if (resting) context.getString(R.string.app_name) else look.title.orEmpty()
-        val subtitle = when {
-            !words.subtitle -> null
-            resting -> restLine(context, look)
-            else -> look.failure ?: look.subtitle
-        }
-        val time = !resting && words.time && look.hasTime
-        val (glyphStart, glyphEnd) = text.speakerSides()
-        val nameStart = text.sideBearing(name, WidgetLine.Speaker)
-        val glyphGap = text.speakerGlyph * GLYPH_GAP - glyphEnd - nameStart
-        // The level stays whole: when the row is short, the speaker glyph hides first, then the name is cut.
-        val level = level()?.takeIf { words.speaker && failure == null }
-        val nameRoom = text.speakerGlyph - glyphStart + glyphGap + text.width(name, WidgetLine.Speaker)
-        val glyph = look.signedIn && failure == null && (level == null || nameRoom + levelRoom(text, level) <= width)
-        val afterGlyph = if (glyph) glyphGap else 0f
-        with(views) {
-            setTextViewText(R.id.widget_speaker, name)
-            setTextViewText(R.id.widget_level, level.orEmpty())
-            setTextViewText(R.id.widget_title, title)
-            setTextViewText(R.id.widget_subtitle, subtitle.orEmpty())
-            setInt(R.id.widget_title, "setMaxLines", words.titleLines)
-            shows(R.id.widget_speaker_row, words.speaker)
-            shows(R.id.widget_level, level != null)
-            shows(R.id.widget_level_glyph, level != null)
-            shows(R.id.widget_subtitle, subtitle != null)
-            shows(R.id.widget_time, time && look.clockMs != null)
-            shows(R.id.widget_time_still, time && look.clockMs == null)
-            if (time) time(this)
-            textColor(context, R.id.widget_time, tone.quiet, ink?.quiet)
-            textColor(context, R.id.widget_time_still, tone.quiet, ink?.quiet)
-            textColor(context, R.id.widget_speaker, tone.words, ink?.words)
-            textColor(context, R.id.widget_level, tone.words, ink?.words)
-            textColor(context, R.id.widget_title, tone.words, ink?.words)
-            textColor(context, R.id.widget_subtitle, tone.quiet, ink?.quiet)
-            shows(R.id.widget_speaker_glyph, glyph)
-            setImageViewResource(R.id.widget_speaker_glyph, text.speakerCut)
-            // In the accent, as Android's media controls show where it plays.
-            glyphColor(context, R.id.widget_speaker_glyph, tone.glyph, ink?.play)
-            setImageViewResource(R.id.widget_level_glyph, text.levelCut)
-            glyphColor(context, R.id.widget_level_glyph, tone.glyph, ink?.words)
-
-            val inkTop = text.wordsTop(words)
-            val lines = text.lines(title, WidgetLine.Title, width, words.titleLines)
-            val (box, baseline) = text.wordsStack(words.speaker, lines, listOf(subtitle != null, time).count { it })
-            when (align) {
-                WordsAlign.Top -> setViewPadding(R.id.widget_words, 0, px(LEAD - inkTop), 0, 0)
-
-                // The top too: a poster's cover stands above the text.
-                WordsAlign.Bottom -> {
-                    setViewPadding(R.id.widget_words, 0, px(LEAD - inkTop), 0, px(LEAD - (box - baseline)))
-                }
-
-                // Unequal padding moves the content by half the difference; px() drops the negative side.
-                WordsAlign.Middle -> {
-                    val shift = box / 2 - (inkTop + baseline) / 2
-                    setViewPadding(R.id.widget_words, 0, px(2 * shift), 0, px(-2 * shift))
-                }
-            }
-            val speakerStart = if (glyph) glyphStart else nameStart
-            // When the row is full, the level's last glyph meets the frame at the end.
-            val levelEnd = level?.let { text.endBearing(it, WidgetLine.Speaker) } ?: 0f
-            setViewPadding(R.id.widget_speaker_row, px(LEAD - speakerStart), 0, px(LEAD - levelEnd), 0)
-            setViewPadding(R.id.widget_speaker, px(afterGlyph), 0, 0, 0)
-            setViewPadding(R.id.widget_level, px(level?.let { afterLevelGlyph(text, it) } ?: 0f), 0, 0, 0)
-            val titleStart = text.sideBearing(title, WidgetLine.Title)
-            val titleTop = if (words.speaker) size.speakerToTitle else 0f
-            setViewPadding(R.id.widget_title, px(LEAD - titleStart), px(titleTop), px(LEAD), 0)
-            val subtitleStart = subtitle?.let { text.sideBearing(it, WidgetLine.Subtitle) } ?: 0f
-            val below = px(WidgetSizes.TITLE_TO_SUBTITLE)
-            setViewPadding(R.id.widget_subtitle, px(LEAD - subtitleStart), below, px(LEAD), 0)
-            val timeStart = text.sideBearing("0", WidgetLine.Subtitle)
-            for (view in listOf(R.id.widget_time, R.id.widget_time_still)) {
-                setViewPadding(view, px(LEAD - timeStart), below, px(LEAD), 0)
-            }
-        }
-        return views
+internal fun WidgetDrawing.words(shown: WidgetWords, size: WordSize, align: WordsAlign, width: Float): RemoteViews? {
+    if (shown == WidgetWords.None) return null
+    val text = text.sized(size)
+    val resting = content.resting
+    val words = if (resting) REST.copy(subtitle = shown.subtitle || shown.speaker) else shown
+    val title = if (resting) context.getString(R.string.app_name) else content.title.orEmpty()
+    val subtitle = when {
+        !words.subtitle -> null
+        resting -> content.restLine(context)
+        else -> content.failure ?: content.subtitle
     }
+    return views(size.layout).apply {
+        shows(R.id.widget_speaker_row, words.speaker)
+        speakerRow(this, text, content.failure.takeUnless { resting || words.subtitle }, width)
+        line(this, R.id.widget_title, title, colors.words, ink?.words)
+        setInt(R.id.widget_title, "setMaxLines", words.titleLines)
+        line(this, R.id.widget_subtitle, subtitle, colors.quiet, ink?.quiet)
+        time(this, words.time)
 
-    private fun time(views: RemoteViews) = with(views) {
-        val format = if (look.spoken) {
-            context.getString(R.string.widget_time_left, "%s")
-        } else {
-            "%s / " + DateUtils.formatElapsedTime(look.durationMs / SECOND_MS)
+        val above = text.wordsTop(words)
+        val below = text.descent(if (subtitle != null || words.time) WidgetLine.Subtitle else WidgetLine.Title)
+        val (top, bottom) = when (align) {
+            WordsAlign.Top -> LEAD - above to 0f
+            WordsAlign.Bottom -> LEAD - above to LEAD - below
+            WordsAlign.Middle -> below - above to above - below
         }
-        val clock = look.clockMs
-        if (clock == null) {
-            val rest = DateUtils.formatElapsedTime((look.restMs ?: 0) / SECOND_MS)
-            setTextViewText(R.id.widget_time_still, format.replace("%s", rest))
-            return@with
+        setViewPadding(R.id.widget_words, 0, px(top), 0, px(bottom))
+        val titleStart = text.sideBearing(title, WidgetLine.Title)
+        val titleTop = if (words.speaker) size.speakerToTitle else 0f
+        setViewPadding(R.id.widget_title, px(LEAD - titleStart), px(titleTop), px(LEAD), 0)
+        val subtitleStart = subtitle?.let { text.sideBearing(it, WidgetLine.Subtitle) } ?: 0f
+        val gap = px(WidgetSizes.TITLE_TO_SUBTITLE)
+        setViewPadding(R.id.widget_subtitle, px(LEAD - subtitleStart), gap, px(LEAD), 0)
+        val timeStart = text.sideBearing("0", WidgetLine.Subtitle)
+        for (view in listOf(R.id.widget_time, R.id.widget_time_still)) {
+            setViewPadding(view, px(LEAD - timeStart), gap, px(LEAD), 0)
         }
-        setChronometer(R.id.widget_time, clock, format, true)
-        setChronometerCountDown(R.id.widget_time, look.spoken)
-    }
-
-    /** The same visible gap as between the speaker glyph and its name. */
-    private fun afterLevelGlyph(text: WidgetTextMetrics, level: String): Float =
-        text.speakerGlyph * GLYPH_GAP - text.levelSides().second - text.sideBearing(level, WidgetLine.Speaker)
-
-    private fun levelRoom(text: WidgetTextMetrics, level: String): Float =
-        text.dp(LEVEL_GAP * text.size.scale) + text.speakerGlyph + afterLevelGlyph(text, level) +
-            text.width(level, WidgetLine.Speaker) - text.endBearing(level, WidgetLine.Speaker)
-
-    private fun level(): String? {
-        val volume = look.volume?.takeIf { look.signedIn } ?: return null
-        return if (volume == 0) context.getString(R.string.player_volume_still) else volume.toString()
-    }
-
-    private companion object {
-        const val SECOND_MS = 1000L
-
-        /** The visible gap from the speaker glyph to its name, as a share of the text size. */
-        const val GLYPH_GAP = 0.45f
-
-        /** The level glyph's marginStart in widget_words.xml, in sp at Regular size. */
-        const val LEVEL_GAP = 8f
     }
 }
+
+/** A failure takes the speaker's place where there is no line for it below the title. */
+private fun WidgetDrawing.speakerRow(views: RemoteViews, text: WidgetTextMetrics, failure: String?, width: Float) =
+    with(views) {
+        val name = failure ?: content.speaker.ifBlank { context.getString(R.string.app_name) }
+        val level = if (failure == null) content.volume?.let(::level) else null
+        val (glyphStart, glyphEnd) = text.sides(R.drawable.ic_speaker)
+        val nameStart = text.sideBearing(name, WidgetLine.Speaker)
+        val levelEnd = level?.let { text.endBearing(it, WidgetLine.Speaker) } ?: 0f
+        val gap = text.speakerGlyph * GLYPH_GAP
+        val toName = gap - glyphEnd - nameStart
+        val toLevel = level?.let {
+            gap - text.sides(R.drawable.ic_volume).second - text.sideBearing(it, WidgetLine.Speaker)
+        } ?: 0f
+        val nameWidth = text.speakerGlyph - glyphStart + toName + text.width(name, WidgetLine.Speaker)
+        val levelWidth = level?.let {
+            text.dp(LEVEL_GAP * text.size.scale) + text.speakerGlyph + toLevel + text.width(it, WidgetLine.Speaker) -
+                levelEnd
+        } ?: 0f
+        val glyph = failure == null && (level == null || nameWidth + levelWidth <= width)
+
+        line(this, R.id.widget_speaker, name, colors.words, ink?.words)
+        line(this, R.id.widget_level, level, colors.words, ink?.words)
+        shows(R.id.widget_speaker_glyph, glyph)
+        setImageViewResource(R.id.widget_speaker_glyph, weighted(R.drawable.ic_speaker, text.speakerGlyph.dp))
+        glyphColor(context, R.id.widget_speaker_glyph, colors.glyph, ink?.play)
+        shows(R.id.widget_level_glyph, level != null)
+        setImageViewResource(R.id.widget_level_glyph, weighted(R.drawable.ic_volume, text.speakerGlyph.dp))
+        glyphColor(context, R.id.widget_level_glyph, colors.glyph, ink?.words)
+        val start = if (glyph) glyphStart else nameStart
+        setViewPadding(R.id.widget_speaker_row, px(LEAD - start), 0, px(LEAD - levelEnd), 0)
+        setViewPadding(R.id.widget_speaker, if (glyph) px(toName) else 0, 0, 0, 0)
+        setViewPadding(R.id.widget_level, px(toLevel), 0, 0, 0)
+    }
+
+private fun WidgetDrawing.line(views: RemoteViews, view: Int, text: String?, color: Int, ink: DayNightColor?) {
+    views.shows(view, text != null)
+    views.setTextViewText(view, text.orEmpty())
+    views.textColor(context, view, color, ink)
+}
+
+private fun WidgetDrawing.time(views: RemoteViews, shown: Boolean) = with(views) {
+    val clock = content.clockMs
+    shows(R.id.widget_time, shown && clock != null)
+    shows(R.id.widget_time_still, shown && clock == null)
+    if (!shown) return@with
+    textColor(context, R.id.widget_time, colors.quiet, ink?.quiet)
+    textColor(context, R.id.widget_time_still, colors.quiet, ink?.quiet)
+    val format = if (content.spoken) {
+        context.getString(R.string.time_left, "%s")
+    } else {
+        "%s / " + DateUtils.formatElapsedTime(content.durationMs / SECOND_MS)
+    }
+    if (clock == null) {
+        val rest = DateUtils.formatElapsedTime((content.restMs ?: 0) / SECOND_MS)
+        setTextViewText(R.id.widget_time_still, format.replace("%s", rest))
+    } else {
+        setChronometer(R.id.widget_time, clock, format, true)
+        setChronometerCountDown(R.id.widget_time, content.spoken)
+    }
+}
+
+private fun WidgetDrawing.level(volume: Int): String =
+    if (volume == 0) context.getString(R.string.player_volume_still) else volume.toString()
 
 private val WordSize.layout: Int
     get() = when (this) {
@@ -159,5 +126,6 @@ private val WordSize.layout: Int
         WordSize.Large -> R.layout.widget_words_large
     }
 
-/** "Amsel", and the reason the widget rests where there was room for a second line. */
-private fun WidgetWords.resting() = WidgetWords(speaker = false, titleLines = 1, subtitle = subtitle || speaker)
+private const val GLYPH_GAP = 0.45f
+
+private const val LEVEL_GAP = 8f

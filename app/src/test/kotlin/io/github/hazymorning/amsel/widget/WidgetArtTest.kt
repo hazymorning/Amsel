@@ -16,7 +16,7 @@ class WidgetArtTest {
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 
     @Test fun aButtonsCoverHasCorners() {
-        val thumb = WidgetArt.shaped(filled(Color.RED), px = 84, density = 3f)
+        val thumb = WidgetArt.shaped(filled(Color.RED), width = 84, height = 84, density = 3f)
         assertEquals(0, Color.alpha(thumb.getPixel(0, 0)))
         assertEquals(255, Color.alpha(thumb.getPixel(42, 42)))
     }
@@ -25,13 +25,12 @@ class WidgetArtTest {
         val stripes = filled(Color.RED).apply {
             for (x in 0 until 30) for (y in 0 until height) setPixel(x, y, Color.BLUE)
         }
-        val face = WidgetArt.shaped(stripes, px = 132, density = 3f, height = 168)
+        val face = WidgetArt.shaped(stripes, width = 132, height = 168, density = 3f)
         assertEquals(132, face.width)
         assertEquals(168, face.height)
         assertEquals(0, Color.alpha(face.getPixel(0, 0)))
         assertEquals(255, Color.alpha(face.getPixel(66, 2)))
         assertEquals(255, Color.alpha(face.getPixel(2, 84)))
-        // The blue stripe at the source's left edge is cropped away.
         assertEquals(Color.RED, face.getPixel(4, 84))
     }
 

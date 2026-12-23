@@ -14,20 +14,15 @@ import io.github.hazymorning.amsel.ui.theme.secondLine
 import io.github.hazymorning.amsel.ui.theme.spaced
 import kotlin.math.ceil
 
-/**
- * A title that wraps takes the second line's place, so titles that begin alike still read apart.
- * Every caption has the same height, so tiles align and none grows as it scrolls into view.
- */
 @Composable
 internal fun TileCaption(
     titleStyle: TextStyle,
     secondStyle: TextStyle,
     title: @Composable (maxLines: Int) -> Unit,
-    second: (@Composable () -> Unit)? = null,
+    second: (@Composable () -> Unit)?,
 ) {
     val (oneLine, room) = with(LocalDensity.current) {
         val top = spaced(Space.Caption) + capHeight(titleStyle)
-        // A one-line title's height, and the caption's: high enough for a second title line or the second line.
         top.toPx() to ceil((top + max(lineHeight(titleStyle), secondLine(secondStyle))).toPx()).toInt() + 1
     }
     Layout(

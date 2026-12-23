@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -23,8 +22,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.data.home.HomeItem
@@ -38,20 +35,15 @@ import io.github.hazymorning.amsel.ui.components.LabelledField
 import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.PrimaryButton
 import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.SheetSteps
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/**
- * A section of pins as Pin to Home offers it: a null [title] is the option's own name; [names] are its first loaded
- * pins', and [empty] says it holds none.
- */
 @Immutable
 data class PinSectionUi(
     val id: String,
@@ -77,17 +69,11 @@ internal fun pinSections(
 
 private const val FIRST_PINS = 4
 
-/** Pin to Home: one of Home's sections of pins, or a new one named in a second step. */
 @Composable
-fun PinSheetContent(
-    sections: List<PinSectionUi>,
-    onPick: (id: String) -> Unit,
-    onCreate: (name: String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun PinSheetContent(sections: List<PinSectionUi>, onPick: (id: String) -> Unit, onCreate: (name: String) -> Unit) {
     var naming by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = naming) { naming = false }
-    SheetSteps(naming, label = "pin", modifier = modifier) { shown ->
+    SheetSteps(naming, label = "pin") { shown ->
         if (shown) NewSection(onCreate) else PinChoices(sections, onPick, onNew = { naming = true })
     }
 }
@@ -96,13 +82,7 @@ fun PinSheetContent(
 private fun PinChoices(sections: List<PinSectionUi>, onPick: (String) -> Unit, onNew: () -> Unit) {
     val pinned = stringResource(R.string.home_option_pinned)
     val nothing = stringResource(R.string.home_pin_none)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.GlyphUnderCover, twoLines = false)),
-    ) {
-        SheetHeader(stringResource(R.string.home_action_pin))
-        Spacer(Modifier.height(Space.HeaderToRows))
+    SheetColumn(stringResource(R.string.home_action_pin), sheetEnd(RowLead.GlyphUnderCover, twoLines = false)) {
         sections.forEach { section ->
             ListRow(
                 title = section.title ?: pinned,
@@ -122,18 +102,13 @@ private fun NewSection(onCreate: (String) -> Unit) {
     val ready = name.isNotBlank()
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
-    Column(Modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
-        SheetHeader(stringResource(R.string.home_pin_new))
-        Spacer(Modifier.height(Space.HeaderToContent))
+    SheetColumn(stringResource(R.string.home_pin_new), end = Space.SheetEdge, gap = Space.HeaderToContent) {
         Column(Modifier.padding(horizontal = Keyline.Margin)) {
             LabelledField(
                 name,
                 { name = it.take(HomeLayout.MAX_TITLE) },
                 stringResource(R.string.home_edit_rename),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done,
-                ),
+                keyboardOptions = SectionNameKeyboard,
                 keyboardActions = KeyboardActions(onDone = { if (ready) onCreate(name) }),
                 fieldModifier = Modifier.focusRequester(field),
                 fill = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -149,7 +124,6 @@ private fun NewSection(onCreate: (String) -> Unit) {
     }
 }
 
-/** [onClose] hides the sheet, then runs what was chosen, once however often it is tapped. */
 @Composable
 fun PinRoute(item: MediaUi, onClose: (then: () -> Unit) -> Unit) {
     val graph = LocalContext.current.graph

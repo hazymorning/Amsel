@@ -8,10 +8,6 @@ import io.github.hazymorning.amsel.data.ExtrasRepository
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -50,14 +46,9 @@ class QueueDjControllerTest {
 
     private fun withDj(block: suspend Fixture.() -> Unit) =
         withFakeApi(V, { command, _ -> listOf(answer(command)) }) { api, server ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try {
-                val extras = ExtrasRepository(api).apply { load() }
-                val messages = MessageController(MutableStateFlow(true))
-                Fixture(QueueDjController(extras, messages, scope) { "Kitchen" }, extras, messages, server).block()
-            } finally {
-                scope.cancel()
-            }
+            val extras = ExtrasRepository(api).apply { load() }
+            val messages = MessageController(MutableStateFlow(true))
+            Fixture(QueueDjController(extras, messages, this) { "Kitchen" }, extras, messages, server).block()
         }
 
     private fun answer(command: String): JsonObject = when (command) {

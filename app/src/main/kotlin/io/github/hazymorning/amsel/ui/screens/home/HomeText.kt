@@ -8,7 +8,6 @@ import io.github.hazymorning.amsel.data.home.SectionSource
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.model.SpokenWord
 
-/** The layout never appears in a section's title. */
 @get:StringRes
 internal val SectionOption.title: Int
     get() = when (this) {
@@ -38,11 +37,10 @@ internal val SectionOption.title: Int
         SectionOption.NewEpisodes -> R.string.home_option_new_episodes
         SectionOption.YourPodcasts -> R.string.home_option_your_podcasts
         SectionOption.Recommendations -> R.string.home_option_recommendations
-        SectionOption.Search -> R.string.home_option_search
+        SectionOption.Search -> R.string.search
     }
 
-// The name in the What sheet and the first chip's TalkBack label, where no heading gives the kind:
-// "New albums" for the title "New in your library", "All stations" for "Radio".
+// Where no heading gives the kind: "New albums" for the title "New in your library", "All stations" for "Radio".
 @get:StringRes
 internal val SectionOption.choice: Int
     get() = when (this) {
@@ -53,7 +51,6 @@ internal val SectionOption.choice: Int
         else -> title
     }
 
-/** "Your albums" while Recently played falls back to the library's albums. */
 @StringRes
 internal fun sectionTitle(option: SectionOption, fallback: Boolean): Int =
     if (fallback && (option == SectionOption.Everything || option == SectionOption.PlayedHere)) {
@@ -62,8 +59,8 @@ internal fun sectionTitle(option: SectionOption, fallback: Boolean): Int =
         option.title
     }
 
-// The first chip's words after "Show" ("Show your pins", "Zeigt Angeheftetes"): a sentence needs
-// other words than a heading or a sheet's name. A row's section says the row's name instead.
+// "Show your pins", "Zeigt Angeheftetes": a sentence needs other words than a heading. A row's section says the row's
+// name instead.
 @get:StringRes
 internal val SectionOption.inSentence: Int
     get() = when (this) {
@@ -97,7 +94,6 @@ internal val SectionOption.inSentence: Int
         SectionOption.Search -> R.string.home_sentence_option_search
     }
 
-// The second chip's words after "as": "as a grid", "als große Cover".
 @get:StringRes
 internal val SectionLayout.inSentence: Int
     get() = when (this) {
@@ -120,13 +116,9 @@ internal val SectionLayout.label: Int
         SectionLayout.List -> R.string.home_layout_list
     }
 
-/**
- * The What sheet's groups, each under its label, in the order of Home's own sections; within a group what there is,
- * favourites, recently played, then the kind's own. Books and podcasts share a group, named by what is offered.
- */
-internal enum class WhatGroup(@StringRes val label: Int, val options: List<SectionOption>) {
+internal enum class OptionGroup(@StringRes val label: Int, val options: List<SectionOption>) {
     General(
-        R.string.home_group_general,
+        R.string.general,
         listOf(
             SectionOption.Pinned,
             SectionOption.Everything,
@@ -172,10 +164,9 @@ internal enum class WhatGroup(@StringRes val label: Int, val options: List<Secti
     ),
 }
 
-/** The books and podcasts group is named by what it holds once the others are left out. */
 @StringRes
-internal fun WhatGroup.label(shown: List<SectionOption>): Int = when {
-    this != WhatGroup.Spoken -> label
+internal fun OptionGroup.label(shown: List<SectionOption>): Int = when {
+    this != OptionGroup.Spoken -> label
     shown.all { it.source == SectionSource.Audiobooks } -> PlaybackR.string.audiobooks
     shown.all { it.source == SectionSource.Podcasts } -> PlaybackR.string.podcasts
     else -> label
@@ -189,8 +180,6 @@ internal fun SectionOption.isOffered(spoken: SpokenWord): Boolean = when {
     else -> true
 }
 
-// The words before each chip of a "%1$s … %2$s" template; text after %2$s is dropped, as the chips
-// end their lines.
 internal data class Sentence(val before: String, val between: String) {
     companion object {
         fun of(template: String): Sentence {

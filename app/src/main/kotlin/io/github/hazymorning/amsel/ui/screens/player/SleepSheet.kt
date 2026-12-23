@@ -27,15 +27,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.SleepMode
 import io.github.hazymorning.amsel.app.SleepTimerState
+import io.github.hazymorning.amsel.data.SECOND_MS
+import io.github.hazymorning.amsel.data.wholeSeconds
+import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.components.AlignedGlyph
 import io.github.hazymorning.amsel.ui.components.ChoiceRow
 import io.github.hazymorning.amsel.ui.components.RowLead
@@ -43,9 +48,11 @@ import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.formatDuration
+import io.github.hazymorning.amsel.ui.components.label
 import io.github.hazymorning.amsel.ui.components.sheetEnd
 import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
+import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.theme.DISABLED_ALPHA
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
@@ -57,10 +64,6 @@ import io.github.hazymorning.amsel.ui.theme.secondLine
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/**
- * [endLabel] adds the end of the chapter or episode as a choice. Nothing moves when a timer starts,
- * stops or changes: Off keeps its place, dimmed while none runs.
- */
 @Composable
 fun SleepSheetContent(
     speaker: String,
@@ -68,7 +71,6 @@ fun SleepSheetContent(
     @StringRes endLabel: Int?,
     onSet: (SleepMode) -> Unit,
     onOff: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val mode = timer?.mode
     var dragging by remember { mutableStateOf<Int?>(null) }
@@ -79,14 +81,13 @@ fun SleepSheetContent(
         mode == SleepMode.EndOfItem && endLabel != null -> stringResource(endLabel)
         mode is SleepMode.Minutes -> minutesLabel(mode.minutes)
         timer != null -> null
-        else -> stringResource(R.string.sleep_off)
+        else -> stringResource(R.string.off)
     }
-    // While dragging, the time left gives way to the length under the finger, as it is about to change.
     val left = timer?.endsAtMs?.takeIf { dragging == null }?.let { ends ->
-        stringResource(R.string.sleep_left, formatDuration(rememberLeft(ends).value))
+        stringResource(R.string.time_left, formatDuration(rememberLeft(ends).value))
     }
     val end = if (endLabel != null) sheetEnd(RowLead.None, twoLines = false) else Space.SheetEdge
-    Column(modifier.fillMaxWidth().padding(bottom = end)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = end)) {
         SheetHeader(stringResource(R.string.sleep_timer), name = speaker)
         SleepLine(length, left)
         Spacer(Modifier.height(Space.Group))
@@ -127,12 +128,9 @@ fun SleepSheetContent(
     }
 }
 
-// Where the line cannot hold both, the time left shows alone: the slider and the selected preset
-// still show the length.
 @Composable
 private fun SleepLine(length: String?, left: String?) {
     val colors = MaterialTheme.colorScheme
-    // Figures of one width, so the line holds still while it counts down.
     val style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
     val above = with(LocalDensity.current) { secondLine(style) - capHeight(style) }
     val line = listOfNotNull(length, left).joinToString(DOT_SEPARATOR)
@@ -148,13 +146,12 @@ private fun SleepLine(length: String?, left: String?) {
     )
 }
 
-/** [minutes] null is Off. */
 @Composable
 private fun Preset(
     minutes: Int?,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -192,26 +189,24 @@ private fun Preset(
 
 @Composable
 private fun minutesLabel(minutes: Int): String =
-    if (minutes == 0) stringResource(R.string.sleep_off) else stringResource(R.string.sleep_minutes, minutes)
+    if (minutes == 0) stringResource(R.string.off) else stringResource(R.string.sleep_minutes, minutes)
 
 @Composable
 internal fun rememberLeft(endsAtMs: Long): State<Int> {
     val left = remember(endsAtMs) { mutableIntStateOf(secondsUntil(endsAtMs)) }
     LaunchedEffect(endsAtMs) {
         while (left.intValue > 0) {
-            delay(TICK_MS - System.currentTimeMillis() % TICK_MS)
+            delay(SECOND_MS - System.currentTimeMillis() % SECOND_MS)
             left.intValue = secondsUntil(endsAtMs)
         }
     }
     return left
 }
 
-private fun secondsUntil(endsAtMs: Long): Int =
-    ((endsAtMs - System.currentTimeMillis() + TICK_MS - 1) / TICK_MS).toInt().coerceAtLeast(0)
+private fun secondsUntil(endsAtMs: Long): Int = (endsAtMs - System.currentTimeMillis() + SECOND_MS - 1).wholeSeconds()
 
 private fun snapped(fraction: Float): Int = (fraction * STEPS).roundToInt() * STEP_MINUTES
 
-private const val TICK_MS = 1000L
 private const val STEP_MINUTES = 5
 private const val MAX_MINUTES = 120
 private const val STEPS = MAX_MINUTES / STEP_MINUTES
@@ -222,4 +217,23 @@ internal fun sleepLeftText(timer: SleepTimerState?): String? {
     val ends = timer?.endsAtMs ?: return null
     val left by rememberLeft(ends)
     return if (left > 0) formatDuration(left) else null
+}
+
+@Composable
+fun SleepRoute() {
+    val graph = LocalContext.current.graph
+    val now by graph.playing.nowPlaying.collectAsStateWithLifecycle()
+    val timers by graph.sleepTimer.timers.collectAsStateWithLifecycle()
+    val np = now ?: return
+    SleepSheetContent(
+        speaker = np.speaker.label(),
+        timer = timers[np.speaker.id],
+        endLabel = when {
+            np.kind == MediaKind.Episode -> R.string.sleep_end_of_episode
+            np.spoken && np.hasChapters -> R.string.sleep_end_of_chapter
+            else -> null
+        },
+        onSet = { graph.sleepTimer.set(np.speaker.id, it) },
+        onOff = { graph.sleepTimer.clear(np.speaker.id) },
+    )
 }

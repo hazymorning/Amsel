@@ -17,8 +17,8 @@ public data class MediaItemMetadata(
 )
 
 /**
- * Seconds on the item's own timeline. [position] is what `start_item` names: 1-based for most
- * books, 0-based for a single file with embedded chapters.
+ * Seconds on the item's own timeline. [position] is what `start_item` names: 1-based for most books, 0-based for a
+ * single file with embedded chapters.
  */
 @Serializable
 public data class Chapter(
@@ -79,9 +79,8 @@ public data class MediaItem(
     @Serializable(with = CreditListSerializer::class) val authors: List<Credit> = emptyList(),
     @Serializable(with = CreditListSerializer::class) val narrators: List<Credit> = emptyList(),
     /** The calling user's; omitted from summary items while null. */
-    @SerialName(
-        "resume_position_ms",
-    ) @Serializable(with = LenientLongSerializer::class) val resumePositionMs: Long? = null,
+    @SerialName("resume_position_ms") @Serializable(with = LenientLongSerializer::class)
+    val resumePositionMs: Long? = null,
     @SerialName("fully_played") val fullyPlayed: Boolean? = null,
     @Serializable(with = MappingOrNullSerializer::class) val podcast: ItemMapping? = null,
 ) {
@@ -115,25 +114,18 @@ public data class MediaItem(
     public val isLibraryItem: Boolean get() = provider == LIBRARY_PROVIDER
 
     /**
-     * The plugin's, or `builtin` and not editable: playlists made in Music Assistant are `builtin`
-     * too, but editable. See docs/API-NOTES.md, "Telling smart playlists apart".
+     * The plugin's, or `builtin` and not editable: playlists made in Music Assistant are `builtin` too, but editable.
      */
     public val isSmartPlaylist: Boolean
-        get() = isPluginSmartPlaylist ||
-            (
-                mediaType == MediaType.Playlist.api && !isEditable &&
-                    providerMappings.any { it.providerDomain == BUILTIN_PROVIDER }
-                )
+        get() = isPluginSmartPlaylist || (!isEditable && isPlaylistOf(BUILTIN_PROVIDER))
 
-    public val isPluginSmartPlaylist: Boolean
-        get() = mediaType == MediaType.Playlist.api &&
-            providerMappings.any { it.providerDomain == SMART_PLAYLIST_PROVIDER }
+    public val isPluginSmartPlaylist: Boolean get() = isPlaylistOf(SMART_PLAYLIST_PROVIDER)
+
+    private fun isPlaylistOf(domain: String): Boolean =
+        mediaType == MediaType.Playlist.api && providerMappings.any { it.providerDomain == domain }
 }
 
-/**
- * `<provider>://<media_type>/<item_id>`. Only the first slash after the scheme splits: provider ids
- * keep their own slashes and spaces.
- */
+/** `<provider>://<media_type>/<item_id>`; provider ids keep their own slashes and spaces. */
 public data class ItemUri(val provider: String, val mediaType: String, val itemId: String) {
     val isLibraryItem: Boolean get() = provider == LIBRARY_PROVIDER
 
@@ -182,7 +174,6 @@ public enum class MediaType(public val api: String) {
 
 @Serializable
 public data class SearchResults(
-    // An item that does not decode is left out, not the whole search.
     @Serializable(with = MediaItemListSerializer::class) val artists: List<MediaItem> = emptyList(),
     @Serializable(with = MediaItemListSerializer::class) val albums: List<MediaItem> = emptyList(),
     @Serializable(with = MediaItemListSerializer::class) val tracks: List<MediaItem> = emptyList(),
@@ -196,20 +187,27 @@ public data class SearchResults(
 @Serializable
 public data class FavoriteUpdate(val uri: String, val favorite: Boolean? = null)
 
-public enum class LibrarySort { AToZ, RecentlyAdded, RecentlyPlayed }
+public enum class LibrarySort(internal val field: String, internal val descending: Boolean) {
+    RecentlyPlayed("last_played", descending = true),
+    RecentlyAdded("timestamp_added", descending = true),
+    AToZ("sort_name", descending = false),
+}
 
-/** Fraction played (0 to 1) and seconds left; null before a start, after the end, or without a duration. */
-public fun listening(durationSec: Int?, resumeMs: Long?, fullyPlayed: Boolean): Pair<Float, Int>? {
+/** [share] heard, 0 to 1. */
+public class Listening(public val share: Float, public val leftSec: Int)
+
+/** Null before a start, after the end, or without a duration. */
+public fun listening(durationSec: Int?, resumeMs: Long?, fullyPlayed: Boolean): Listening? {
     val total = durationSec?.takeIf { it > 0 } ?: return null
     val at = resumeMs?.takeIf { it > 0 && !fullyPlayed } ?: return null
     val seconds = (at / 1000).toInt().coerceAtMost(total)
-    return seconds.toFloat() / total to total - seconds
+    return Listening(seconds.toFloat() / total, total - seconds)
 }
 
 /**
- * The server merges an edited chapter list into the stored one: the last chapter at each position
- * is current, and one overlapping the chapter before it is stale. Lists with an unnumbered chapter,
- * rising positions or one position throughout stay as they are. See docs/API-NOTES.md, "Audiobooks and podcasts".
+ * The server merges an edited chapter list into the stored one: the last chapter at each position is current, and one
+ * overlapping the chapter before it is stale. Lists with an unnumbered chapter, rising positions or one position
+ * throughout stay as they are.
  */
 internal fun currentChapters(all: List<Chapter>): List<Chapter> {
     val positions = all.map { it.position ?: return all }
@@ -226,9 +224,8 @@ internal fun currentChapters(all: List<Chapter>): List<Chapter> {
 private const val CHAPTER_OVERLAP_S = 1.0
 
 /**
- * The server starts at the first chapter with that position in its whole list, stale ones included,
- * so this picks a position whose first chapter starts where [chapter] does, or null.
- * See docs/API-NOTES.md, "start_item".
+ * The server starts at the first chapter with that position in its whole list, stale ones included: null when that is
+ * another chapter.
  */
 public fun MediaItem.startItemFor(chapter: Chapter): String? {
     val firsts = metadata?.chapters.orEmpty().filter { it.position != null }.distinctBy { it.position }

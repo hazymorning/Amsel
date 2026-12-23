@@ -13,18 +13,17 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import io.github.hazymorning.amsel.api.RepeatMode
+import io.github.hazymorning.amsel.data.SECOND_MS
 
 internal fun speakerState(s: SpeakerSnapshot?, phone: Boolean, elapsedRealtime: () -> Long): SimpleBasePlayer.State {
-    val builder =
-        SimpleBasePlayer.State
-            .Builder()
-            .setAvailableCommands(availableCommands(s, phone))
-            .setDeviceInfo(deviceInfo(s, phone))
-            .setDeviceVolume(s?.volumeLevel?.coerceIn(0, RemotePlayer.MAX_VOLUME) ?: 0)
-            .setIsDeviceMuted(s?.volumeMuted ?: false)
-            .setMaxSeekToPreviousPositionMs(RemotePlayer.MA_RESTART_THRESHOLD_MS)
-            .setSeekBackIncrementMs(SKIP_BACK_MS)
-            .setSeekForwardIncrementMs(SKIP_FORWARD_MS)
+    val builder = SimpleBasePlayer.State.Builder()
+        .setAvailableCommands(availableCommands(s, phone))
+        .setDeviceInfo(deviceInfo(s, phone))
+        .setDeviceVolume(s?.volumeLevel?.coerceIn(0, RemotePlayer.MAX_VOLUME) ?: 0)
+        .setIsDeviceMuted(s?.volumeMuted ?: false)
+        .setMaxSeekToPreviousPositionMs(RemotePlayer.MA_RESTART_THRESHOLD_MS)
+        .setSeekBackIncrementMs(SKIP_BACK_MS)
+        .setSeekForwardIncrementMs(SKIP_FORWARD_MS)
     val current = s?.current
     if (s == null || current == null) {
         return builder
@@ -32,23 +31,14 @@ internal fun speakerState(s: SpeakerSnapshot?, phone: Boolean, elapsedRealtime: 
             .setPlaybackState(Player.STATE_IDLE)
             .build()
     }
-    val playlist =
-        buildList {
-            add(itemData(current, s, phone))
-            // With repeat "one" MA can report the current item as next: duplicate uids throw.
-            s.next?.takeIf { it.queueItemId != current.queueItemId }?.let { add(itemData(it, s, phone)) }
-        }
+    val next = s.next?.takeIf { it.queueItemId != current.queueItemId }
     // A play starting or a seek on its way buffers: the speaker will play but does not yet.
     val starting = s.playActionInProgress || s.seeking
     return builder
-        .setPlaylist(playlist)
+        .setPlaylist(listOfNotNull(current, next).map { itemData(it, s, phone) })
         .setCurrentMediaItemIndex(0)
-        .setPlayWhenReady(
-            s.playing || starting,
-            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE,
-            // A stopped speaker keeps its item, so READY: the car reads IDLE as nothing to play and
-            // closes its playback screen.
-        ).setPlaybackState(if (starting) Player.STATE_BUFFERING else Player.STATE_READY)
+        .setPlayWhenReady(s.playing || starting, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+        .setPlaybackState(if (starting) Player.STATE_BUFFERING else Player.STATE_READY)
         .setContentPositionMs(positionSupplier(s, elapsedRealtime))
         .setPlaybackParameters(PlaybackParameters(s.speed.toFloat()))
         .setShuffleModeEnabled(s.shuffle)
@@ -58,22 +48,33 @@ internal fun speakerState(s: SpeakerSnapshot?, phone: Boolean, elapsedRealtime: 
                 RepeatMode.One -> Player.REPEAT_MODE_ONE
                 RepeatMode.All -> Player.REPEAT_MODE_ALL
             },
-        ).build()
+        )
+        .build()
 }
 
-// The deprecated non-flag volume commands stay on for controllers built on older Media3.
+/** Shows [item] buffering while the speaker has not reported what it holds. */
+internal fun SimpleBasePlayer.State.withStandIn(item: MediaItem): SimpleBasePlayer.State {
+    val commands = availableCommands.buildUpon()
+        .addAll(Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA)
+        .build()
+    return buildUpon()
+        .setAvailableCommands(commands)
+        .setPlaylist(listOf(SimpleBasePlayer.MediaItemData.Builder(item.mediaId).setMediaItem(item).build()))
+        .setCurrentMediaItemIndex(0)
+        .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        .setPlaybackState(Player.STATE_BUFFERING)
+        .build()
+}
+
 @Suppress("DEPRECATION")
 private fun availableCommands(s: SpeakerSnapshot?, phone: Boolean): Player.Commands {
-    val b =
-        Player.Commands.Builder().addAll(
-            Player.COMMAND_RELEASE,
-            Player.COMMAND_GET_DEVICE_VOLUME,
-            Player.COMMAND_SET_MEDIA_ITEM,
-            // Transport stays available while idle or reconnecting: an empty action mask makes
-            // voice hosts and some car head units ignore the session. Stop is one they require.
-            Player.COMMAND_PLAY_PAUSE,
-            Player.COMMAND_STOP,
-        )
+    val b = Player.Commands.Builder().addAll(
+        Player.COMMAND_RELEASE,
+        Player.COMMAND_GET_DEVICE_VOLUME,
+        Player.COMMAND_SET_MEDIA_ITEM,
+        Player.COMMAND_PLAY_PAUSE,
+        Player.COMMAND_STOP,
+    )
     if (s == null || !s.available) return b.build()
     b.addAll(
         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
@@ -104,45 +105,31 @@ private fun availableCommands(s: SpeakerSnapshot?, phone: Boolean): Player.Comma
     return b.build()
 }
 
-/**
- * Media3 rebuilds the platform VolumeProvider only when DeviceInfo changes (or the player is
- * swapped), not when volume commands change, so maxVolume carries "controllable" (100) vs
- * fixed (0) to force a rebuild when a speaker's volume_control changes.
- */
 private fun deviceInfo(s: SpeakerSnapshot?, phone: Boolean): DeviceInfo = if (phone) {
     DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_LOCAL).build()
 } else {
-    DeviceInfo
-        .Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+    DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
         .setMinVolume(0)
         .setMaxVolume(if (s?.canSetVolume == true) RemotePlayer.MAX_VOLUME else 0)
         .build()
 }
 
 private fun itemData(e: QueueEntry, s: SpeakerSnapshot, phone: Boolean): SimpleBasePlayer.MediaItemData {
-    val metadata =
-        MediaMetadata
-            .Builder()
-            .setTitle(e.title)
-            // The system output chip reads "Other device" for a remote session without a
-            // MediaRouter2 route, so the artist line names the speaker; not for this phone.
-            .setArtist(if (phone) e.artist else listOfNotNull(e.artist, s.name).joinToString(" · "))
-            .setAlbumTitle(e.album)
-            .setArtworkUri(e.artworkUrl?.let(Uri::parse))
-            .setDurationMs(e.durationSeconds?.let { it * 1000L })
-            .setMediaType(media3Type(e.mediaType, browsable = false))
-            .setIsPlayable(true)
-            .setIsBrowsable(false)
-            .build()
-    return SimpleBasePlayer.MediaItemData
-        .Builder(e.queueItemId)
-        .setMediaItem(
-            MediaItem
-                .Builder()
-                .setMediaId(e.queueItemId)
-                .setMediaMetadata(metadata)
-                .build(),
-        ).setDurationUs(e.durationSeconds?.let { it * 1_000_000L } ?: C.TIME_UNSET)
+    val metadata = MediaMetadata.Builder()
+        .setTitle(e.title)
+        // The system output chip reads "Other device" for a remote session, so the artist line names the speaker; not
+        // for this phone.
+        .setArtist(if (phone) e.artist else listOfNotNull(e.artist, s.name).joinToString(" · "))
+        .setAlbumTitle(e.album)
+        .setArtworkUri(e.artworkUrl?.let(Uri::parse))
+        .setDurationMs(e.durationSeconds?.let { it * SECOND_MS })
+        .setMediaType(media3Type(e.mediaType, browsable = false))
+        .setIsPlayable(true)
+        .setIsBrowsable(false)
+        .build()
+    return SimpleBasePlayer.MediaItemData.Builder(e.queueItemId)
+        .setMediaItem(MediaItem.Builder().setMediaId(e.queueItemId).setMediaMetadata(metadata).build())
+        .setDurationUs(e.durationSeconds?.let { it * 1_000_000L } ?: C.TIME_UNSET)
         .setIsSeekable(s.canSeek)
         .build()
 }

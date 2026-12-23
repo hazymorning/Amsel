@@ -4,11 +4,11 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- isActiveNetworkMetered: This phone asks for Opus first on a metered network. -->
+    <!-- This phone asks for Opus first on a metered network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Wake locks while This phone (with a Wi-Fi lock) or a download plays with the screen off. -->
+    <!-- This phone and downloads play on with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- DownloadService: downloads run as a foreground service with a progress notification. -->
+    <!-- Downloads go on behind other apps and show their progress. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

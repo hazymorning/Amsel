@@ -14,15 +14,15 @@ the server image's own, so CI installs nothing.
 | `make-library.sh [dir]` | Writes the test library (default `build/test-library`, git-ignored): 3 artists, 4 albums, 12 tracks (FLAC, MP3, Ogg Vorbis, 12 to 20 s sine tones), cover art as `folder.jpg` or embedded, artist images, one `.m3u` playlist. About 1 MB, CC0. |
 | `start.sh <tag> [library-dir]` | Starts `ghcr.io/music-assistant/server:<tag>` as container `amsel-ma-<tag>`, library mounted read-only at `/media`, anonymous `/data` volume. Waits for `/info` to say `"status": "running"` (about 20 s), then prints the base URL. Env: `PORT` (default 8095), `NETWORK=host`, `NAME`, `PULL=1`. |
 | `setup.py [--url URL]` | Creates the admin `amsel` / `amsel-test-pw`, adds the local files source for `/media`, syncs, checks there are 12 tracks, prints a long-lived token on stdout (logs go to stderr). Safe to run twice: on an onboarded server it logs in instead. Takes about 2 s. |
-| `fake_player.py` | A fake speaker: a minimal Sendspin player that registers with the server and throws the audio away. `MA_TOKEN=… ./fake_player.py --name Kitchen --id amsel-fake-kitchen` |
-| `record_fixtures.py --out DIR [--radio-url URL] [--only radios]` | Records request/response pairs over the WebSocket into `DIR` (needs `MA_TOKEN` or `--token`). `--radio-url` is a stream the server can reach: it adds it as the radio station "Amsel Test Radio", lists, favourites and plays it. `--only radios` records just that section into an existing `DIR` and adds the files to its `_meta.json`. |
+| `fake_player.py` | A fake speaker: a minimal Sendspin player that registers with the server and throws the audio away. `MA_TOKEN=… ./fake_player.py --name Kitchen` |
+| `record_fixtures.py --out DIR --radio-url URL` | Records request/response pairs over the WebSocket into `DIR` (needs `MA_TOKEN` or `--token`). `--radio-url` is a stream the server can reach: it adds it as the radio station "Amsel Test Radio", lists, favourites and plays it. |
 | `record.sh <tag> <dir>` | The whole loop from a clean server: start, setup, serve one library file as a radio stream on the container's own loopback, record into `api/src/testFixtures/resources/fixtures/<dir>`, stop. About one minute. |
 | `stop.sh <tag>` | Removes the container and its data volume. |
 | `ma_client.py` | Shared stdlib helpers: JSON over HTTP, `POST /api` JSON-RPC, a small RFC 6455 WebSocket client. |
 
 ## Pinned versions
 
-The plan supports the current and previous release, gated on the schema number. These are
+Amsel supports the current and the previous release, gated on the schema number. These are
 the images the fixtures were recorded from (`latest` and `beta` pointed at the same digests on
 1 Nov 2026):
 
@@ -41,7 +41,7 @@ cd scripts/test-server
 ./start.sh 2.11.0b7                       # prints http://localhost:8095
 export MA_TOKEN="$(python3 setup.py)"
 python3 fake_player.py --name Kitchen &   # optional: a speaker to play on
-python3 fake_player.py --name "Living Room" --id amsel-fake-living-room &
+python3 fake_player.py --name "Living Room" &
 # web UI: http://localhost:8095, sign in as amsel / amsel-test-pw
 # API reference of this exact server: http://localhost:8095/api-docs
 ./stop.sh 2.11.0b7
@@ -52,11 +52,11 @@ side by side with `PORT=8096 ./start.sh 2.10.9`.
 
 ## For CI
 
-The `live-server` job in `.github/workflows/ci.yml` starts the server, signs in and runs the fake
-speakers.
+The `live:` jobs in `.github/workflows/ci.yml` run `live.sh`: the server, three fake speakers and every test class
+named `Live…`.
 
 The image is about 3.2 GB unpacked (756 MB to 775 MB compressed), so pulling it is the slow part; the
-server itself is ready about 20 s after `docker run`. A matrix over `2.10.9` and `2.11.0b7`
+server itself is ready about 20 s after `docker run`. One job each for `2.10.9` and `2.11.0b7`
 covers both supported versions.
 
 Unit tests should not need Docker: they read the recorded fixtures.
@@ -78,14 +78,14 @@ Unit tests should not need Docker: they read the recorded fixtures.
   `auth__invalid_token.json` (code 23), `music_albums_get__not_found.json` (code 2),
   `auth_login__wrong_password.json` (a normal result with `"success": false`).
 - `http_info.json` is the unauthenticated `GET /info`.
-- `_meta.json` lists the versions, the recording time, the files and how many events of each
-  type arrived.
+- `_meta.json` lists the versions, the recording time and how many events of each type arrived.
 - Every JWT is replaced by `<redacted-jwt>`; nothing else is edited. Ids (`server_id`,
   `user_id`, player ids such as `up35c29dbb`, `queue_item_id`, image `proxy_id`), timestamps
   and the container address in URLs (`http://172.17.0.4:8095`) change on every recording.
 
 Re-record after a server update with `./record.sh 2.10.9 2.10` and `./record.sh 2.11.0b7 2.11`,
-then review the diff: it is the list of API changes.
+then review the diff: it is the list of API changes. Audiobooks, podcasts, similar items, the DJ and
+the endless mix were recorded by hand from servers that have them; `record.sh` leaves those files alone.
 
 ## How the headless setup works
 
@@ -126,8 +126,7 @@ Checked against the source inside both images (`/app/venv/lib/python3.14/site-pa
 
 A fresh server has **no players at all** (`players_all__no_players.json` is `[]`, on both
 versions). The built-in web player is a Sendspin client running in the browser, so it only
-exists while someone has the web UI open (inferred from the Sendspin proxy code; not tried
-here), and Chromecast, DLNA and AirPlay find nothing from inside a container.
+exists while someone has the web UI open, and Chromecast, DLNA and AirPlay find nothing from inside a container.
 
 `fake_player.py` fills the gap. It opens the server's authenticated Sendspin proxy
 `ws://<server>:8095/sendspin`, sends `{"type": "auth", "token", "client_id"}`, gets

@@ -52,16 +52,8 @@ class RemotePlayerTest {
         elapsedRealtime,
     )
 
-    private fun player(speaker: FakeSpeaker, commands: SpeakerCommands = speaker, limit: Int = 0) = RemotePlayer(
-        "kitchen",
-        speaker.snapshots,
-        commands,
-        elapsedRealtime,
-        local = null,
-        onCommandFailed = {},
-        appScope = commandScope,
-        volumeLimit = { limit },
-    )
+    private fun player(speaker: FakeSpeaker, commands: SpeakerCommands = speaker, limit: Int = 0) =
+        speaker.player(commandScope, commands, limit)
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -96,7 +88,7 @@ class RemotePlayerTest {
                 calls += "playMedia"
             }
         }
-        val p = RemotePlayer("kitchen", reported, commands, elapsedRealtime, null, {}, commandScope)
+        val p = RemotePlayer("kitchen", reported, commands, elapsedRealtime, null, {}, commandScope, { 0 })
         return p to reported
     }
 
@@ -110,7 +102,6 @@ class RemotePlayerTest {
         val (p, _) = silent(calls, playing)
         assertEquals(Player.STATE_IDLE, p.playbackState)
         p.setMediaItems(listOf(resume), 0, C.TIME_UNSET)
-        // Something to show at once, while the speaker has not answered.
         assertEquals(BrowseIds.RESUME, p.currentMediaItem?.mediaId)
         p.play()
         idle()
@@ -248,14 +239,14 @@ class RemotePlayerTest {
         val speaker = fake()
         val silent =
             object : SpeakerCommands by speaker {
-                override suspend fun pause(playerId: String) = Unit // the server never confirms
+                override suspend fun pause(playerId: String) = Unit
             }
         val p = player(speaker, silent)
         p.pause()
         idle()
-        assertFalse(p.playWhenReady) // optimistic placeholder
+        assertFalse(p.playWhenReady)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
-        assertTrue(p.playWhenReady) // back to what the server says
+        assertTrue(p.playWhenReady)
     }
 
     @Test
@@ -268,7 +259,7 @@ class RemotePlayerTest {
         p.play()
         idle()
         assertEquals(listOf("play_media:library://album/7@library://track/5"), speaker.calls)
-        assertEquals(Player.STATE_IDLE, p.playbackState) // no item yet, but play action pending
+        assertEquals(Player.STATE_IDLE, p.playbackState)
         assertTrue(p.playWhenReady)
     }
 

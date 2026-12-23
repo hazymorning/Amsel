@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Card, Line and Poster. WidgetDrawing sets the paddings and adds the cells and the text. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -18,7 +17,6 @@
         android:orientation="vertical"
         android:padding="@dimen/widget_padding">
 
-        <!-- Negative margins span the widget's width; WidgetDrawing's padding keeps the cells in the frame. -->
         <LinearLayout
             android:id="@+id/widget_cells_start"
             android:layout_width="match_parent"
@@ -28,7 +26,6 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <!-- Weighted, so text that does not fit is clipped here, never the cells. -->
         <LinearLayout
             android:id="@+id/widget_part"
             android:layout_width="match_parent"
@@ -70,7 +67,7 @@
                     android:adjustViewBounds="true"
                     android:importantForAccessibility="no"
                     android:scaleType="fitCenter"
-                    android:tint="@color/widget_cell_light"
+                    android:tint="@color/widget_cell_cover"
                     android:tintMode="src_in" />
 
                 <ImageView
@@ -81,7 +78,7 @@
                     android:importantForAccessibility="no"
                     android:padding="4dp"
                     android:src="@drawable/ic_track"
-                    android:tint="@color/widget_quiet_light"
+                    android:tint="@color/widget_quiet_cover"
                     android:tintMode="src_in" />
 
                 <ImageView
@@ -92,7 +89,7 @@
                     android:importantForAccessibility="no"
                     android:padding="4dp"
                     android:src="@drawable/ic_track_light"
-                    android:tint="@color/widget_quiet_light"
+                    android:tint="@color/widget_quiet_cover"
                     android:tintMode="src_in"
                     android:visibility="gone" />
             </FrameLayout>

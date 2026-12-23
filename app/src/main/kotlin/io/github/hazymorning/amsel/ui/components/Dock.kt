@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -27,50 +29,40 @@ import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.isShortWindow
 
-/**
- * [openDrag] is the drag that opens Now Playing, applied to the whole dock while something plays.
- * [covered]: Now Playing lies over the dock, so its song line stops moving. Without [tabs] (the places
- * stand in a rail) the player's row is the dock's foot.
- */
+@Immutable
+class DockActions(
+    val open: () -> Unit,
+    val arrange: () -> Unit,
+    val playOn: () -> Unit,
+    val volume: () -> Unit,
+    val sleepTimer: () -> Unit,
+    val toggleFavorite: () -> Unit,
+    val control: (PlayerControl) -> Unit,
+)
+
 @Composable
 fun Dock(
     nowPlaying: NowPlayingUi?,
     speaker: SpeakerUi,
-    onOpen: () -> Unit,
-    onControl: (PlayerControl) -> Unit,
-    onSpeaker: () -> Unit,
+    controls: List<DockControl>,
+    actions: DockActions,
+    covered: Boolean,
     modifier: Modifier = Modifier,
-    controls: List<DockControl> = DockControl.Default.visible,
-    onDockControl: (DockControl) -> Unit = {},
-    onArrange: () -> Unit = {},
-    openDrag: Modifier = Modifier,
-    covered: Boolean = false,
     tabs: (@Composable RowScope.() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    // A phone on its side keeps more of its height for the page.
     val around = if (isShortWindow()) Space.S4 else Keyline.Margin
-    Column(
-        modifier
-            .fillMaxWidth()
-            // Hit-testable everywhere, so a touch between its controls never reaches the page below.
-            .pointerInput(Unit) {}
-            .then(if (nowPlaying != null) openDrag else Modifier),
-    ) {
+    val below = if (tabs == null) footBelow(around) else around
+    Column(modifier.fillMaxWidth().pointerInput(Unit) {}) {
         PlayerCard(
             nowPlaying,
             speaker,
+            controls,
+            actions,
             covered,
-            onOpen,
-            onControl,
-            onSpeaker,
+            PaddingValues(top = around, bottom = below),
             Modifier.background(colors.surfaceContainerLow).windowInsetsPadding(sides),
-            controls = controls,
-            onDockControl = onDockControl,
-            onArrange = onArrange,
-            above = around,
-            below = if (tabs == null) footBelow(around) else around,
         )
         if (tabs != null) {
             NavBar(Modifier.background(colors.surfaceContainerHigh).windowInsetsPadding(sides), content = tabs)
@@ -78,7 +70,6 @@ fun Dock(
     }
 }
 
-/** As under the bar's places: the gesture handle within the gap, or 12 over Android's buttons. */
 @Composable
 private fun footBelow(around: Dp): Dp {
     val density = LocalDensity.current

@@ -27,7 +27,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Fixtures are recorded 2.11 server replies.
 @OptIn(ExperimentalCoroutinesApi::class)
 class PagesViewModelTest {
     private val messages = MessageController(MutableStateFlow(true))
@@ -38,18 +37,20 @@ class PagesViewModelTest {
 
     @After fun reset() = Dispatchers.resetMain()
 
-    private fun TestScope.worker() = UnconfinedTestDispatcher(testScheduler)
+    private fun TestScope.background() = UnconfinedTestDispatcher(testScheduler)
+
+    private fun TestScope.playlist(source: PageSource) =
+        PlaylistViewModel("library://playlist/9", source, mapper, playing, emptyFlow(), messages, background())
 
     @Test fun `an album paints its cached header, then tracks and more by its artist`() = runTest {
         val source = FakePageSource(gated = true).apply {
-            rows.value =
-                row(
-                    "library://album/4",
-                    "album",
-                    "First Light",
-                    subtitle = "Aurora Tone",
-                    artist = "library://artist/3",
-                )
+            rows.value = row(
+                "library://album/4",
+                "album",
+                "First Light",
+                subtitle = "Aurora Tone",
+                artist = "library://artist/3",
+            )
             item = one("music_albums_get")
             tracks = list("music_albums_album_tracks")
             albums = list("music_artists_artist_albums")
@@ -57,8 +58,8 @@ class PagesViewModelTest {
         val state = watch(AlbumViewModel(ALBUM, source, mapper, playing, messages).state)
 
         val cached = state.value
-        assertEquals("First Light", cached.album?.title)
-        assertEquals("Aurora Tone", cached.album?.artist)
+        assertEquals("First Light", cached.album?.media?.title)
+        assertEquals("Aurora Tone", cached.album?.media?.subtitle)
         assertTrue(cached.tracksLoading)
         assertFalse(cached.showUnavailable)
 
@@ -68,9 +69,7 @@ class PagesViewModelTest {
         assertEquals(cached.album?.copy(year = 2021), loaded.album)
         assertEquals(
             listOf("library://track/10", "library://track/9", "library://track/8"),
-            loaded.tracks.map {
-                it.key
-            },
+            loaded.tracks.map { it.key },
         )
         assertEquals(listOf(1, 2, 3), loaded.tracks.map { it.number })
         assertEquals(45, loaded.durationSec)
@@ -105,7 +104,7 @@ class PagesViewModelTest {
         vm.retry()
         advanceUntilIdle()
         assertFalse(state.value.showUnavailable)
-        assertEquals(3, state.value.songCount)
+        assertEquals(3, state.value.tracks.size)
     }
 
     @Test fun `a missing item is unavailable even when the server answers`() = runTest {
@@ -143,21 +142,22 @@ class PagesViewModelTest {
         }
         val edits = MutableSharedFlow<PlaylistEdit>()
         val state =
-            watch(PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, worker()).state)
-        assertEquals(listOf(1, 2, 3, 4, 5), state.value.positions)
+            watch(
+                PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, background()).state,
+            )
+        assertEquals(listOf(1, 2, 3, 4, 5), state.value.rows.map { it.position })
         // The server's word wins over the index: this playlist is not editable.
         assertFalse(state.value.playlist?.editable ?: true)
-        assertEquals(3, state.value.positionAt(2))
 
-        val third = state.value.tracks[2]
+        val third = state.value.rows[2]
+        assertEquals(3, third.position)
         edits.emit(PlaylistEdit.Removed("library://playlist/9", 2))
-        assertEquals(4, state.value.songCount)
-        assertEquals(third, state.value.tracks[1])
-        assertEquals(listOf(1, 2, 3, 4), state.value.positions)
+        assertEquals(third.track, state.value.rows[1].track)
+        assertEquals(listOf(1, 2, 3, 4), state.value.rows.map { it.position })
 
         // The server's task failed: the page reloads the playlist, with the track back in place.
         edits.emit(PlaylistEdit.Failed("library://playlist/9"))
-        assertEquals(listOf(1, 2, 3, 4, 5), state.value.positions)
+        assertEquals(listOf(1, 2, 3, 4, 5), state.value.rows.map { it.position })
     }
 
     @Test fun `a song added from another sheet shows on the open playlist page`() = runTest {
@@ -167,11 +167,13 @@ class PagesViewModelTest {
         }
         val edits = MutableSharedFlow<PlaylistEdit>()
         val state =
-            watch(PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, worker()).state)
-        assertEquals(4, state.value.tracks.size)
+            watch(
+                PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, background()).state,
+            )
+        assertEquals(4, state.value.rows.size)
         source.tracks = list("music_playlists_playlist_tracks")
         edits.emit(PlaylistEdit.Added("library://playlist/9"))
-        assertEquals(5, state.value.tracks.size)
+        assertEquals(5, state.value.rows.size)
     }
 
     @Test fun `a refused removal whose reload fails shows the page's error, not the trimmed list`() = runTest {
@@ -181,12 +183,14 @@ class PagesViewModelTest {
         }
         val edits = MutableSharedFlow<PlaylistEdit>()
         val state =
-            watch(PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, worker()).state)
+            watch(
+                PlaylistViewModel("library://playlist/9", source, mapper, playing, edits, messages, background()).state,
+            )
         edits.emit(PlaylistEdit.Removed("library://playlist/9", 2))
         source.failure = MaConnectionException("offline")
         edits.emit(PlaylistEdit.Failed("library://playlist/9"))
         assertTrue(state.value.showUnavailable)
-        assertTrue(state.value.tracks.isEmpty())
+        assertTrue(state.value.rows.isEmpty())
     }
 
     @Test fun `a long playlist shows its first rows at once, and counts once every page is in`() = runTest {
@@ -197,27 +201,16 @@ class PagesViewModelTest {
             held[FIRST_ROWS] = CompletableDeferred()
             held[FIRST_ROWS + MaApi.PAGE] = CompletableDeferred()
         }
-        val state =
-            watch(
-                PlaylistViewModel(
-                    "library://playlist/9",
-                    source,
-                    mapper,
-                    playing,
-                    emptyFlow(),
-                    messages,
-                    worker(),
-                ).state,
-            )
-        assertEquals(FIRST_ROWS, state.value.tracks.size)
+        val state = watch(playlist(source).state)
+        assertEquals(FIRST_ROWS, state.value.rows.size)
         assertFalse(state.value.complete)
 
         source.held.getValue(FIRST_ROWS).complete(Unit)
-        assertEquals(FIRST_ROWS + MaApi.PAGE, state.value.tracks.size)
+        assertEquals(FIRST_ROWS + MaApi.PAGE, state.value.rows.size)
         assertFalse(state.value.complete)
 
         source.held.getValue(FIRST_ROWS + MaApi.PAGE).complete(Unit)
-        assertEquals(FIRST_ROWS + MaApi.PAGE + 1, state.value.positions.last())
+        assertEquals(FIRST_ROWS + MaApi.PAGE + 1, state.value.rows.last().position)
         assertTrue(state.value.complete)
     }
 
@@ -228,21 +221,10 @@ class PagesViewModelTest {
             tracks = List(FIRST_ROWS + 1) { track.copy(uri = "library://track/$it", position = it + 1L) }
             held[FIRST_ROWS] = CompletableDeferred()
         }
-        val state =
-            watch(
-                PlaylistViewModel(
-                    "library://playlist/9",
-                    source,
-                    mapper,
-                    playing,
-                    emptyFlow(),
-                    messages,
-                    worker(),
-                ).state,
-            )
+        val state = watch(playlist(source).state)
         source.failure = MaConnectionException("offline")
         source.held.getValue(FIRST_ROWS).complete(Unit)
-        assertEquals(FIRST_ROWS, state.value.tracks.size)
+        assertEquals(FIRST_ROWS, state.value.rows.size)
         assertFalse(state.value.showUnavailable)
         val said = messages.pending.value.single()
         assertEquals(PlaybackR.string.error_not_connected, said.text)
@@ -255,7 +237,15 @@ class PagesViewModelTest {
     @Test fun `a playlist with no tracks is empty, not loading`() = runTest {
         val source = FakePageSource().apply { item = one("music_playlists_get") }
         val state = watch(
-            PlaylistViewModel("library://playlist/9", source, mapper, playing, emptyFlow(), messages, worker()).state,
+            PlaylistViewModel(
+                "library://playlist/9",
+                source,
+                mapper,
+                playing,
+                emptyFlow(),
+                messages,
+                background(),
+            ).state,
         ).value
         assertTrue(state.isEmpty)
         assertFalse(state.tracksLoading)

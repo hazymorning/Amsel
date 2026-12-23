@@ -15,7 +15,6 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_general">General</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_detail">Theme, language, Home, Library and the bars</string>
@@ -32,7 +31,6 @@
     <string name="settings_rights">© 2026 hazymorning</string>
     <string name="settings_save_failed">Couldn’t save the setting</string>
     <string name="settings_sign_out_failed">Couldn’t sign out</string>
-    <string name="settings_sleep">Sleep timer</string>
     <string name="settings_sleep_fade">Fade out</string>
     <string name="settings_sleep_seconds">%1$d\u00A0s</string>
     <string name="settings_sleep_shake">Shake to start over</string>
@@ -46,10 +44,7 @@
     <string name="settings_follow">Follow the music</string>
     <string name="settings_follow_detail">On opening, choose the speaker that plays, else this phone</string>
     <string name="follow_intro">When Amsel opens, it can show the speaker that is playing. Here you choose which speakers it follows; one always stays.</string>
-    <string name="follow_speakers">Speakers</string>
     <string name="follow_last_stays">On, the last one stays</string>
-    <string name="follow_off">Off</string>
-    <string name="follow_on">On</string>
     <string name="follow_all">All speakers</string>
     <string name="settings_updates">Updates</string>
     <string name="updates_current">This is Amsel %1$s.</string>
@@ -63,7 +58,6 @@
     <string name="updates_at_start">Look when Amsel starts</string>
     <string name="updates_at_start_detail">Asks GitHub once at each start, never in the background</string>
     <string name="settings_bar">Bottom bar</string>
-    <string name="bar_speaker">Speaker</string>
     <string name="bar_hint">Up to five places fit in the bar. Flip a switch to show or hide one; drag the handle to move it. Home always stays.</string>
     <string name="settings_dock">Mini player</string>
     <plurals name="settings_home_sections">
@@ -80,10 +74,7 @@
     <string name="bar_settings_hidden">Hidden: Settings are at the end of Home</string>
     <string name="dock_arrange">Arrange the mini player</string>
     <string name="dock_play">Play and pause</string>
-    <string name="dock_next">Next</string>
-    <string name="dock_previous">Previous</string>
     <string name="dock_favorite">Favourite</string>
-    <string name="dock_speaker">Speaker</string>
     <string name="hints">Suggestions</string>
     <string name="hints_intro">Now and then Amsel suggests a next step above the mini player. Here you choose when.</string>
     <string name="hints_all">Show suggestions</string>
@@ -102,8 +93,6 @@
     <string name="hints_ended_offer">Go on with something similar</string>
     <string name="hints_sleep">A book or an episode starts at night</string>
     <string name="hints_sleep_offer">Set the sleep timer</string>
-    <string name="hints_on_all">On</string>
-    <string name="hints_on_none">Off</string>
     <string name="hints_on_some">%1$d of %2$d on</string>
     <string name="bar_home_stays">Always in the bar</string>
     <string name="bar_arrange">Arrange the bottom bar</string>

@@ -18,7 +18,7 @@ class PrefsAbsAccountStore(private val prefs: PrefsStore, private val vault: Tok
 
     override suspend fun refreshToken(): String? = prefs.absToken()?.let(vault::open)
 
-    // save and clear return once [account] shows the change: a download asked for right after needs it.
+    // Returns once [account] shows the change: a download asked for right after needs it.
     override suspend fun save(account: AbsAccount, refreshToken: String) {
         prefs.saveAbs(account.url, account.username, vault.seal(refreshToken))
         this.account.first { it == account }

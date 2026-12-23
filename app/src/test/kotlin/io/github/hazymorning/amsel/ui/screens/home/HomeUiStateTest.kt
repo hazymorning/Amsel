@@ -56,16 +56,16 @@ class HomeUiStateTest {
 
     // A music service's row is listed by its own name, after these.
     @Test fun everyOptionButTheRowsStandsOnceInTheWhatSheet() {
-        val listed = WhatGroup.entries.flatMap { it.options }
+        val listed = OptionGroup.entries.flatMap { it.options }
         val options = SectionOption.entries - SectionOption.Recommendations
         assertEquals(options.toSet(), listed.toSet())
         assertEquals(options.size, listed.size)
     }
 
     @Test fun theWhatSheetsSearchMatchesEveryWordInAChoiceOrItsGroupWhateverTheAccents() {
-        val recent = WhatChoice("Recently played", SectionOption.RecentSongs, chosen = false)
-        val books = WhatChoice("Neue Hörbücher", SectionOption.NewAudiobooks, chosen = false)
-        val groups = listOf(WhatChoices("Songs", listOf(recent)), WhatChoices("Hörbücher", listOf(books)))
+        val recent = OptionChoice("Recently played", SectionOption.RecentSongs, chosen = false)
+        val books = OptionChoice("Neue Hörbücher", SectionOption.NewAudiobooks, chosen = false)
+        val groups = listOf(OptionChoices("Songs", listOf(recent)), OptionChoices("Hörbücher", listOf(books)))
         fun found(query: String) = groups.matching(query).flatMap { group -> group.choices.map { it.option } }
         assertEquals(listOf(SectionOption.RecentSongs), found("songs RECENT"))
         assertEquals(listOf(SectionOption.NewAudiobooks), found(" horbu "))
@@ -75,7 +75,7 @@ class HomeUiStateTest {
 
     @Test fun aGroupOfTheWhatSheetHoldsOneKindOrTheSpokenWord() {
         val spoken = setOf(SectionSource.Audiobooks, SectionSource.Podcasts)
-        WhatGroup.entries.drop(1).forEach { group ->
+        OptionGroup.entries.drop(1).forEach { group ->
             val sources = group.options.map { it.source }.toSet()
             assertTrue("$group mixes $sources", sources.size == 1 || sources == spoken)
         }

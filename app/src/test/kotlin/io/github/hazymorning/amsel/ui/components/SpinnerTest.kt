@@ -32,7 +32,6 @@ class SpinnerTest {
 
     private var progress by mutableFloatStateOf(0f)
 
-    // The pull refreshes only once it reaches its threshold, so the ring may not look whole before.
     @Test fun theRingClosesOnlyWhenFull() {
         compose.setContent {
             Box(Modifier.background(Color.White).testTag(RING)) {
@@ -44,7 +43,6 @@ class SpinnerTest {
         assertEquals(176f, gapAt(0.5f), 4f)
     }
 
-    // The gap left at [filled], in degrees, along the middle of the ring's line.
     private fun gapAt(filled: Float): Float {
         progress = filled
         compose.waitForIdle()

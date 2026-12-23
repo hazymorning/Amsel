@@ -9,6 +9,7 @@ import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.app.FavoritesRepository
 import io.github.hazymorning.amsel.app.OptimisticTransportState
 import io.github.hazymorning.amsel.data.DataGraph
+import io.github.hazymorning.amsel.data.SECOND_MS
 import io.github.hazymorning.amsel.playback.SpeakerCommands
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,38 +23,39 @@ internal class OptimisticWidgetActions(
     private val favorites: FavoritesRepository,
     private val scope: CoroutineScope,
 ) : WidgetActions {
-    override fun volumeLimit(): Int = data.prefs.prefs.value?.volumeLimit ?: 0
+    private class VolumeStep(val size: Int?, val readAtMs: Long)
 
-    /** The server's volume_step (null: its ladder) and the elapsedRealtime it was read at. */
-    @Volatile private var step: Pair<Int?, Long>? = null
+    @Volatile private var step: VolumeStep? = null
     private var asking: Job? = null
+
+    override fun volumeLimit(): Int = data.prefs.prefs.value?.volumeLimit ?: 0
 
     override fun volumeStep(level: Int): Int {
         val known = step
-        val stale = known == null || SystemClock.elapsedRealtime() - known.second >= STEP_KEPT_MS
-        if (stale && asking?.isActive != true) {
-            asking = scope.launch {
-                try {
-                    step = data.session.api.volumeStep() to SystemClock.elapsedRealtime()
-                } catch (e: MaException) {
-                    // A refusal (no config.core.read) is kept as the ladder; no answer is retried at the next tap.
-                    if (e is MaCommandException) step = null to SystemClock.elapsedRealtime()
-                }
-            }
+        val stale = known == null || SystemClock.elapsedRealtime() - known.readAtMs >= STEP_KEPT_MS
+        if (stale && asking?.isActive != true) asking = scope.launch { readVolumeStep() }
+        return known?.size ?: serverStep(level)
+    }
+
+    /** A refusal (no config.core.read) is kept, leaving the server's ladder; no answer is retried at the next tap. */
+    private suspend fun readVolumeStep() {
+        val size = try {
+            data.session.api.volumeStep()
+        } catch (e: MaCommandException) {
+            null
+        } catch (e: MaException) {
+            return
         }
-        return known?.first ?: serverStep(level)
+        step = VolumeStep(size, SystemClock.elapsedRealtime())
     }
 
     override suspend fun nudge(speakerId: String, up: Boolean, shown: Int) =
-        shown(speakerId, { optimistic.volume(speakerId, shown) }) {
+        showing(speakerId, { optimistic.volume(speakerId, shown) }) {
             if (up) commands.volumeUp(speakerId) else commands.volumeDown(speakerId)
         }
 
-    override suspend fun volume(speakerId: String, level: Int) = shown(speakerId, {
-        optimistic.volume(speakerId, level)
-    }) {
-        commands.setVolume(speakerId, level)
-    }
+    override suspend fun volume(speakerId: String, level: Int) =
+        showing(speakerId, { optimistic.volume(speakerId, level) }) { commands.setVolume(speakerId, level) }
 
     override fun phoneVolume(up: Boolean) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
@@ -61,18 +63,15 @@ internal class OptimisticWidgetActions(
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
     }
 
-    override suspend fun shuffle(speakerId: String, on: Boolean) = shown(speakerId, {
-        optimistic.shuffle(speakerId, on)
-    }) {
-        commands.setShuffle(speakerId, on)
-    }
+    override suspend fun shuffle(speakerId: String, on: Boolean) =
+        showing(speakerId, { optimistic.shuffle(speakerId, on) }) { commands.setShuffle(speakerId, on) }
 
     override suspend fun repeat(speakerId: String, mode: RepeatMode) =
-        shown(speakerId, { optimistic.repeat(speakerId, mode) }) { commands.setRepeat(speakerId, mode) }
+        showing(speakerId, { optimistic.repeat(speakerId, mode) }) { commands.setRepeat(speakerId, mode) }
 
     override fun favourite(uri: String, on: Boolean) = favorites.set(uri, on)
 
-    private suspend fun shown(speakerId: String, show: () -> Unit, send: suspend () -> Unit) {
+    private suspend fun showing(speakerId: String, show: () -> Unit, send: suspend () -> Unit) {
         show()
         try {
             send()
@@ -83,6 +82,6 @@ internal class OptimisticWidgetActions(
     }
 
     private companion object {
-        const val STEP_KEPT_MS = 10 * 60 * 1000L
+        const val STEP_KEPT_MS = 10 * 60 * SECOND_MS
     }
 }

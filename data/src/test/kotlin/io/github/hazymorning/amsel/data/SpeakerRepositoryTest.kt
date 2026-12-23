@@ -6,6 +6,7 @@ import io.github.hazymorning.amsel.api.PlayerMedia
 import io.github.hazymorning.amsel.api.fixture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -24,7 +25,7 @@ class SpeakerRepositoryTest {
     }
 
     @Test fun `refresh loads speakers and queues`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         speakers.refresh()
         assertTrue(speakers.players.value.values.any { it.shownName == "Kitchen" })
         assertTrue(speakers.queues.value.isNotEmpty())
@@ -41,14 +42,14 @@ class SpeakerRepositoryTest {
             null
         }
         withRecordedServer(overrides = renameDuringReload) { api, _ ->
-            speakers = SpeakerRepository(api, { now })
+            speakers = SpeakerRepository(api, { now }, TestScope())
             speakers.refresh()
             assertEquals("Kitchen corner", speakers.players.value.getValue(renamed.objectId!!).shownName)
         }
     }
 
     @Test fun `events update players queues and positions`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         listOf("2.10", "2.11").forEach { v ->
             speakers.onEvent(event(v, "event_player_updated"))
             speakers.onEvent(event(v, "event_queue_updated"))
@@ -60,7 +61,7 @@ class SpeakerRepositoryTest {
     }
 
     @Test fun `another source's position runs on from the time the server gave it`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         val fiveSecondsAgo = System.currentTimeMillis() / 1000.0 - 5
         val media = PlayerMedia(uri = "spotify://track/x", elapsedTime = 30.0, elapsedTimeLastUpdated = fiveSecondsAgo)
         val playing = speakers.position(media, playing = true) ?: error("no position")
@@ -72,7 +73,7 @@ class SpeakerRepositoryTest {
 
     @Test fun `a speaker dropped while no event could reach us stays shown but is not live until listed again`() =
         withRecordedServer { api, _ ->
-            val speakers = SpeakerRepository(api, { now })
+            val speakers = SpeakerRepository(api, { now }, TestScope())
             val listed = event("2.11", "event_player_updated")
             val id = listed.objectId!!
             speakers.onEvent(listed)
@@ -93,7 +94,7 @@ class SpeakerRepositoryTest {
         }
 
     @Test fun `a queue playing an Audiobookshelf episode stays on screen`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         // Audiobookshelf sets an episode's position to its publish time in epoch milliseconds.
         val episode = """
             {"item_id": "li_7 ep_12", "provider": "audiobookshelf--a1", "name": "Fog Signals",
@@ -114,7 +115,7 @@ class SpeakerRepositoryTest {
     }
 
     @Test fun `a book rests where the server's queue stands, paused or stopped`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         val book = """{"item_id": "2", "provider": "library", "name": "The Long Road",
             "uri": "library://audiobook/2", "media_type": "audiobook", "duration": 1800}"""
         fun rests(state: String): ItemPosition? {
@@ -130,7 +131,7 @@ class SpeakerRepositoryTest {
     }
 
     @Test fun `queue items updated asks for a re-fetch`() = withRecordedServer { api, _ ->
-        val speakers = SpeakerRepository(api, { now })
+        val speakers = SpeakerRepository(api, { now }, TestScope())
         val e = event("2.10", "event_queue_items_updated")
         val got = mutableListOf<String>()
         val job = kotlinx.coroutines.CoroutineScope(

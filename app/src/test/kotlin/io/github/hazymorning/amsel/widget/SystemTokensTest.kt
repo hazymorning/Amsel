@@ -25,7 +25,6 @@ class SystemTokensTest {
     }
 
     private companion object {
-        /** Material's colour roles but the fixed ones, which Amsel's own scheme does not set. */
         const val ROLES = 36
         const val RADIUS = "--sys-widget-radius"
     }

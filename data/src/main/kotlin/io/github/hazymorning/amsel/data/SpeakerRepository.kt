@@ -26,8 +26,7 @@ import kotlinx.serialization.json.doubleOrNull
 class SpeakerRepository(
     private val api: MaApi,
     private val elapsedRealtime: () -> Long,
-    // Times out a seek the server never confirms; without it, the next report after the window does.
-    private val scope: CoroutineScope? = null,
+    private val scope: CoroutineScope,
 ) : SeekTracker {
     private val _players = MutableStateFlow<Map<String, Player>>(emptyMap())
     private val _queues = MutableStateFlow<Map<String, QueueState>>(emptyMap())
@@ -38,17 +37,15 @@ class SpeakerRepository(
     // Server clock minus phone clock, in seconds.
     @Volatile private var skew = 0.0
 
-    // One reload at a time; [heard] holds the events that arrive while its lists load.
     private val reloading = Mutex()
     private var heard: MutableList<Pair<MaEvent, Long>>? = null
 
     private val _loads = MutableStateFlow(0)
 
-    // By queue id; guarded by this object's lock, like every queue change.
     private val seeks = mutableMapOf<String, PendingSeek>()
     private var tickets = 0L
 
-    // This phone's item and position when its client left the server; guarded by the lock too.
+    // This phone's item and position when its client left the server.
     private val away = mutableMapOf<String, ItemPosition>()
 
     val players: StateFlow<Map<String, Player>> = _players.asStateFlow()
@@ -61,21 +58,19 @@ class SpeakerRepository(
     val queueItemsChanged: SharedFlow<String> = _queueItemsChanged.asSharedFlow()
 
     /**
-     * Players the server dropped (This phone after the idle close, or reported unavailable), kept in [players] for
-     * the notification. Back only on player_added or a reload: an update can still call a dropped player
-     * available. See docs/API-NOTES.md, "This phone (Sendspin)".
+     * Players the server dropped (This phone after the idle close, or reported unavailable), kept in [players] for the
+     * notification. Back only on player_added or a reload: an update can still call a dropped player available.
      */
     val gone: StateFlow<Set<String>> = _gone.asStateFlow()
 
     /** The server dropped [id] while the socket was closed, so no event says so. */
     fun markGone(id: String) = _gone.update { it + id }
 
-    /** Server Unix seconds to phone wall-clock milliseconds. */
-    fun phoneMillis(serverSeconds: Double): Long = ((serverSeconds - skew) * MS_PER_SECOND).toLong()
+    fun phoneMillis(serverSeconds: Double): Long = (serverSeconds - skew).inMs()
 
     /**
-     * Call after every connect: events are not replayed. Events heard during the load are applied again over its
-     * older lists.
+     * Call after every connect: events are not replayed. Events heard during the load are applied again over its older
+     * lists.
      */
     suspend fun refresh() = reloading.withLock { load() }
 
@@ -92,7 +87,6 @@ class SpeakerRepository(
             val queues = from.queues()
             synchronized(this) {
                 _players.value = players.associate { it.playerId to it.asShown() }
-                // The server's own list: nothing in it is gone.
                 _gone.value = emptySet()
                 _queues.value = queues.associate { it.queueId to shown(it, anchor(it)) }
                 heard?.forEach { (event, at) -> apply(event, at) }
@@ -109,7 +103,6 @@ class SpeakerRepository(
         apply(event, at)
     }
 
-    // [at] is on the monotonic clock.
     private fun apply(event: MaEvent, at: Long) {
         val id = event.objectId ?: return
         when (event.name) {
@@ -134,7 +127,6 @@ class SpeakerRepository(
 
             "queue_time_updated" -> {
                 val seconds = (event.data as? JsonPrimitive)?.doubleOrNull ?: return
-                // An unknown queue brings its own time when it arrives.
                 val state = _queues.value[id] ?: return
                 _queues.value += id to shown(state.queue, PositionAnchor(seconds, at))
             }
@@ -151,8 +143,8 @@ class SpeakerRepository(
     }
 
     /**
-     * This phone's client left: at the next join the server rebuilds its queue from a cache that never holds a
-     * seek, so a book's or episode's place is kept for [rejoined]. See docs/API-NOTES.md, "This phone (Sendspin)".
+     * At its next join the server rebuilds This phone's queue from a cache that never holds a seek, so a book's or
+     * episode's place is kept for [rejoined].
      */
     fun left(queueId: String) = synchronized(this) {
         val state = _queues.value[queueId]
@@ -203,7 +195,7 @@ class SpeakerRepository(
             val seek = currentSeek(queueId, ticket) ?: return
             seeks[queueId] = seek.copy(answeredAtMs = elapsedRealtime())
         }
-        scope?.launch {
+        scope.launch {
             delay(PendingSeek.SETTLE_MS + 1)
             applyLastReport(queueId, ticket)
             delay(PendingSeek.WINDOW_MS - PendingSeek.SETTLE_MS)
@@ -267,7 +259,6 @@ class SpeakerRepository(
         _queues.value += queueId to QueueState(state.queue, at)
     }
 
-    // Call with the lock held.
     private fun shown(queue: PlayerQueue, reported: PositionAnchor, nowMs: Long = reported.atElapsedMs): QueueState {
         val seek = seeks[queue.queueId] ?: return QueueState(queue, reported)
         val (state, still) = seek.shows(queue, reported, nowMs)
@@ -275,10 +266,7 @@ class SpeakerRepository(
         return state
     }
 
-    /**
-     * For a source other than the speaker's queue (AirPlay, Spotify Connect, a group's leader), which reports its
-     * time only in [media].
-     */
+    /** For a source other than the speaker's queue (AirPlay, Spotify Connect, a group's leader). */
     fun position(media: PlayerMedia, playing: Boolean): PositionAnchor? {
         val seconds = media.elapsedTime ?: return null
         return anchor(seconds, media.elapsedTimeLastUpdated, playing, speed = 1.0)
@@ -297,10 +285,9 @@ class SpeakerRepository(
         return PositionAnchor(seconds + drift.coerceIn(0.0, MAX_DRIFT_S) * speed, elapsedRealtime())
     }
 
-    private fun epochSeconds(): Double = System.currentTimeMillis() / MS_PER_SECOND
+    private fun epochSeconds(): Double = System.currentTimeMillis().inSeconds()
 
     private companion object {
-        const val MS_PER_SECOND = 1000.0
         const val MAX_DRIFT_S = 6 * 3600.0
     }
 }

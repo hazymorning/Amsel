@@ -7,15 +7,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +24,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +51,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The thumb stays this long after scrolling stops, so it can still be grabbed. */
 private const val LINGER_MS = 1500L
 
 private val ThumbWidth = Space.S1
@@ -65,109 +60,69 @@ private val ThumbInset = (Keyline.Margin - ThumbWidth) / 2
 
 private val Bubble = Space.S16
 
-/** Centres the bubble one touch target in from the margin, clear of the finger on the thumb. */
 private val BubbleEndInset = Keyline.Margin + Sizes.TouchTarget - Bubble / 2
 
 private val Lane = Keyline.Margin + Space.S3
 
 @Composable
-private fun LetterScrubber(
-    letters: List<LetterJump>,
-    scrolling: () -> Boolean,
-    progress: () -> Float,
-    firstVisible: () -> Int,
-    onJump: (LetterJump) -> Unit,
-    onHold: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val jump by rememberUpdatedState(onJump)
-    val stop by rememberUpdatedState(onHold)
-    // A kind switch swaps the list; the remembered state and gesture below must read the current one.
-    val position by rememberUpdatedState(progress)
-    val first by rememberUpdatedState(firstVisible)
-    val current by remember(letters) {
-        derivedStateOf { letters.indexOfLast { it.index <= first() }.coerceAtLeast(0) }
+internal fun LetterScrubber(letters: List<LetterJump>, scroll: KindScrollState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val current by remember(letters, scroll) {
+        derivedStateOf { letters.indexOfLast { it.index <= scroll.index - HEADER_ITEMS }.coerceAtLeast(0) }
     }
     var held by remember { mutableStateOf<Int?>(null) }
     var heldFraction by remember { mutableFloatStateOf(0f) }
-    val moving = scrolling()
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(moving, held) {
-        if (moving || held != null) {
-            shown = true
-        } else {
-            delay(LINGER_MS)
-            shown = false
-        }
+    val moving = scroll.state.isScrollInProgress || held != null
+    LaunchedEffect(moving) {
+        if (!moving) delay(LINGER_MS)
+        shown = moving
     }
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, Motion.effects(), label = "thumb")
-    val label = stringResource(R.string.library_scrubber)
-    val colors = MaterialTheme.colorScheme
+
+    fun jumpTo(letter: Int) {
+        scope.launch { scroll.scrollTo(letters[letter].index + HEADER_ITEMS) }
+    }
 
     BoxWithConstraints(modifier.width(Lane).fillMaxHeight()) {
         val density = LocalDensity.current
         val travel = with(density) { (maxHeight - ThumbLength).toPx() }.coerceAtLeast(1f)
         val thumbHalf = with(density) { ThumbLength.toPx() / 2 }
+        fun fraction() = if (held != null) heldFraction else scroll.progress.coerceIn(0f, 1f)
+        fun thumbY() = (fraction() * travel).roundToInt()
 
-        fun pick(y: Float) {
-            heldFraction = ((y - thumbHalf) / travel).coerceIn(0f, 1f)
-            val i = (heldFraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
-            if (i != held) {
-                held = i
-                jump(letters[i])
-            }
-        }
-
-        Box(
-            Modifier
-                .matchParentSize()
-                .clearAndSetSemantics {
-                    contentDescription = label
-                    stateDescription = letters[current].letter
-                    progressBarRangeInfo = ProgressBarRangeInfo(
-                        current.toFloat(),
-                        0f..letters.lastIndex.toFloat(),
-                        (letters.size - 2).coerceAtLeast(0),
-                    )
-                    setProgress { target ->
-                        jump(letters[target.roundToInt().coerceIn(0, letters.lastIndex)])
-                        true
-                    }
-                },
-        )
-        // Read in the placement phase, so scrolling moves the thumb without recomposition.
-        fun thumbY(): Int = ((if (held != null) heldFraction else position().coerceIn(0f, 1f)) * travel).roundToInt()
+        LetterSteps(letters, current, ::jumpTo, Modifier.matchParentSize())
+        val alpha by animateFloatAsState(if (shown) 1f else 0f, Motion.effects(), label = "thumb")
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .offset { IntOffset(-ThumbInset.roundToPx(), thumbY()) }
                 .graphicsLayer { this.alpha = alpha }
                 .size(ThumbWidth, ThumbLength)
-                .background(colors.onSurfaceVariant, Shapes.Pill),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant, Shapes.Pill),
         )
-        // Only the thumb takes touches, like Android's fast scroller; the rest of the strip stays the list's.
         if (shown) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .offset { IntOffset(0, thumbY() - ((Sizes.TouchTarget - ThumbLength) / 2).roundToPx()) }
-                    // Unbounded: a full touch target is wider than Lane.
                     .wrapContentWidth(Alignment.End, unbounded = true)
                     .size(Sizes.TouchTarget)
-                    .pointerInput(letters, travel) {
+                    .pointerInput(letters, scroll, travel) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             down.consume()
-                            stop()
-                            heldFraction = position().coerceIn(0f, 1f)
+                            scope.launch { scroll.state.stopScroll() }
+                            heldFraction = fraction()
                             held = current
-                            // pointerInput restarts when the letters change; finally clears the hold then too.
                             try {
-                                var y = heldFraction * travel + thumbHalf
+                                var y = heldFraction * travel
                                 drag(down.id) { change ->
                                     y += change.positionChange().y
                                     change.consume()
-                                    pick(y)
+                                    heldFraction = (y / travel).coerceIn(0f, 1f)
+                                    val letter = (heldFraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                                    if (letter != held) jumpTo(letter)
+                                    held = letter
                                 }
                             } finally {
                                 held = null
@@ -176,76 +131,60 @@ private fun LetterScrubber(
                     },
             )
         }
-        // held can index the previous letters for one frame, until the gesture restarts.
         held?.let(letters::getOrNull)?.let { jump ->
-            val style = MaterialTheme.typography.headlineSmall
-            val letter = jump.letter
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset {
-                        val y = thumbY() + thumbHalf - Bubble.toPx() / 2
-                        IntOffset(-BubbleEndInset.roundToPx(), y.roundToInt())
-                    }
-                    // Unbounded: the bubble is wider than Lane.
-                    .wrapContentWidth(Alignment.End, unbounded = true)
-                    .size(Bubble)
-                    .background(colors.surfaceContainerHigh, Shapes.Circle),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(letter, style = style, color = colors.onSurface, modifier = Modifier.centreOnGlyphs(letter, style))
-            }
+            LetterBubble(
+                jump.letter,
+                Modifier.align(Alignment.TopEnd).offset {
+                    val y = thumbY() + thumbHalf - Bubble.toPx() / 2
+                    IntOffset(-BubbleEndInset.roundToPx(), y.roundToInt())
+                },
+            )
         }
     }
 }
 
 @Composable
-internal fun BoxScope.LetterScrubber(letters: List<LetterJump>, state: LazyListState, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    LetterScrubber(
-        letters,
-        scrolling = { state.isScrollInProgress },
-        progress = {
-            val info = state.layoutInfo
-            val last = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
-            state.firstVisibleItemIndex.toFloat() / last
+private fun LetterSteps(letters: List<LetterJump>, current: Int, onJump: (Int) -> Unit, modifier: Modifier) {
+    val label = stringResource(R.string.library_scrubber)
+    Box(
+        modifier.clearAndSetSemantics {
+            contentDescription = label
+            stateDescription = letters[current].letter
+            progressBarRangeInfo = ProgressBarRangeInfo(
+                current.toFloat(),
+                0f..letters.lastIndex.toFloat(),
+                (letters.size - 2).coerceAtLeast(0),
+            )
+            setProgress { target ->
+                onJump(target.roundToInt().coerceIn(0, letters.lastIndex))
+                true
+            }
         },
-        firstVisible = { state.firstVisibleItemIndex - HEADER_ITEMS },
-        onJump = { scope.launch { state.scrollToItem(it.index + HEADER_ITEMS) } },
-        onHold = { scope.launch { state.stopScroll() } },
-        modifier = modifier.align(Alignment.TopEnd),
     )
 }
 
 @Composable
-internal fun BoxScope.LetterScrubber(letters: List<LetterJump>, state: LazyGridState, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    LetterScrubber(
-        letters,
-        scrolling = { state.isScrollInProgress },
-        progress = {
-            val info = state.layoutInfo
-            val last = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
-            state.firstVisibleItemIndex.toFloat() / last
-        },
-        firstVisible = { state.firstVisibleItemIndex - HEADER_ITEMS },
-        onJump = { scope.launch { state.scrollToItem(it.index + HEADER_ITEMS) } },
-        onHold = { scope.launch { state.stopScroll() } },
-        modifier = modifier.align(Alignment.TopEnd),
-    )
+private fun LetterBubble(letter: String, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.headlineSmall
+    Box(
+        modifier
+            .wrapContentWidth(Alignment.End, unbounded = true)
+            .size(Bubble)
+            .background(colors.surfaceContainerHigh, Shapes.Circle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(letter, style = style, color = colors.onSurface, modifier = Modifier.centreOnGlyphs(letter, style))
+    }
 }
 
-/** [index]: the first item filed under [letter], in [LibraryUiState.items] (the header not counted). */
 @Immutable
 data class LetterJump(val letter: String, val index: Int)
 
 /** Shorter lists (about three screens of rows) need no scrubber. */
 const val SCRUBBER_MIN_ITEMS = 30
 
-/**
- * [sortNames] in A–Z order. Music Assistant's `sort_name` already moves a leading "The" to the end
- * (docs/API-NOTES.md, "Item shapes").
- */
+/** Music Assistant's `sort_name` already moves a leading "The" to the end. */
 fun letterJumps(sortNames: List<String>): List<LetterJump> {
     if (sortNames.size < SCRUBBER_MIN_ITEMS) return emptyList()
     val seen = HashSet<String>()
@@ -264,5 +203,4 @@ internal fun indexLetter(name: String): String {
     return if (base.isLetter()) base.uppercaseChar().toString() else "#"
 }
 
-/** The header is the lazy list's first item, before [LibraryUiState.items]. */
 private const val HEADER_ITEMS = 1

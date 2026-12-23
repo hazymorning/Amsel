@@ -5,16 +5,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -27,12 +24,13 @@ import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.AppSheet
 import io.github.hazymorning.amsel.ui.LocalAppActions
-import io.github.hazymorning.amsel.ui.components.MoreButton
+import io.github.hazymorning.amsel.ui.components.ChapterProgress
 import io.github.hazymorning.amsel.ui.components.ProgressLine
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.centreOnGlyphs
 import io.github.hazymorning.amsel.ui.components.chapterRows
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.leftText
 import io.github.hazymorning.amsel.ui.components.lengthText
 import io.github.hazymorning.amsel.ui.components.numberLeadWidth
@@ -56,50 +54,45 @@ fun AudiobookScreen(
     onPlayChapter: (ChapterUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     onOpenAuthor: (String) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRemoveDownload: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-    onDownload: () -> Unit = {},
-    onCancelDownload: () -> Unit = {},
-    onRemoveDownload: () -> Unit = {},
 ) {
     if (state.showUnavailable) {
-        PageUnavailable(
-            R.drawable.ic_audiobook,
-            stringResource(R.string.pages_audiobook_unavailable),
-            onBack,
-            onRetry,
-            modifier,
-        )
+        PageUnavailable(MediaKind.Audiobook, R.string.pages_audiobook_unavailable, onBack, onRetry)
         return
     }
     val book = state.book
-    val listState = rememberLazyListState()
-    val now by rememberListeningClock(state.playback?.isPlaying == true)
-    val current by remember(state) { derivedStateOf { state.chapterAt(now) } }
-    val left by remember(state) {
-        derivedStateOf {
-            val at = state.positionAt(now) ?: return@derivedStateOf null
-            state.chapters.getOrNull(current)?.let { ((it.endMs - at).coerceAtLeast(0) / 1000).toInt() }
-        }
-    }
+    val playing = state.playback?.isPlaying == true
+    val now by rememberListeningClock(playing)
+    val progress = remember(state) { ChapterProgress(state.chapters) { state.positionAt(now) } }
     val numbers = numberLeadWidth(state.chapters.lastOrNull()?.number ?: 0)
     PageScaffold(
-        book?.title,
-        listState,
+        book?.media,
         onBack,
-        MediaKind.Audiobook,
-        modifier,
         bottom = Space.ListEnd - rowGlyphBottom(RowLead.Glyph, twoLines = false),
-        art = book?.media?.art,
-        actions = { if (book != null) MoreButton(book.title, onClick = { onMore(book.media) }) },
+        onMore = onMore,
     ) {
-        item(key = "title", contentType = PageSlot.Title) { BookTitle(book, onOpenAuthor) }
-        item(key = "where", contentType = PageSlot.Message) { WhereYouAre(state, now) }
-        item(key = "actions", contentType = PageSlot.Actions) {
+        item(key = "title") {
+            PageTitle(
+                book?.media,
+                onArtist = onOpenAuthor,
+                meta = book?.narrator?.let { stringResource(R.string.pages_read_by, it) },
+                hasMeta = book == null || book.narrator != null,
+            )
+        }
+        item(key = "where") { BookProgress(state, now) }
+        item(key = "actions") {
+            val play = when {
+                playing -> R.string.pause
+                state.started -> R.string.resume
+                else -> R.string.play
+            }
             PageActions(
-                playing = state.playback?.isPlaying == true,
+                playing = playing,
                 onPlay = onResume,
-                playLabel = label(state),
+                playLabel = stringResource(play),
                 end = if (state.offersDownload) {
                     downloadGlyph(state.download, onDownload, onCancelDownload, onRemoveDownload)
                 } else {
@@ -111,46 +104,18 @@ fun AudiobookScreen(
         if (state.chaptersLoading) {
             trackRowBlocks(RowLead.Glyph, withSubtitle = false)
         } else {
-            chapterRows(state.chapters, {
-                current
-            }, state.playback?.isPlaying == true, { left }, numbers, onPlayChapter)
+            chapterRows(progress, playing, numbers, onPlayChapter)
         }
     }
 }
 
 @Composable
-private fun BookTitle(book: AudiobookUi?, onOpenAuthor: (String) -> Unit) {
-    val author = book?.author
-    val authorKey = book?.authorKey
-    PageTitle(
-        title = book?.title,
-        line = when {
-            book == null -> ({ TitleLine(text = null, onClick = null) })
-
-            author == null -> null
-
-            else -> (
-                {
-                    TitleLine(
-                        author,
-                        onClick = authorKey?.let { key -> { onOpenAuthor(key) } },
-                        linkLabel = R.string.player_action_go_to_author,
-                    )
-                }
-                )
-        },
-        meta = book?.narrator?.let { stringResource(R.string.pages_read_by, it) },
-        hasMeta = book == null || book.narrator != null,
-    )
-}
-
-@Composable
-private fun WhereYouAre(state: AudiobookUiState, now: Long) {
-    val book = state.book ?: return
+private fun BookProgress(state: AudiobookUiState, now: Long) {
+    val book = state.book?.media ?: return
     val where = listening(book.durationSec, state.positionAt(now), book.fullyPlayed && state.playback == null)
     val type = MaterialTheme.typography.bodyMedium
     val text = when {
-        where != null -> leftText(where.second)
+        where != null -> leftText(where.leftSec)
         book.fullyPlayed -> stringResource(R.string.pages_finished)
         book.durationSec != null -> lengthText(book.durationSec)
         else -> return
@@ -167,25 +132,13 @@ private fun WhereYouAre(state: AudiobookUiState, now: Long) {
             maxLines = 2,
             modifier = Modifier.capToBaseline(type).centreOnGlyphs(text, type),
         )
-        if (where != null) ProgressLine({ where.first }, Modifier.padding(top = Space.Part))
+        if (where != null) ProgressLine({ where.share }, Modifier.padding(top = Space.Part))
     }
 }
 
+/** A play without a start item resumes where the user stopped. */
 @Composable
-private fun label(state: AudiobookUiState): String = stringResource(
-    when {
-        state.playback?.isPlaying == true -> R.string.pause
-        state.started -> R.string.resume
-        else -> R.string.play
-    },
-)
-
-/**
- * [key] is the book's URI, such as `library://audiobook/3`. A play without a start item resumes where
- * the user stopped (docs/API-NOTES.md, "Audiobooks and podcasts").
- */
-@Composable
-fun AudiobookRoute(navigator: Navigator, key: String, modifier: Modifier = Modifier) {
+fun AudiobookRoute(navigator: Navigator, key: String) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val haptics = LocalHapticFeedback.current
@@ -196,10 +149,9 @@ fun AudiobookRoute(navigator: Navigator, key: String, modifier: Modifier = Modif
     AudiobookScreen(
         state = state,
         onBack = { navigator.back() },
-        // No haptic here: the play button gives its own.
-        onResume = { graph.playback.playOrPause(key, state.book?.title) },
+        onResume = { graph.playback.playOrPause(key, state.book?.media?.title) },
         onPlayChapter = { chapter ->
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.click()
             val on = state.playback
             when {
                 // Already on the speaker: a seek, so nothing restarts, then a play if it is paused.
@@ -211,17 +163,16 @@ fun AudiobookRoute(navigator: Navigator, key: String, modifier: Modifier = Modif
                 else -> graph.playback.play(
                     listOf(key),
                     startItem = chapter.position,
-                    title = state.book?.title,
+                    title = state.book?.media?.title,
                     startPositionMs = chapter.startMs,
                 )
             }
         },
         onMore = { book -> actions.more(ActionTarget.Media(book)) },
         onOpenAuthor = { navigator.open(Route.Artist(it)) },
-        onRetry = rememberRetry(vm::retry),
-        modifier = modifier,
         onDownload = { state.book?.media?.let(actions::download) },
         onCancelDownload = { graph.downloading.remove(key) },
         onRemoveDownload = { state.book?.media?.let { actions.open(AppSheet.RemoveDownload(it)) } },
+        onRetry = rememberRetry(vm::retry),
     )
 }

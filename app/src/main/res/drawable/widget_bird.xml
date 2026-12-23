@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ic_launcher_monochrome's blackbird, cut at its base: it stands on the widget's bottom edge. As tall as
-     WidgetRestViews ever draws it (MOST), so it is only scaled down (setMaxHeight). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="118.33dp"
     android:height="160dp"

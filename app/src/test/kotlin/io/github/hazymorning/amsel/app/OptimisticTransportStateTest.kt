@@ -18,7 +18,6 @@ import org.junit.Test
 class OptimisticTransportStateTest {
     private val id = "kitchen"
 
-    // Plays at volume 40, as in SampleData.
     private val reported = SampleData.nowPlaying.copy(
         positionMs = 1_000,
         positionAtMs = 0,

@@ -11,16 +11,16 @@ import kotlinx.serialization.Serializable
 /** Persisted by [id]: an id never changes. */
 enum class WidgetButton(val id: String, @StringRes val label: Int, @DrawableRes val glyph: Int) {
     PlayPause("play", R.string.dock_play, R.drawable.ic_play),
-    Next("next", R.string.dock_next, R.drawable.ic_skip_next),
-    Previous("previous", R.string.dock_previous, R.drawable.ic_skip_previous),
+    Next("next", R.string.next, R.drawable.ic_skip_next),
+    Previous("previous", R.string.previous, R.drawable.ic_skip_previous),
 
     Favourite("favourite", R.string.dock_favorite, R.drawable.ic_favorite),
 
     Shuffle("shuffle", R.string.shuffle, R.drawable.ic_shuffle),
     Repeat("repeat", R.string.player_repeat, R.drawable.ic_repeat),
     Quieter("quieter", R.string.widget_quieter, R.drawable.ic_volume_low),
-    Louder("louder", R.string.widget_louder, R.drawable.ic_volume),
-    Speakers("speakers", R.string.widget_speakers, R.drawable.ic_speaker),
+    Louder("louder", R.string.louder, R.drawable.ic_volume),
+    Speakers("speakers", R.string.speakers, R.drawable.ic_speaker),
 
     Group("group", R.string.group, R.drawable.ic_group),
 
@@ -30,7 +30,6 @@ enum class WidgetButton(val id: String, @StringRes val label: Int, @DrawableRes 
     PlayItem("item", R.string.widget_play_something, R.drawable.ic_album),
     ;
 
-    /** Starts something of its own, so it works while nothing plays. */
     val starts: Boolean get() = this == PlayItem || this == ContinueListening
 
     companion object {
@@ -56,7 +55,6 @@ val DefaultSlots: List<WidgetSlot> = listOf(
 
 const val MAX_BUTTONS = 8
 
-/** The [room] of [buttons] that show, in order: play and pause always, the others dropped from the start. */
 internal fun <T> standing(buttons: List<T>, room: Int, button: (T) -> WidgetButton): List<T> {
     if (buttons.size <= room) return buttons
     if (room <= 0) return emptyList()
@@ -66,11 +64,10 @@ internal fun <T> standing(buttons: List<T>, room: Int, button: (T) -> WidgetButt
     return buttons.filterIndexed { i, _ -> i in kept }
 }
 
-/** Which buttons get a shaded cell. */
-enum class WidgetCells(val id: String, @StringRes val label: Int) {
-    Play("play", R.string.widget_cells_play),
-    All("all", R.string.widget_cells_all),
-    None("none", R.string.widget_cells_none),
+enum class WidgetCells(val id: String, @StringRes val label: Int, @StringRes val note: Int) {
+    Play("play", R.string.widget_cells_play, R.string.widget_cells_play_note),
+    All("all", R.string.widget_cells_all, R.string.widget_cells_all_note),
+    None("none", R.string.widget_cells_none, R.string.widget_cells_none_note),
     ;
 
     companion object {
@@ -88,7 +85,6 @@ enum class WidgetWordsPosition(val id: String) {
     }
 }
 
-/** [speaker] null follows the speaker Amsel plays on; [words] is kept while [showsWords] is false. */
 @Immutable
 data class WidgetSetup(
     val style: WidgetStyle = WidgetStyle.Colour,
@@ -99,7 +95,6 @@ data class WidgetSetup(
     val showsWords: Boolean = true,
 )
 
-/** [keepsButtons]: a narrow row shows the buttons, which the kind is for, rather than what plays. */
 enum class WidgetKind(
     val setup: WidgetSetup,
     private val width: Float,
@@ -113,6 +108,5 @@ enum class WidgetKind(
     NowPlaying(WidgetSetup(), 156f, 156f, keepsButtons = false),
     ;
 
-    /** The size in dp until the launcher reports one. */
     val start: SizeF get() = SizeF(width, height)
 }

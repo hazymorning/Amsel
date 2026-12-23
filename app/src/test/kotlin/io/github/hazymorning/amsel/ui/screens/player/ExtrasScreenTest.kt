@@ -20,10 +20,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import io.github.hazymorning.amsel.sample.PlayerSample
 import io.github.hazymorning.amsel.ui.model.ActionsContext
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
+import io.github.hazymorning.amsel.ui.model.trackActions
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
-import io.github.hazymorning.amsel.ui.theme.CoverColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,16 +41,7 @@ class ExtrasScreenTest {
     }
 
     private fun showNowPlaying(state: NowPlayingUi) = show {
-        NowPlayingScreen(
-            state,
-            onControl = {},
-            onClose = {},
-            onMore = {},
-            onArtist = {},
-            onSpeaker = {},
-            onUpNext = {},
-            colors = CoverColors(hue = 205f, saturation = 0.3f),
-        )
+        TestNowPlaying(state)
     }
 
     @Test fun theDjSheetIsOneChoiceAmongRowsATouchCanHit() {
@@ -75,15 +65,7 @@ class ExtrasScreenTest {
         val opened = mutableListOf<String>()
         var held by mutableIntStateOf(3)
         show {
-            UpNextScreen(
-                UpNextUiState(PlayerSample.upNextWithDj, firstEditable = held),
-                onClose = {},
-                onPlay = {},
-                onMove = { _, _ -> },
-                onRemove = {},
-                onMore = { opened += it.id },
-                onRetry = {},
-            )
+            TestUpNext(UpNextUiState(PlayerSample.upNextWithDj, firstEditable = held), onMore = { opened += it.id })
         }
         val words = compose.onNode(hasText("Artist fact + Transition") and hasText("DJ"))
         // The speaker already holds it: it can no longer be removed, and it has nothing else to offer.
@@ -97,7 +79,7 @@ class ExtrasScreenTest {
         val tapped = mutableListOf<ItemAction>()
         show {
             ItemActionsSheetContent(
-                ItemActionsUiState.forTrack(PlayerSample.djWords, ActionsContext.UpNext),
+                trackActions(PlayerSample.djWords, ActionsContext.UpNext),
                 onAction = { tapped += it },
             )
         }

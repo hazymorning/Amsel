@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -35,11 +34,9 @@ import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.secondLine
 import io.github.hazymorning.amsel.ui.theme.spaced
 
-/** Cycled by index, so the placeholders of a list vary in width. */
 private val TitleWidths = floatArrayOf(0.55f, 0.4f, 0.65f, 0.5f, 0.35f)
 private val SubtitleWidths = floatArrayOf(0.3f, 0.25f, 0.35f)
 
-/** A tile is narrow, so its lines take a larger share of it. */
 private const val TILE_WIDER = 0.2f
 
 private fun FloatArray.cycled(index: Int) = this[index % size]
@@ -48,13 +45,12 @@ private fun FloatArray.cycled(index: Int) = this[index % size]
 private fun blockTone(): Color = MaterialTheme.colorScheme.surfaceContainerLow
 
 @Composable
-fun SkeletonArt(modifier: Modifier = Modifier) {
+fun SkeletonArt(modifier: Modifier) {
     BoxWithConstraints(modifier) {
         Box(Modifier.fillMaxSize().clip(Shapes.cover(maxWidth)).background(blockTone()))
     }
 }
 
-/** [trimTop] and [trimBottom] trim the line as [capToBaseline] trims real text. */
 @Composable
 fun SkeletonText(
     style: TextStyle,
@@ -75,15 +71,7 @@ fun SkeletonText(
             maxLines = 1,
             modifier = Modifier
                 .clearAndSetSemantics {}
-                .then(
-                    if (trimTop ||
-                        trimBottom
-                    ) {
-                        Modifier.capToBaseline(style, top = trimTop, bottom = trimBottom)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .capToBaseline(style, top = trimTop, bottom = trimBottom),
         )
         val sized = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth(fraction)
         Box(
@@ -103,7 +91,6 @@ private fun boxAlignment(horizontal: Alignment.Horizontal, vertical: Alignment.V
         else -> if (vertical == Alignment.Bottom) Alignment.BottomStart else Alignment.CenterStart
     }
 
-/** [index] picks the line widths, so neighbouring rows differ. */
 @Composable
 fun RowPlaceholder(index: Int, modifier: Modifier = Modifier, lead: RowLead = RowLead.Cover, lines: Int = 2) {
     val twoLines = lead == RowLead.Cover || lines > 1
@@ -118,7 +105,6 @@ fun RowPlaceholder(index: Int, modifier: Modifier = Modifier, lead: RowLead = Ro
             SkeletonArt(Modifier.size(Sizes.RowArt))
             Spacer(Modifier.width(Space.Sibling))
         } else if (lead == RowLead.Glyph) {
-            // The loaded rows will be numbered: leave their two-figure column empty.
             Spacer(Modifier.width(numberLeadWidth(0) + Space.Sibling))
         }
         RowLines(MaterialTheme.typography.bodyLarge, besideCover = lead == RowLead.Cover, Modifier.weight(1f)) {
@@ -128,7 +114,6 @@ fun RowPlaceholder(index: Int, modifier: Modifier = Modifier, lead: RowLead = Ro
     }
 }
 
-/** The caller sets the width; [index] picks the line widths. */
 @Composable
 fun TilePlaceholder(index: Int, modifier: Modifier = Modifier, twoLines: Boolean = true) {
     val type = MaterialTheme.typography
@@ -167,7 +152,7 @@ fun TilePlaceholder(index: Int, modifier: Modifier = Modifier, twoLines: Boolean
 }
 
 @Composable
-fun CardPlaceholder(modifier: Modifier = Modifier) {
+fun CardPlaceholder(modifier: Modifier) {
     Box(
         modifier
             .fillMaxWidth()
@@ -178,11 +163,11 @@ fun CardPlaceholder(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SectionHeaderPlaceholder(modifier: Modifier = Modifier, above: Dp = 0.dp, below: Dp = Space.HeadingToRow) {
+fun SectionHeaderPlaceholder(above: Dp, below: Dp = Space.HeadingToRow) {
     val style = MaterialTheme.typography.titleLarge
     val cap = with(LocalDensity.current) { capHeight(style) }
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = Keyline.Margin)
             .baselineFrame(top = Space.SectionToHeader - above + cap, bottom = below),

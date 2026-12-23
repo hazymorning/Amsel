@@ -26,24 +26,23 @@ import kotlin.math.roundToInt
 
 private val MarkGap = 6.dp
 
-/** [playing] only sets TalkBack's state; [ring] draws the play bars, before the second line if there is one. */
 @Composable
 internal fun RowText(
     title: String,
     subtitle: String?,
-    modifier: Modifier = Modifier,
-    twoLines: Boolean = subtitle != null,
-    playing: Boolean = false,
-    ring: Boolean = false,
-    mark: (@Composable () -> Unit)? = null,
-    quiet: Boolean = false,
-    besideCover: Boolean = false,
-    titleLines: Int = 1,
-    subtitleLines: Int = 1,
-    shorterSubtitles: List<String> = emptyList(),
+    modifier: Modifier,
+    twoLines: Boolean,
+    playing: Boolean,
+    ring: Boolean,
+    mark: (@Composable () -> Unit)?,
+    quiet: Boolean,
+    besideCover: Boolean,
+    titleLines: Int,
+    subtitleLines: Int,
+    shorterSubtitles: List<String>,
 ) {
     val titleStyle = MaterialTheme.typography.bodyLarge
-    val nowPlaying = stringResource(R.string.player_now_playing)
+    val nowPlaying = stringResource(R.string.now_playing)
     val colors = MaterialTheme.colorScheme
     val secondStyle = MaterialTheme.typography.bodyMedium
     val second = subtitle?.takeIf { it.isNotBlank() }
@@ -63,12 +62,7 @@ internal fun RowText(
                 modifier = Modifier.trimStartBearing(title, titleStyle),
             )
         }
-        // The play bars replace a download mark: what plays matters more.
-        val before: (@Composable () -> Unit)? = if (ring) {
-            { PlayBars() }
-        } else {
-            mark
-        }
+        val before: (@Composable () -> Unit)? = if (ring) ({ PlayBars() }) else mark
         if (before != null && (second == null || !twoLines)) MarkBefore(titleStyle, before, titleLine) else titleLine()
         if (twoLines && second != null) {
             val line: @Composable () -> Unit = {
@@ -87,14 +81,6 @@ internal fun RowText(
 }
 
 @Composable
-internal fun BarsBefore(
-    style: TextStyle,
-    line: @Composable () -> Unit,
-    moving: Boolean = LocalMusicPlays.current.value,
-) = MarkBefore(style, { PlayBars(moving = moving) }, line)
-
-/** Centres [mark] on the line's capitals; the block reports the line's baselines as its own. */
-@Composable
 internal fun MarkBefore(style: TextStyle, mark: @Composable () -> Unit, line: @Composable () -> Unit) {
     val cap = with(LocalDensity.current) { capHeight(style).toPx() }
     Layout(content = {
@@ -106,8 +92,8 @@ internal fun MarkBefore(style: TextStyle, mark: @Composable () -> Unit, line: @C
         val text = measurables[1].measure(
             constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - ring.width - gap).coerceAtLeast(0)),
         )
-        val baseline = text[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: text.height
-        val last = text[LastBaseline].takeIf { it != AlignmentLine.Unspecified } ?: baseline
+        val baseline = text.line(FirstBaseline, text.height.toFloat())
+        val last = text.line(LastBaseline, baseline.toFloat())
         val ringTop = (baseline - cap / 2f - ring.height / 2f).roundToInt()
         val top = maxOf(0, -ringTop)
         val height = maxOf(text.height + top, ringTop + top + ring.height)
@@ -122,19 +108,13 @@ internal fun MarkBefore(style: TextStyle, mark: @Composable () -> Unit, line: @C
     }
 }
 
-/**
- * Shared by [RowText] and its skeleton, so both lay out alike: cap top to last baseline, centred, plus
- * the line boxes' extra height unless [besideCover]. The dock passes a smaller [inset] to stay within
- * its cover's height; [baselines] overrides the step from the title's baseline to the second line's.
- */
 @Composable
 internal fun RowLines(
     titleStyle: TextStyle,
     besideCover: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     secondStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     inset: Dp = Space.S2,
-    baselines: Dp? = null,
     lines: @Composable () -> Unit,
 ) {
     Layout(lines, modifier.padding(vertical = inset)) { measurables, constraints ->
@@ -147,8 +127,7 @@ internal fun RowLines(
         val titleBaseline = title.line(LastBaseline, title.height - (titleLine - titleCap) / 2)
         val capTop = firstBaseline - titleCap.roundToInt()
         val secondHeight = lineHeight(secondStyle).toPx()
-        val secondBaseline = titleBaseline + (baselines ?: secondLine(secondStyle)).roundToPx()
-        // A second text that wraps (a setting's description) adds its further lines under its first.
+        val secondBaseline = titleBaseline + secondLine(secondStyle).roundToPx()
         val secondSpan = second?.let { it.line(LastBaseline, 0f) - it.line(FirstBaseline, 0f) } ?: 0
         val lastBaseline = if (second == null) titleBaseline else secondBaseline + secondSpan
         val below = if (second == null) {

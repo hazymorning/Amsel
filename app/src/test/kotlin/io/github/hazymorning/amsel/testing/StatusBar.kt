@@ -12,7 +12,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlin.math.roundToInt
 
-/** Robolectric's window has no status bar; this gives it one [height] tall, over content drawn under it. */
 fun AndroidComposeTestRule<*, out ComponentActivity>.statusBar(height: Dp) {
     runOnUiThread {
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
@@ -25,8 +24,4 @@ fun AndroidComposeTestRule<*, out ComponentActivity>.statusBar(height: Dp) {
     waitForIdle()
 }
 
-/**
- * Whether the status strip, [bar] pixels tall over [paper], shows: it draws a hairline at its foot while content is
- * under it, and no content reaches that row while nothing is.
- */
 fun PixelMap.stripShown(bar: Int, paper: Color): Boolean = this[width / 2, bar - 1].differs(paper)

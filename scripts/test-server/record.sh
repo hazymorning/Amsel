@@ -12,9 +12,7 @@ export PORT="${PORT:-8095}"
 trap '"$HERE/stop.sh" "$TAG"' EXIT
 URL="$("$HERE/start.sh" "$TAG")"
 TOKEN="$(python3 "$HERE/setup.py" --url "$URL")"
-# The radio fixtures need a stream the server can reach, served on the container's own loopback only.
 docker exec -d "${NAME:-amsel-ma-$TAG}" python3 -m http.server 8777 --bind 127.0.0.1 \
   --directory "/media/Aurora Tone/Second Wind (2023)"
 RADIO_URL="http://127.0.0.1:8777/01%20-%20Tailwind.mp3"
-rm -rf "$OUT"
 MA_TOKEN="$TOKEN" python3 "$HERE/record_fixtures.py" --url "$URL" --out "$OUT" --radio-url "$RADIO_URL"

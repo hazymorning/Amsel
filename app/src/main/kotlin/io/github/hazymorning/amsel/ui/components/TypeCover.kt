@@ -24,15 +24,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.hazymorning.amsel.ui.theme.HAIRLINE_ALPHA
 
-/**
- * Sizes follow the cover, not the font scale: it is a picture, and the row or tile around it carries
- * the name for TalkBack.
- */
 @Composable
-internal fun TypeCover(name: String, side: Dp, modifier: Modifier = Modifier) {
+internal fun TypeCover(name: String, side: Dp) {
     val letter = monogramOf(name) ?: return
     val face = MaterialTheme.typography.displaySmall
-    Box(modifier.fillMaxSize().clearAndSetSemantics {}) {
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
         Monogram(letter, face)
         if (side >= NameFrom) {
             val size = with(LocalDensity.current) { (side * NAME_SHARE).toSp() }
@@ -80,7 +76,6 @@ private fun Monogram(letter: String, face: TextStyle) {
 
 internal fun monogramOf(name: String): String? = name.firstOrNull { it.isLetterOrDigit() }?.uppercase()?.take(1)
 
-/** Below this the name would be too small to read, so only the letter shows. */
 private val NameFrom = 96.dp
 
 private const val MONOGRAM_SHARE = 1f

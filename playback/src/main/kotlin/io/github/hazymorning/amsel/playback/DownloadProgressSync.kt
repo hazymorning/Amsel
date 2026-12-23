@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.playback
 import io.github.hazymorning.amsel.data.NetworkKey
 import io.github.hazymorning.amsel.data.downloads.DownloadManifest
 import io.github.hazymorning.amsel.data.downloads.LocalProgress
+import io.github.hazymorning.amsel.data.unlessStorageFull
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -16,12 +17,10 @@ import kotlinx.coroutines.launch
 internal data class DownloadPosition(val manifest: DownloadManifest, val progress: LocalProgress)
 
 /**
- * Sends to Audiobookshelf only every 5 minutes while playing, as each wakes the phone's radio. After a
- * failed send none goes while it plays until the network changes: a home address does not answer
- * from elsewhere. See docs/API-NOTES.md, "Audiobookshelf for downloads".
+ * Only every 5 minutes while playing, as each send wakes the phone's radio. After a failed send none goes while it
+ * plays until the network changes: a home address does not answer from elsewhere.
  */
 internal class DownloadProgressSync(
-    /** The player's thread, where [place] must be read. */
     private val scope: CoroutineScope,
     private val network: StateFlow<NetworkKey?>,
     private val place: () -> DownloadPosition?,
@@ -33,7 +32,6 @@ internal class DownloadProgressSync(
 
     @Volatile private var failed: Failure? = null
 
-    /** Media3 can report a stop after another item is loaded: that stop must not save the new one. */
     private var playingUri: String? = null
 
     fun playing(playing: Boolean) {
@@ -60,11 +58,7 @@ internal class DownloadProgressSync(
     fun save(send: Boolean) {
         val place = place() ?: return
         scope.launch(io) {
-            try {
-                keep(place)
-            } catch (e: IOException) {
-                // Storage full: the next save tries again.
-            }
+            unlessStorageFull { keep(place) }
             if (send) sendNow(place)
         }
     }

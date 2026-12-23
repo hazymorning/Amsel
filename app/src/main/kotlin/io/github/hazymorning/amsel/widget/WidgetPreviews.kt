@@ -7,23 +7,24 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.widget.RemoteViews
+import io.github.hazymorning.amsel.data.SECOND_MS
 
-/** Generated picker previews (Android 15); the system takes only a few setWidgetPreview calls an hour. */
+/** Offered at most once an hour: see docs/API-NOTES.md, "Android and Media3". */
 internal class WidgetPreviews(
     private val context: Context,
     private val draw: suspend (WidgetKind, WidgetContent) -> RemoteViews,
 ) {
     private var offeredAt: Long? = null
 
-    suspend fun offer(look: WidgetContent) {
+    suspend fun offer(content: WidgetContent) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        if (!look.signedIn || look.title == null) return
+        if (!content.signedIn || content.title == null) return
         val now = SystemClock.elapsedRealtime()
         if (offeredAt?.let { now - it < EVERY_MS } == true) return
         offeredAt = now
         val manager = AppWidgetManager.getInstance(context)
         for ((provider, kind) in Providers) {
-            val views = draw(kind, look.atRest())
+            val views = draw(kind, content.atRest())
             try {
                 manager.setWidgetPreview(
                     ComponentName(context, provider),
@@ -31,13 +32,12 @@ internal class WidgetPreviews(
                     views,
                 )
             } catch (e: RuntimeException) {
-                // Refused by the system or the launcher: the picker keeps the static preview layout.
+                // Refused: the picker keeps the preview it has.
             }
         }
     }
 
     private companion object {
-        /** Within the system's rate limit for generated previews. */
-        const val EVERY_MS = 60 * 60 * 1000L
+        const val EVERY_MS = 60 * 60 * SECOND_MS
     }
 }

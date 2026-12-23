@@ -37,7 +37,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Rows alike in a sheet too short for them, scrolled whole ([sheetScroll]) or as a list ([sheetEdges]). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -68,13 +67,11 @@ class SheetEdgesTest {
 
     private fun px(dp: Dp): Float = dp.value * compose.density.density
 
-    /** Each row in sight, in pixels. */
     private fun rows(): List<Rect> =
         compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { Rect(it.positionInRoot, it.size.toSize()) }
 
     private fun foot(): Float = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot.bottom
 
-    // Past the last row lies only the frame under it: nothing follows, so the row shows as strong as the first.
     @Test fun aSheetLongerThanItsWindowByLessThanItsFrameLeavesItsLastRowClear() {
         scrolled(ROW * ROWS + FRAME / 2)
         val scroll = compose.onNode(hasScrollAction()).fetchSemanticsNode()
@@ -94,7 +91,6 @@ class SheetEdgesTest {
         assertNoSliceAtTheFoot()
     }
 
-    // Cut between two rows, the last one in sight would read as the list's end: it fades, as more follows.
     @Test fun aListCutBetweenTwoRowsFadesTheLastInSight() {
         listed(ROW * (ROWS - 1) + FRAME)
         val rows = rows()
@@ -112,8 +108,6 @@ class SheetEdgesTest {
         assertEquals(0f, pixels().fade(rows.last(), reference = rows[rows.size - 3]), 0.01f)
     }
 
-    // The foot runs through the middle of the last row's words, where they hold the most ink; within a dp of it,
-    // none of that shows.
     private fun assertNoSliceAtTheFoot() {
         val foot = foot()
         val words = compose.onAllNodes(hasText(TITLE), useUnmergedTree = true).fetchSemanticsNodes()
@@ -131,10 +125,8 @@ class SheetEdgesTest {
         const val TITLE = "The Ship"
         val ROW = Sizes.CompactRowHeight
 
-        // As the frames under the sheets' last rows run: the 32 of the sheet's edge, less what a row keeps of it.
         val FRAME = 24.dp
 
-        // Its strongest ink, at its capitals, about two thirds of a row above the foot, under a fade a row long.
         const val MIN_FADE = 0.15f
     }
 }
