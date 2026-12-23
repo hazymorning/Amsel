@@ -1,11 +1,25 @@
 package io.github.hazymorning.amsel.widget
 
 import io.github.hazymorning.amsel.widget.WidgetSizes.PADDING
+import io.github.hazymorning.amsel.widget.widgetFit as fit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetFitTest {
+    private fun widgetFit(
+        width: Float,
+        height: Float,
+        buttons: Int,
+        type: WidgetLineHeights = WidgetLineHeights(),
+        time: Boolean = false,
+        words: Boolean = true,
+        bare: Boolean = false,
+        cover: Boolean = true,
+        keepsButtons: Boolean = false,
+        resting: Boolean = false,
+    ) = fit(width, height, buttons, type, time, words, bare, cover, keepsButtons, resting)
+
     @Test fun eachSizeHasItsForm() {
         assertEquals(WidgetForm.Tile, widgetFit(80f, 96f, 3).form)
         assertEquals(WidgetForm.Pad, widgetFit(172f, 96f, 3, keepsButtons = true).form)
@@ -37,7 +51,6 @@ class WidgetFitTest {
         assertEquals(WidgetForm.Pad, widgetFit(162f, 65f, 3, cover = false, resting = true).form)
     }
 
-    /** The Art look's cover lies behind everything, so the words and buttons take the whole widget. */
     @Test fun withoutRoomForACoverTheWordsTakeTheWidth() {
         assertEquals(WidgetForm.Line, widgetFit(162f, 65f, 3, cover = false).form)
         val bar = widgetFit(356f, 96f, 3, cover = false)
@@ -47,14 +60,12 @@ class WidgetFitTest {
         assertEquals(WidgetForm.Card, widgetFit(260f, 162f, 4, cover = false).form)
     }
 
-    /** Three cells by two: the cover beside the words, above the buttons. */
     @Test fun aThreeByTwoWidgetShowsItsCoverBesideTheWords() {
         val fit = widgetFit(260f, 162f, 4)
         assertEquals(WidgetForm.Player, fit.form)
         assertEquals(4, fit.buttons)
         assertEquals(162f - 2 * PADDING - WidgetSizes.CELL_HEIGHT - WidgetSizes.WORDS_TO_CELLS, fit.art, 0.01f)
         assertEquals(WidgetWords(speaker = true, titleLines = 1, subtitle = true), fit.words)
-        // Two by two leaves the words too little room beside a cover.
         assertEquals(WidgetForm.Card, widgetFit(162f, 162f, 3).form)
     }
 
@@ -85,7 +96,6 @@ class WidgetFitTest {
         assertEquals(2, widgetFit(172f, 204f, 3).words.titleLines)
     }
 
-    /** At 200 % the title's second line goes first, then the line under the title, then the speaker's line. */
     @Test fun largeTypeGivesWayInOrder() {
         val large = WidgetLineHeights(speaker = 28f, title = 34f, subtitle = 28f)
         assertEquals(
@@ -180,7 +190,6 @@ class WidgetFitTest {
         assertEquals(8, player.buttons)
         assertEquals(4, player.columns)
         assertEquals(6, widgetFit(356f, 204f, 8).buttons)
-        // With one row of buttons the cover fits across.
         assertEquals(WidgetForm.Poster, widgetFit(172f, 312f, 3).form)
     }
 

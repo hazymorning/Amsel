@@ -1,8 +1,10 @@
 package io.github.hazymorning.amsel.data.downloads
 
+import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.forUrl
 import io.github.hazymorning.amsel.api.isCertificateError
 import io.github.hazymorning.amsel.api.isLanHost
+import io.github.hazymorning.amsel.data.unlessStorageFull
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -39,9 +41,8 @@ interface AbsAccountStore {
 
 class AbsException(val reason: Reason, cause: Throwable? = null) : IOException(reason.name, cause) {
     /**
-     * [Refused]: the server denies this file to the account, which stays signed in. [HttpsFailed]: https failed
-     * for a name that is not a home address, so plain http must be typed. [AwayFromHome]: plain http off the
-     * checked network.
+     * [Refused]: this file only; the account stays signed in. [HttpsFailed]: https failed for a name that is not a home
+     * address. [AwayFromHome]: plain http off the checked network.
      */
     enum class Reason {
         BadAddress,
@@ -57,12 +58,11 @@ class AbsException(val reason: Reason, cause: Throwable? = null) : IOException(r
     }
 }
 
-// Downloads use Audiobookshelf's own API: Music Assistant cannot hand out the files. The refresh token rotates
-// with every refresh. See docs/API-NOTES.md, "Audiobookshelf for downloads".
+// Audiobookshelf's own API: Music Assistant cannot hand out the files.
 class AbsClient(
     private val http: OkHttpClient,
     private val store: AbsAccountStore,
-    // [io.github.hazymorning.amsel.data.Session.reachesHome]: whether plain http may go out; https needs no check.
+    // [reachesHome]: whether plain http may go out; https needs no check.
     private val reachesHome: suspend () -> Boolean,
 ) {
     private val refreshing = Mutex()
@@ -72,8 +72,8 @@ class AbsClient(
     val account: StateFlow<AbsAccount?> get() = store.account
 
     /**
-     * Throws [AbsException]. Without a scheme, https is tried first, then plain http only for a home address by its
-     * form, never after an untrusted certificate. See docs/API-NOTES.md, "Audiobookshelf for downloads".
+     * Without a scheme https is tried first, then plain http only for a home address by its form, never after an
+     * untrusted certificate.
      */
     suspend fun signIn(address: String, username: String, password: String) = withContext(Dispatchers.IO) {
         val typed = address.trim()
@@ -133,7 +133,6 @@ class AbsClient(
         send(progressPath(itemId, episodeId), verb = "PATCH", body = body) { }
     }
 
-    /** From byte [from] on; the caller must close it and read it off the main thread. */
     internal suspend fun file(itemId: String, ino: String, from: Long): Response =
         authorized("api/items/$itemId/file/$ino/download") { if (from > 0) header("Range", "bytes=$from-") }
 
@@ -172,7 +171,7 @@ class AbsClient(
         throw AbsException(AbsException.Reason.SignedOut)
     }
 
-    // Serialised, and a token another call already put in place of [stale] is reused: the refresh token rotates.
+    // Serialised: the refresh token rotates, so a token another call already renewed is reused.
     private suspend fun refresh(base: HttpUrl, stale: String?): String = refreshing.withLock {
         access?.takeIf { it != stale }?.let { return it }
         val refreshToken = store.refreshToken() ?: throw AbsException(AbsException.Reason.SignedOut)
@@ -191,7 +190,8 @@ class AbsClient(
                 else -> response.decode(AbsLogin.serializer()).user
             }
         }
-        user.refreshToken?.takeIf { it != refreshToken }?.let { store.saveRefreshToken(it) }
+        // Where it cannot be kept, the access token still serves until Amsel closes.
+        user.refreshToken?.takeIf { it != refreshToken }?.let { unlessStorageFull { store.saveRefreshToken(it) } }
         val token = user.accessToken ?: user.token ?: throw AbsException(AbsException.Reason.SignedOut)
         access = token
         token
@@ -205,7 +205,6 @@ class AbsClient(
             }
         }
 
-    // Responses are read on IO too: screens call from the main thread, where Android throws on any network read.
     private suspend fun call(base: HttpUrl, request: Request): Response {
         // Off the checked network a home address may reach any machine, which would get the token.
         if (!base.isHttps && !reachesHome()) throw AbsException(AbsException.Reason.AwayFromHome)
@@ -222,7 +221,7 @@ class AbsClient(
     private fun <T> Response.decode(serializer: KSerializer<T>): T {
         if (!isSuccessful) throw AbsException(AbsException.Reason.Server)
         return try {
-            AbsJson.decodeFromString(serializer, body.string())
+            MaJson.decodeFromString(serializer, body.string())
         } catch (e: IllegalArgumentException) {
             throw AbsException(AbsException.Reason.Server, e)
         }

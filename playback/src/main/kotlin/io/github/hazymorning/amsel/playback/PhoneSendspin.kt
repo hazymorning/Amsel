@@ -12,6 +12,7 @@ import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.localCleartext
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.music_assistant.sendspin.SendspinPlayer
 import io.music_assistant.sendspin.android.AndroidDecoderFactory
 import io.music_assistant.sendspin.android.AudioTrackSink
 import io.music_assistant.sendspin.android.ElapsedRealtimeClock
@@ -25,6 +26,7 @@ import io.music_assistant.sendspin.api.Endpoint
 import io.music_assistant.sendspin.api.FailureCause
 import io.music_assistant.sendspin.api.LocalPlayerConfig
 import io.music_assistant.sendspin.api.PlayerState
+import io.music_assistant.sendspin.api.SendspinDeps
 import io.music_assistant.sendspin.api.SendspinPlayer
 import io.music_assistant.sendspin.api.WireVersion
 import java.util.concurrent.TimeUnit
@@ -43,14 +45,12 @@ internal fun sendspinPlayer(
 ): SendspinPlayer {
     if (!debug) Logger.setMinSeverity(Severity.Warn)
     val overTls = { (config.value?.endpoint as? Endpoint.WebSocket)?.url?.startsWith("wss:") == true }
-    return io.music_assistant.sendspin.SendspinPlayer(
+    return SendspinPlayer(
         config = config,
-        deps = io.music_assistant.sendspin.api.SendspinDeps(
+        deps = SendspinDeps(
             sink = AudioTrackSink(app, ElapsedRealtimeClock),
             decoders = AndroidDecoderFactory(),
             keyStore = SharedPreferencesSendspinKeyStore(app),
-            // Its own engine, so closing it cannot shut down the shared OkHttp dispatcher. The server
-            // changes with the session, so whether a connection is plain http is read for each one.
             httpClient = HttpClient(
                 OkHttp.create {
                     preconfigured = okHttp.newBuilder().pingInterval(5, TimeUnit.SECONDS).build()
@@ -81,7 +81,7 @@ internal fun sendspinConfig(
     deviceName: String,
     metered: Boolean,
 ) = LocalPlayerConfig(
-    endpoint = Endpoint.WebSocket(address.sendspinUrl, wireFor(server), token),
+    endpoint = Endpoint.WebSocket(address.sendspinUrl, wireVersionFor(server), token),
     deviceName = deviceName,
     codecPreference = if (metered) OPUS_FIRST else FLAC_FIRST,
     bitDepth = 16,
@@ -97,9 +97,9 @@ internal fun deviceName(app: Context): String =
         ?: Build.MODEL
 
 /**
- * While the control socket reconnects, Sendspin keeps the [last] server and reconnects by itself, so a
- * Wi-Fi blip does not stop the audio; only if [retriesSafe], as its first frame is the token, which
- * over plain http on another network could reach whatever answers at a home address.
+ * While the control socket reconnects, Sendspin keeps the [last] server, so a Wi-Fi blip does not stop the audio; only
+ * if [retriesSafe], as its first frame is the token, which over plain http on another network could reach whatever
+ * answers at a home address.
  */
 internal fun sendspinServer(
     wanted: Boolean,
@@ -121,9 +121,8 @@ internal fun awakeFor(state: PlayerState, was: Boolean): Boolean = when (state) 
 }
 
 /**
- * The server lists a phone that left as unavailable, refusing commands, until it registers the player
- * again after the client is back (see docs/API-NOTES.md, "This phone (Sendspin)"). A failed client
- * joins only on a new connection, so the wait ends at once.
+ * The server lists a phone that left as unavailable, refusing commands, until it registers the player again after the
+ * client is back.
  */
 internal fun joinedId(sendspin: PlayerState, players: Map<String, Player>, gone: Set<String>): String? {
     if (sendspin is PlayerState.Failed) {
@@ -133,8 +132,7 @@ internal fun joinedId(sendspin: PlayerState, players: Map<String, Player>, gone:
     return connected?.takeIf { players[it]?.available == true && it !in gone }
 }
 
-/** The official app's rule. */
-internal fun wireFor(server: ServerInfo): WireVersion {
+internal fun wireVersionFor(server: ServerInfo): WireVersion {
     if (server.schemaVersion >= 96) return WireVersion.SPEC_1_0
     val patch = Regex("""^2\.10\.(\d+)""").find(server.serverVersion)?.groupValues?.get(1)?.toIntOrNull()
     return if (patch != null && patch >= 7) WireVersion.SPEC_1_0 else WireVersion.LEGACY_9

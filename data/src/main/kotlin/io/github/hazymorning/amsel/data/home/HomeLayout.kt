@@ -2,6 +2,7 @@ package io.github.hazymorning.amsel.data.home
 
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.api.decodeLeniently
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -10,9 +11,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * A null [title] uses the option's own name, or the [row]'s; a null [titled] leaves the heading to the option
- * ([showsTitle]). [pins]: a Pinned section's own, as uris, newest first; a section of any other option holds none.
- * [row]: a Recommendations section's, as the server named it when chosen; a section of any other option holds none.
+ * A null [title] uses the option's own name, or the [row]'s; a null [titled] leaves the heading to the option. [pins]
+ * are uris, newest first.
  */
 @Serializable
 data class HomeSection(
@@ -35,9 +35,8 @@ data class HomeSection(
 }
 
 /**
- * One server's Home, where a pin is in one section at most. [listeningOffered], [stationsWidened] and [cardsSplit] are
- * false only on a Home stored before Continue listening or all stations were defaults, or before Continue listening's
- * cards were a layout of their own instead of its Big, until it is migrated once.
+ * A pin is in one section at most. [listeningOffered], [stationsWidened] and [cardsSplit] are false only on a Home
+ * stored by an earlier version, until it is migrated once.
  */
 @Serializable
 data class HomeLayout(
@@ -48,36 +47,34 @@ data class HomeLayout(
 ) {
     fun isPinned(uri: String): Boolean = sections.any { uri in it.pins }
 
-    /** What Pinned loads: [section]'s first [limit] pins, or every section's when null; none shows more. */
+    /** [section]'s first [limit] pins, or every section's when null. */
     fun pins(limit: Int, section: String? = null): List<String> =
         sections.filter { section == null || it.id == section }.flatMap { it.pins.take(limit) }
 
-    /** What Recommendations loads: [section]'s row, or every section's when null. */
+    /** [section]'s row, or every section's when null. */
     fun rows(section: String? = null): List<RecommendationRow> =
         sections.filter { section == null || it.id == section }.mapNotNull { it.row }.distinctBy { it.key }
 
-    /** A section of [option], or of a music service's [row], after the last one, laid out as a new Home has it. */
+    /** After the last one, laid out as a new Home has it. */
     fun add(option: SectionOption, row: RecommendationRow? = null): HomeLayout {
         val layout = DEFAULT_SECTIONS.firstOrNull { it.option == option }?.layout ?: SectionLayout.Row
-        return copy(sections = sections + HomeSection(nextId(), option, layout, row = row))
+        return copy(sections = sections + HomeSection(freeId(), option, layout, row = row))
     }
 
     fun remove(id: String): HomeLayout = copy(sections = sections.filterNot { it.id == id })
 
-    /** Puts [section] back at [index] as it was, in place of one with its id; a pin put elsewhere since stays there. */
+    /** Puts [section] back at [index] as it was; a pin put elsewhere since stays there. */
     fun restore(section: HomeSection, index: Int): HomeLayout {
         val others = sections.filterNot { it.id == section.id }
         val back = section.copy(pins = section.pins.filterNot { uri -> others.any { uri in it.pins } })
         return copy(sections = others.toMutableList().apply { add(index.coerceIn(0, size), back) })
     }
 
-    /** The default sections again; those holding pins stay, in place of the default's, as each pin was chosen. */
+    /** Sections holding pins stay in place of the default's, as each pin was chosen. */
     fun reset(): HomeLayout {
         val kept = sections.filter { it.pins.isNotEmpty() }
         val taken = kept.map { it.id }.toSet()
-        val free = generateSequence(1) { it + 1 }.map { "s$it" }
-            .filter { id -> id !in taken && DEFAULT_SECTIONS.none { it.id == id } }
-            .iterator()
+        val free = freeIds(kept + DEFAULT_SECTIONS).iterator()
         val defaults = DEFAULT_SECTIONS.flatMap {
             when {
                 it.option == SectionOption.Pinned && kept.isNotEmpty() -> kept
@@ -97,17 +94,12 @@ data class HomeLayout(
         return copy(sections = moved)
     }
 
-    fun moveUp(id: String): HomeLayout = move(id, sections.indexOfFirst { it.id == id } - 1)
-
-    fun moveDown(id: String): HomeLayout = move(id, sections.indexOfFirst { it.id == id } + 1)
-
-    // A new option resets the title and heading, as a name given to the old one would no longer fit, lets go of the
-    // pins, and turns cards it may not fill into big covers; the same option again changes nothing.
+    // A new option resets the title and heading, as a name given to the old one would no longer fit, and lets go of the
+    // pins; the same option again changes nothing.
     fun setOption(id: String, option: SectionOption): HomeLayout = update(id) {
         if (it.option == option) it else it.chosen(option, row = null)
     }
 
-    /** Shows [row] in section [id], as a new option would be. */
     fun setRow(id: String, row: RecommendationRow): HomeLayout = update(id) {
         if (it.row?.key == row.key) it else it.chosen(SectionOption.Recommendations, row)
     }
@@ -126,7 +118,7 @@ data class HomeLayout(
 
     // A grid after the last section of pins, or at the top without one, so the new pin shows at once.
     fun pinToNew(uri: String, name: String): HomeLayout {
-        val section = HomeSection(nextId(), SectionOption.Pinned, SectionLayout.Grid, named(name), pins = listOf(uri))
+        val section = HomeSection(freeId(), SectionOption.Pinned, SectionLayout.Grid, named(name), pins = listOf(uri))
         val rest = unpin(uri).sections
         val after = rest.indexOfLast { it.option == SectionOption.Pinned } + 1
         return copy(sections = rest.toMutableList().apply { add(after, section) })
@@ -145,7 +137,7 @@ data class HomeLayout(
     fun offerListening(): HomeLayout {
         if (listeningOffered) return this
         if (sections.any { it.option == SectionOption.ContinueListening }) return copy(listeningOffered = true)
-        val section = HomeSection(nextId(), SectionOption.ContinueListening, SectionLayout.Cards)
+        val section = HomeSection(freeId(), SectionOption.ContinueListening, SectionLayout.Cards)
         return copy(sections = listOf(section) + sections, listeningOffered = true)
     }
 
@@ -162,13 +154,14 @@ data class HomeLayout(
         return if (fits) next else next.copy(layout = SectionLayout.Big)
     }
 
-    private fun nextId(): String {
+    private fun freeId(): String = freeIds(sections).first()
+
+    private fun freeIds(sections: List<HomeSection>): Sequence<String> {
         val taken = sections.map { it.id }.toSet()
-        return generateSequence(1) { it + 1 }.map { "s$it" }.first { it !in taken }
+        return generateSequence(1) { it + 1 }.map { "s$it" }.filter { it !in taken }
     }
 
     companion object {
-        // Long enough for any heading, short enough to remain one.
         const val MAX_TITLE = 60
 
         // Sections from older defaults keep their ids, so a Home never changed keeps its snapshots.
@@ -184,44 +177,35 @@ data class HomeLayout(
             HomeSection("s7", SectionOption.AllStations, SectionLayout.Small),
         )
 
-        // An earlier default's section, which showed nothing for a library without favourite stations. Left as it
-        // came, it is read as all stations.
+        // An earlier default's section of favourite stations: left as it came, it is read as all stations.
         private val FAVOURITE_STATIONS_AS_THEY_CAME =
             HomeSection("s7", SectionOption.FavoriteStations, SectionLayout.Small)
 
         /**
-         * The defaults when nothing is stored or it cannot be read. A section this version does not know (a newer
-         * app wrote it, or an older one showed the speakers there) is dropped, not the whole Home.
+         * The defaults when nothing is stored or it cannot be read. A section this version does not know is dropped,
+         * not the whole Home.
          */
         fun decode(json: String?): HomeLayout {
-            // Text that is not JSON, or JSON of another shape, throws IllegalArgumentException.
             val root = try {
                 json?.let { MaJson.parseToJsonElement(it) } as? JsonObject
             } catch (e: IllegalArgumentException) {
                 null
             } ?: return HomeLayout()
-            val sections = (root["sections"] as? JsonArray)?.mapNotNull { element ->
-                try {
-                    MaJson.decodeFromJsonElement(HomeSection.serializer(), element)
-                } catch (e: IllegalArgumentException) {
-                    null
-                }
-            } ?: return HomeLayout()
+            val sections = (root["sections"] as? JsonArray)
+                ?.mapNotNull { decodeLeniently(HomeSection.serializer(), it) }
+                ?: return HomeLayout()
             // Before sections held their own pins, every section of pins showed one list: the first now holds it.
             val pinned = (root["pinned"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
             val first = sections.indexOfFirst { it.option == SectionOption.Pinned }
             val held = sections.mapIndexed { i, it -> if (i == first) it.copy(pins = pinned + it.pins) else it }
-            val offered = (root["listeningOffered"] as? JsonPrimitive)?.booleanOrNull ?: false
-            val widened = (root["stationsWidened"] as? JsonPrimitive)?.booleanOrNull ?: false
-            val split = (root["cardsSplit"] as? JsonPrimitive)?.booleanOrNull ?: false
-            return HomeLayout(held, offered, widened, split).sanitized()
+            val done = { migration: String -> (root[migration] as? JsonPrimitive)?.booleanOrNull == true }
+            return HomeLayout(held, done("listeningOffered"), done("stationsWidened"), done("cardsSplit")).sanitized()
         }
 
         private fun named(title: String?) = title?.trim()?.takeIf(String::isNotEmpty)?.take(MAX_TITLE)
     }
 
-    // Favourite stations chosen since the widening stay: the Home that chose them was stored widened, as big covers
-    // chosen for Continue listening since the split were. A pin stays in the first section that holds it.
+    // Sections chosen since a migration stay as they are. A pin stays in the first section that holds it.
     private fun sanitized(): HomeLayout {
         val seen = HashSet<String>()
         val rowless = { it: HomeSection -> it.option == SectionOption.Recommendations && it.row == null }

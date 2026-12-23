@@ -16,10 +16,8 @@ import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.model.DownloadMark
 
-/** Keyed by item uri; provided once at the app root. */
 val LocalDownloadMarks = staticCompositionLocalOf<State<Map<String, DownloadMark>>> { mutableStateOf(emptyMap()) }
 
-/** A row recomposes when its own mark changes, not on every other download's progress. */
 @Composable
 fun downloadMark(key: String): DownloadMark? {
     val marks = LocalDownloadMarks.current
@@ -32,13 +30,11 @@ fun downloadMarkGlyph(key: String): (@Composable () -> Unit)? =
     downloadMark(key)?.let { mark -> { DownloadMarkGlyph(mark) } }
 
 @Composable
-fun DownloadMarkGlyph(mark: DownloadMark, modifier: Modifier = Modifier) {
+fun DownloadMarkGlyph(mark: DownloadMark) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     when (mark) {
-        // Stronger than the subtitle beside it, so downloaded items stand out in a list.
         DownloadMark.Done -> AlignedGlyph(
             R.drawable.ic_downloaded,
-            modifier,
             tint = MaterialTheme.colorScheme.onSurface,
             size = MarkSize,
             contentDescription = stringResource(R.string.downloaded),
@@ -46,7 +42,7 @@ fun DownloadMarkGlyph(mark: DownloadMark, modifier: Modifier = Modifier) {
 
         DownloadMark.Coming -> {
             val coming = stringResource(R.string.download_waiting)
-            Spinner(modifier.semantics { contentDescription = coming }, size = MarkSize, color = tint)
+            Spinner(Modifier.semantics { contentDescription = coming }, size = MarkSize, color = tint)
         }
     }
 }

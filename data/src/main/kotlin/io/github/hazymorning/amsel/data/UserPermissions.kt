@@ -1,7 +1,6 @@
 package io.github.hazymorning.amsel.data
 
-// Gated on scopes, never on the role name: 2.11 has custom roles, and an unknown role grants nothing.
-// See docs/API-NOTES.md, "Scopes".
+// Gated on scopes, never on the role name: 2.11 has custom roles.
 data class UserPermissions(val scopes: Set<String>) {
     val canWriteLibrary: Boolean get() = "*" in scopes || "library.write" in scopes
 

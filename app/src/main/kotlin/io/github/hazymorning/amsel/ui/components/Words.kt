@@ -34,12 +34,6 @@ private const val ELLIPSIS = "…"
 
 private val Separators = setOf('|', '•', '·', '–', '—', '/', '-')
 
-/**
- * Cuts after the last whole word that fits, with an ellipsis; only a single word too long for a line
- * is cut inside. Separators between spaces are drawn faint. Where [text] needs more than one line, the
- * first of [shorter] that does not takes its place, or else the last, while TalkBack still reads [text].
- * [tail] follows after a dot, in the secondary tone.
- */
 @Composable
 fun Words(
     text: String,
@@ -55,10 +49,7 @@ fun Words(
     val quiet = MaterialTheme.colorScheme.outline
     val tailColor = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
-    // The colour is drawn, not laid out: a colour that animates measures the text once.
     val styled = remember(style, textAlign) { style.copy(textAlign = textAlign) }
-    // Greedy breaking for text that overflows: balanced breaking would end the first line half way and
-    // cut far too early.
     val filled = remember(styled) { styled.copy(lineBreak = LineBreak.Simple) }
     fun joined(base: String) = if (tail.isNullOrBlank()) base else base + DOT_SEPARATOR + tail
     val spoken = joined(text)
@@ -95,8 +86,6 @@ fun Words(
                 ?: measure(whole, TextOverflow.Ellipsis)
         }
         shown = result
-        // As wide as what shows: an ellipsized line is laid out over its full width, and what follows it
-        // (a group's "+2") must sit right after its last letter.
         val ink = if (textAlign == TextAlign.Start) {
             (0 until result.lineCount).maxOfOrNull { result.getLineRight(it) }?.let { ceil(it).toInt() }
         } else {
@@ -112,7 +101,6 @@ fun Words(
     }
 }
 
-/** Null when no word boundary on the last line helps; the caller then cuts inside the word. */
 private fun wordCut(
     text: String,
     full: TextLayoutResult,
@@ -122,7 +110,6 @@ private fun wordCut(
     val lastLine = (maxLines - 1).coerceAtMost(full.lineCount - 1)
     val lineStart = full.getLineStart(lastLine)
     var end = full.getLineEnd(lastLine, visibleEnd = true)
-    // The line may end on a whole word; keep it when the ellipsis still fits after it.
     if (end in (lineStart + 1) until text.length && text[end] == ' ') {
         val result = measure(text.substring(0, end).cutShort(), TextOverflow.Clip)
         if (!result.hasVisualOverflow) return result
@@ -139,7 +126,6 @@ private fun wordCut(
     return null
 }
 
-/** Drops trailing spaces and punctuation before the ellipsis: a full stop would read as a fourth dot ("1 Std.…"). */
 internal fun String.cutShort(): String =
     trimEnd { it == ' ' || it == ',' || it == ':' || it == '.' || it in Separators } + ELLIPSIS
 

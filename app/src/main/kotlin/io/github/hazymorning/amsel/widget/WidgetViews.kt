@@ -5,74 +5,52 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
-import androidx.compose.runtime.Immutable
-import kotlin.math.roundToInt
 
-/** Made off the main thread before the views are built; maps keyed by side in px, [faces] by [faceKey]. */
-@Immutable
-class WidgetBitmaps(
-    /** The cover's colours, for the looks that take them ([WidgetStyle.coverColours]). */
+internal class WidgetBitmaps(
     val scheme: CoverScheme? = null,
-    /** Fade's cover, filling the widget. */
     val backdrop: Bitmap? = null,
-    val glow: WidgetGlow? = null,
-    /** Sharp covers: a bar's, a player's or a poster's, and a tile's without buttons. */
+    val glow: DayNightBitmap? = null,
     val art: Map<Int, Bitmap> = emptyMap(),
-    /** Dots' covers in place of [art]. */
-    val dots: Map<Int, DottedCover> = emptyMap(),
+    val dots: Map<Int, DayNightBitmap> = emptyMap(),
     val faces: Map<String, Bitmap> = emptyMap(),
-    /** A one-cell Play … button's cover. */
     val tiles: Map<Int, Bitmap> = emptyMap(),
-    /** The blank cover shape: the empty cover, and the mask for the night tint. */
     val blanks: Map<Int, Bitmap> = emptyMap(),
 )
 
 internal fun faceKey(art: String, width: Int, height: Int): String = "$art@${width}x$height"
 
 class WidgetViews(private val context: Context) {
-    internal val text = WidgetTextMetrics(context)
-    private val slots = WidgetSlots(context)
-    private val density get() = context.resources.displayMetrics.density
+    private val text = WidgetTextMetrics(context)
 
-    fun label(slot: WidgetSlot, look: WidgetContent): String = slots.label(slot, look)
-
-    /** Counts every button, as the widget's page does. */
-    fun fit(width: Float, height: Float, kind: WidgetKind, setup: WidgetSetup): WidgetFit =
-        fit(width, height, kind, setup, setup.slots.size)
-
-    /** Counts the buttons available in [look]; a resting widget without any rests ([WidgetForm.Rest]). */
-    fun fit(width: Float, height: Float, kind: WidgetKind, setup: WidgetSetup, look: WidgetContent): WidgetFit {
-        val buttons = setup.slots.count { it.button.availableIn(look) }
-        if (look.resting && buttons == 0) return restFit(width, height, setup.showsWords)
-        return fit(width, height, kind, setup, buttons, look.hasTime, resting = look.resting)
-    }
-
-    private fun fit(
+    /** Without a [content] every button counts, also one that has nothing to act on now. */
+    fun fit(
         width: Float,
         height: Float,
         kind: WidgetKind,
         setup: WidgetSetup,
-        buttons: Int,
-        time: Boolean = false,
-        resting: Boolean = false,
-    ) = widgetFit(
-        width,
-        height,
-        buttons,
-        text.type,
-        time,
-        setup.showsWords,
-        bare = setup.cells == WidgetCells.None,
-        cover = !resting && !setup.style.coverBehind,
-        keepsButtons = kind.keepsButtons,
-        resting = resting,
-    )
+        content: WidgetContent? = null,
+    ): WidgetFit {
+        val buttons = if (content == null) setup.slots.size else setup.slots.count { it.button.availableIn(content) }
+        val resting = content?.resting == true
+        if (resting && buttons == 0) return restFit(width, height, setup.showsWords)
+        return widgetFit(
+            width,
+            height,
+            buttons,
+            text.type,
+            time = content?.hasTime == true,
+            words = setup.showsWords,
+            bare = setup.cells == WidgetCells.None,
+            cover = !resting && !setup.style.coverBehind,
+            keepsButtons = kind.keepsButtons,
+            resting = resting,
+        )
+    }
 
-    /** Before Android 12, [fits] holds portrait then landscape, as [WidgetRenderer.sizes] lists them. */
     internal fun build(
         id: Int,
         setup: WidgetSetup,
-        look: WidgetContent,
+        content: WidgetContent,
         fits: List<WidgetFit>,
         pictures: WidgetBitmaps,
         clearInk: Boolean,
@@ -80,22 +58,21 @@ class WidgetViews(private val context: Context) {
         nowPlaying: Boolean = false,
         theme: WidgetTheme = WidgetTheme(),
     ): RemoteViews {
-        val drawing = WidgetDrawing(context, text, slots, id, setup, look, pictures, clearInk, taps, nowPlaying, theme)
+        val drawing = WidgetDrawing(context, text, id, setup, content, pictures, clearInk, taps, nowPlaying, theme)
         val sizes = fits.distinctBy { it.width to it.height }.take(MAX_SIZES)
         return when {
-            sizes.size == 1 -> drawing.views(sizes[0])
+            sizes.size == 1 -> drawing.sized(sizes[0])
 
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                RemoteViews(sizes.associate { SizeF(it.width, it.height) to drawing.views(it) })
+                RemoteViews(sizes.associate { SizeF(it.width, it.height) to drawing.sized(it) })
 
-            else -> RemoteViews(drawing.views(sizes[1]), drawing.views(sizes[0]))
+            else -> RemoteViews(drawing.sized(sizes[1]), drawing.sized(sizes[0]))
         }
     }
 
+    internal fun px(dp: Float): Int = context.px(dp)
+
     private companion object {
-        /** RemoteViews(Map) takes at most 16 sizes. */
         const val MAX_SIZES = 16
     }
-
-    internal fun px(dp: Float): Int = (dp * density).roundToInt().coerceAtLeast(0)
 }

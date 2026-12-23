@@ -10,10 +10,6 @@ import io.github.hazymorning.amsel.ui.components.ShelfRow
 import io.github.hazymorning.amsel.ui.components.shelfTileWidth
 import io.github.hazymorning.amsel.ui.model.MediaUi
 
-/**
- * One per page, as its item keys are fixed. [above] is how far the last glyph before it sits inside
- * its layout.
- */
 internal fun LazyListScope.pageShelf(
     title: String,
     items: List<MediaUi>,
@@ -23,8 +19,8 @@ internal fun LazyListScope.pageShelf(
     twoLines: Boolean = true,
 ) {
     if (items.isEmpty()) return
-    item(key = "shelf_header", contentType = PageSlot.Header) { SectionHeader(title, above = above) }
-    item(key = "shelf", contentType = PageSlot.Shelf) {
+    item(key = "shelf_header") { SectionHeader(title, above = above) }
+    item(key = "shelf") {
         val width = shelfTileWidth()
         ShelfRow(items, key = { it.key }) { item ->
             MediaTile(

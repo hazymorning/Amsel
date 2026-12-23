@@ -1,8 +1,7 @@
 package io.github.hazymorning.amsel.api
 
 /**
- * A square crop spoils banners, clearart, disc art and cutouts. A logo is allowed: it is often a
- * station's or podcast's only picture.
+ * A square crop spoils banners, clearart, disc art and cutouts; a logo is often a station's or podcast's only picture.
  */
 internal fun List<MediaItemImage>?.coverOf(): MediaItemImage? {
     val images = this ?: return null

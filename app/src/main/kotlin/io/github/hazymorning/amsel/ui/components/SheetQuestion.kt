@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/** Shown in place of the sheet's content rather than in a dialog over it; the caller handles Back. */
 @Composable
 fun SheetQuestion(
     title: String,
@@ -23,18 +21,14 @@ fun SheetQuestion(
     onPrimary: () -> Unit,
     secondary: String,
     onSecondary: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth().sheetScroll(end = Space.SheetEdge)) {
-        SheetHeader(title)
-        Spacer(Modifier.height(Space.Group))
+    SheetColumn(title, end = Space.SheetEdge, gap = Space.Group) {
         Column(Modifier.padding(horizontal = Keyline.Margin)) {
-            val style = MaterialTheme.typography.bodyLarge
-            Text(
+            AlignedText(
                 question,
-                style = style,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.widthIn(max = Sizes.Measure).capToBaseline(style).trimStartBearing(question, style),
+                Modifier.widthIn(max = Sizes.Measure),
+                MaterialTheme.typography.bodyLarge,
+                MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(Space.Group))
             PrimaryButton(primary, onClick = onPrimary, modifier = Modifier.fillMaxWidth())

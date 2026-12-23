@@ -11,9 +11,8 @@ import io.github.hazymorning.amsel.ui.theme.DarkColors
 import io.github.hazymorning.amsel.ui.theme.LightColors
 
 /**
- * The phone's colours and widget corners as custom properties a style sheet reads with var(), by day and at night:
- * Material's colour roles (--sys-primary, --sys-on-surface, --sys-surface-container-low, …) and --sys-widget-radius.
- * From Android 12 the colours are the ones the phone takes from its wallpaper; before, they are Amsel's.
+ * Material's colour roles (--sys-primary, --sys-on-surface, …) and --sys-widget-radius as custom properties. From
+ * Android 12 the colours are the ones the phone takes from its wallpaper; before, they are Amsel's.
  */
 internal data class SystemTokens(val day: Map<String, String>, val night: Map<String, String>) {
     companion object {

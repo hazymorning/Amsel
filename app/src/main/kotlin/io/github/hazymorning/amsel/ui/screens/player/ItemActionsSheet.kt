@@ -1,7 +1,5 @@
 package io.github.hazymorning.amsel.ui.screens.player
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,8 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -29,7 +25,6 @@ import io.github.hazymorning.amsel.ui.components.Artwork
 import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
-import io.github.hazymorning.amsel.ui.components.label
 import io.github.hazymorning.amsel.ui.components.overhang
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.rowGlyphTop
@@ -37,20 +32,17 @@ import io.github.hazymorning.amsel.ui.components.sheetEnd
 import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.ItemAction
 import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
-import io.github.hazymorning.amsel.ui.model.MediaKind
-import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.navigation.Navigator
-import io.github.hazymorning.amsel.ui.navigation.Route
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlinx.coroutines.flow.first
 
 @Composable
-fun ItemActionsSheetContent(state: ItemActionsUiState, onAction: (ItemAction) -> Unit, modifier: Modifier = Modifier) {
+fun ItemActionsSheetContent(state: ItemActionsUiState, onAction: (ItemAction) -> Unit) {
     val coverTop = rowGlyphTop(RowLead.Cover, twoLines = true)
     val coverBottom = rowGlyphBottom(RowLead.Cover, twoLines = true)
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .sheetScroll(end = sheetEnd(RowLead.GlyphUnderCover, twoLines = false), header = false),
     ) {
@@ -71,13 +63,7 @@ fun ItemActionsSheetContent(state: ItemActionsUiState, onAction: (ItemAction) ->
 }
 
 @Composable
-fun RemoveFromPlaylistQuestion(
-    song: String,
-    playlist: String?,
-    onRemove: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun RemoveFromPlaylistQuestion(song: String, playlist: String?, onRemove: () -> Unit, onBack: () -> Unit) {
     SheetQuestion(
         title = stringResource(R.string.player_action_remove_from_playlist),
         question = if (playlist.isNullOrBlank()) {
@@ -89,82 +75,15 @@ fun RemoveFromPlaylistQuestion(
         onPrimary = onRemove,
         secondary = stringResource(R.string.player_confirm_cancel),
         onSecondary = onBack,
-        modifier = modifier,
     )
 }
 
-@get:DrawableRes
-private val ItemAction.icon: Int
-    get() = when (this) {
-        ItemAction.Play -> R.drawable.ic_play
-        ItemAction.Shuffle -> R.drawable.ic_shuffle
-        ItemAction.PlayNext -> R.drawable.ic_play_next
-        ItemAction.AddToUpNext -> R.drawable.ic_queue
-        ItemAction.AddToFavorites -> R.drawable.ic_favorite
-        ItemAction.RemoveFromFavorites -> R.drawable.ic_favorite
-        ItemAction.AddToPlaylist -> R.drawable.ic_playlist_add
-        ItemAction.GoToArtist -> R.drawable.ic_artist
-        ItemAction.GoToAlbum -> R.drawable.ic_album
-        ItemAction.RemoveFromUpNext, ItemAction.RemoveFromPlaylist -> R.drawable.ic_remove
-        ItemAction.PinToHome -> R.drawable.ic_pin
-        ItemAction.UnpinFromHome -> R.drawable.ic_unpin
-        ItemAction.MarkFinished, ItemAction.MarkPlayed -> R.drawable.ic_played
-        ItemAction.MarkUnfinished, ItemAction.MarkUnplayed -> R.drawable.ic_unplayed
-        ItemAction.GoToAuthor -> R.drawable.ic_artist
-        ItemAction.GoToAudiobook -> R.drawable.ic_audiobook
-        ItemAction.GoToPodcast -> R.drawable.ic_podcast
-        ItemAction.Bookmarks -> R.drawable.ic_bookmark
-        ItemAction.Download -> R.drawable.ic_download
-        ItemAction.CancelDownload -> R.drawable.ic_download_stop
-        ItemAction.RemoveDownload -> R.drawable.ic_remove
-        ItemAction.SleepTimer -> R.drawable.ic_sleep
-        ItemAction.TransferPlayback -> R.drawable.ic_speaker
-        ItemAction.EndlessMix -> R.drawable.ic_mix
-        ItemAction.SimilarSongs -> R.drawable.ic_similar
-        ItemAction.Dj -> R.drawable.ic_dj
-    }
-
-@get:StringRes
-private val ItemAction.label: Int
-    get() = when (this) {
-        ItemAction.Play -> R.string.play
-        ItemAction.Shuffle -> R.string.shuffle
-        ItemAction.PlayNext -> R.string.player_action_play_next
-        ItemAction.AddToUpNext -> R.string.player_action_add_to_up_next
-        ItemAction.AddToFavorites -> R.string.player_action_add_favorite
-        ItemAction.RemoveFromFavorites -> R.string.player_action_remove_favorite
-        ItemAction.AddToPlaylist -> R.string.add_to_playlist
-        ItemAction.GoToArtist -> R.string.player_action_go_to_artist
-        ItemAction.GoToAlbum -> R.string.player_action_go_to_album
-        ItemAction.RemoveFromUpNext -> R.string.player_action_remove_from_up_next
-        ItemAction.RemoveFromPlaylist -> R.string.player_action_remove_from_playlist
-        ItemAction.PinToHome -> R.string.home_action_pin
-        ItemAction.UnpinFromHome -> R.string.home_action_unpin
-        ItemAction.MarkFinished -> R.string.player_action_mark_finished
-        ItemAction.MarkUnfinished -> R.string.player_action_mark_unfinished
-        ItemAction.MarkPlayed -> R.string.player_action_mark_played
-        ItemAction.MarkUnplayed -> R.string.player_action_mark_unplayed
-        ItemAction.GoToAuthor -> R.string.player_action_go_to_author
-        ItemAction.GoToAudiobook -> R.string.player_action_go_to_audiobook
-        ItemAction.GoToPodcast -> R.string.player_action_go_to_podcast
-        ItemAction.Bookmarks -> R.string.bookmarks
-        ItemAction.Download -> R.string.download
-        ItemAction.CancelDownload -> R.string.download_cancel
-        ItemAction.RemoveDownload -> R.string.download_remove
-        ItemAction.SleepTimer -> R.string.sleep_timer
-        ItemAction.TransferPlayback -> R.string.player_transfer
-        ItemAction.EndlessMix -> R.string.endless_mix
-        ItemAction.SimilarSongs -> R.string.player_action_similar_songs
-        ItemAction.Dj -> R.string.dj
-    }
-
-/** [onClose] names the sheet that comes next for an action that needs more; the others run in the app's scope. */
 @Composable
 fun ItemActionsRoute(target: ActionTarget, navigator: Navigator, onClose: (next: AppSheet?) -> Unit) {
     val graph = LocalContext.current.graph
     val app = LocalAppActions.current
-    // After a failed removal the page reloads the playlist, so this sheet's position could name another
-    // song: it closes.
+    // After a failed removal the page reloads the playlist, so this sheet's position could name another song: it
+    // closes.
     LaunchedEffect(target) {
         val playlist = (target as? ActionTarget.Track)?.playlistKey ?: return@LaunchedEffect
         graph.playlists.edits.first { it is PlaylistEdit.Failed && it.playlistKey == playlist }
@@ -183,44 +102,26 @@ fun ItemActionsRoute(target: ActionTarget, navigator: Navigator, onClose: (next:
         state = state,
         onAction = { action ->
             val next = when (action) {
-                ItemAction.AddToPlaylist -> AppSheet.Playlists(target)
-                ItemAction.Bookmarks -> (target as? ActionTarget.Media)?.let { AppSheet.Bookmarks(it.item) }
+                ItemAction.AddToPlaylist -> AppSheet.Playlists(target.item.key)
+                ItemAction.Bookmarks -> AppSheet.Bookmarks(target.item)
                 ItemAction.SleepTimer -> AppSheet.SleepTimer
                 ItemAction.TransferPlayback -> AppSheet.Transfer
                 ItemAction.Dj -> AppSheet.Dj
                 ItemAction.RemoveFromPlaylist -> (target as? ActionTarget.Track)?.let(AppSheet::RemoveFromPlaylist)
-                ItemAction.PinToHome -> (target as? ActionTarget.Media)?.let { AppSheet.Pin(it.item) }
-                ItemAction.RemoveDownload -> (target as? ActionTarget.Media)?.let { AppSheet.RemoveDownload(it.item) }
-                ItemAction.Download -> (target as? ActionTarget.Media)?.let { app.beforeDownload(it.item) }
+                ItemAction.PinToHome -> AppSheet.Pin(target.item)
+                ItemAction.RemoveDownload -> AppSheet.RemoveDownload(target.item)
+                ItemAction.Download -> app.beforeDownload(target.item)
                 else -> null
             }
-            if (next == null) graph.actions.perform(target, action, navigator)
-            when (action) {
-                ItemAction.AddToFavorites -> graph.hints.liked(target.song()) { app.open(AppSheet.Playlists(target)) }
-                ItemAction.RemoveFromFavorites -> graph.hints.unliked(target.key, target.song().title)
-                else -> Unit
+            when {
+                next != null -> Unit
+                action == ItemAction.AddToFavorites -> app.like(target.item, liked = true)
+                action == ItemAction.RemoveFromFavorites -> app.like(target.item, liked = false)
+                else -> graph.actions.perform(target, action, navigator)
             }
             onClose(next)
         },
     )
-}
-
-@Composable
-fun PlaylistsRoute(target: ActionTarget, navigator: Navigator, onClose: () -> Unit) {
-    val graph = LocalContext.current.graph
-    val playlists by produceState<List<MediaUi>?>(null, target) { value = graph.playlists.editable() }
-    PlaylistPicker(
-        playlists,
-        onPick = { playlist ->
-            graph.playlists.add(target.key, playlist, open = { navigator.open(Route.Playlist(playlist.key)) })
-            onClose()
-        },
-    )
-}
-
-private fun ActionTarget.song(): MediaUi = when (this) {
-    is ActionTarget.Media -> item
-    is ActionTarget.Track -> MediaUi(track.key, MediaKind.Track, track.title, track.artist, track.art)
 }
 
 @Composable
@@ -234,43 +135,5 @@ fun RemoveFromPlaylistRoute(target: ActionTarget.Track, navigator: Navigator, on
             onClose()
         },
         onBack = onClose,
-    )
-}
-
-@Composable
-fun BookmarksRoute(item: MediaUi, onClose: () -> Unit) {
-    val graph = LocalContext.current.graph
-    val all by graph.bookmarks.all.collectAsStateWithLifecycle()
-    val podcast = item.kind == MediaKind.Podcast
-    val shown =
-        remember(all, item.key) { all.filter { if (podcast) it.parentKey == item.key else it.itemKey == item.key } }
-    BookmarksSheetContent(
-        shown,
-        onJump = {
-            graph.bookmarks.play(it)
-            onClose()
-        },
-        onDelete = graph.bookmarks::delete,
-        onNote = { bookmark, note -> graph.bookmarks.setNote(bookmark.id, note) },
-        titles = podcast,
-    )
-}
-
-@Composable
-fun SleepRoute() {
-    val graph = LocalContext.current.graph
-    val now by graph.playing.nowPlaying.collectAsStateWithLifecycle()
-    val timers by graph.sleepTimer.timers.collectAsStateWithLifecycle()
-    val np = now ?: return
-    SleepSheetContent(
-        speaker = np.speaker.label(),
-        timer = timers[np.speaker.id],
-        endLabel = when {
-            np.kind == MediaKind.Episode -> R.string.sleep_end_of_episode
-            np.spoken && np.hasChapters -> R.string.sleep_end_of_chapter
-            else -> null
-        },
-        onSet = { graph.sleepTimer.set(np.speaker.id, it) },
-        onOff = { graph.sleepTimer.clear(np.speaker.id) },
     )
 }

@@ -29,7 +29,6 @@
     <string name="player_no_chapters_episode">This episode has no chapters.</string>
     <string name="player_chapter_position">Chapter %1$d of %2$d, %3$s</string>
 
-    <string name="player_now_playing">Now playing</string>
     <string name="player_up_next_empty">Up next is empty</string>
     <string name="player_up_next_loading">Loading Up next</string>
 
@@ -73,7 +72,6 @@
     <string name="player_confirm_cancel">Cancel</string>
     <string name="player_like">Like</string>
     <string name="player_repeat">Repeat</string>
-    <string name="player_repeat_off">Off</string>
     <string name="player_repeat_all">All</string>
     <string name="player_repeat_one">One song</string>
     <string name="group">Group</string>

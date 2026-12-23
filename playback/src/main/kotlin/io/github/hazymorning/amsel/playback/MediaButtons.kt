@@ -13,14 +13,14 @@ import androidx.media3.common.util.Util
 import androidx.media3.session.MediaSession
 
 /**
- * Earbuds and remotes step through a book or an episode by seconds: a chapter step from a double tap or a pocket
- * loses the place. The notification's own chapter buttons come here too, on Android 12 and older, and stay.
+ * Earbuds and remotes step through a book or an episode by seconds: a chapter step from a double tap or a pocket loses
+ * the place.
  */
 @OptIn(UnstableApi::class)
-internal class MediaButtons(private val main: Handler = Handler(Looper.getMainLooper())) {
+internal class MediaButtons {
+    private val main = Handler(Looper.getMainLooper())
     private var tapped: Runnable? = null
 
-    /** False leaves [intent] to Media3. */
     fun handle(session: MediaSession, caller: MediaSession.ControllerInfo, intent: Intent): Boolean {
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
         val player = session.player

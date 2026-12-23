@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <lint>
-    <!-- These change with outside releases, not with the code: an unchanged commit must not start failing. -->
     <issue id="NewerVersionAvailable" severity="informational" />
     <issue id="GradleDependency" severity="informational" />
     <issue id="AndroidGradlePluginVersion" severity="informational" />

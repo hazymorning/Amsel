@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A fake speaker: a legacy Sendspin player on the server's /sendspin proxy that reads and drops the
-audio, so playback advances in real time. --seconds 0 runs until killed; Python 3 stdlib only.
+audio, so playback advances in real time. Runs until killed; Python 3 stdlib only.
 
 The server takes the legacy protocol while the sendspin provider's allow_legacy_clients is on.
 See scripts/test-server/README.md, "Speakers on a test server".
@@ -19,18 +19,15 @@ from ma_client import WebSocket, log
 
 
 class FakePlayer:
-    def __init__(self, url: str, token: str, client_id: str, name: str, volume: int = 40) -> None:
+    def __init__(self, url: str, token: str, name: str) -> None:
         self.url = url.rstrip("/")
         self.token = token
-        self.client_id = client_id
+        self.client_id = "amsel-fake-" + name.lower().replace(" ", "-")
         self.name = name
-        self.volume = volume
+        self.volume = 40
         self.muted = False
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
-        self.server_hello: dict[str, Any] | None = None
-        self.audio_bytes = 0
-        self.messages: list[dict[str, Any]] = []
         self.ws: WebSocket | None = None
         self._send_lock = threading.Lock()
 
@@ -83,8 +80,7 @@ class FakePlayer:
                 },
             }
         )
-        self.server_hello = self.ws.recv_json(15)
-        log(f"fake player '{self.name}' connected: {self.server_hello.get('type')}")
+        log(f"fake player '{self.name}' connected: {self.ws.recv_json(15).get('type')}")
         self._send(self._state())
         self._send({"type": "client/time", "payload": {"client_transmitted": _now_us()}})
 
@@ -104,11 +100,8 @@ class FakePlayer:
                     log(f"fake player '{self.name}' disconnected: {err}")
                 return
             if opcode == 0x2:
-                self.audio_bytes += len(data)
                 continue
             msg = json.loads(data)
-            if msg.get("type") != "server/time":
-                self.messages.append(msg)
             if msg.get("type") == "server/command":
                 cmd = (msg.get("payload") or {}).get("player") or {}
                 if cmd.get("command") == "volume" and cmd.get("volume") is not None:
@@ -143,19 +136,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8095")
     parser.add_argument("--token", default=os.environ.get("MA_TOKEN"), help="or set MA_TOKEN")
-    parser.add_argument("--id", default="amsel-fake-kitchen")
     parser.add_argument("--name", default="Kitchen")
-    parser.add_argument("--seconds", type=float, default=0)
     args = parser.parse_args()
     if not args.token:
         parser.error("--token or MA_TOKEN is required")
-    player = FakePlayer(args.url, args.token, args.id, args.name).start()
+    player = FakePlayer(args.url, args.token, args.name).start()
     try:
-        if args.seconds > 0:
-            time.sleep(args.seconds)
-        else:
-            while player.thread is not None and player.thread.is_alive():
-                time.sleep(1)
+        while player.thread is not None and player.thread.is_alive():
+            time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:

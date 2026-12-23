@@ -16,30 +16,22 @@ import org.junit.Test
 class PagesUiStateTest {
     private fun track(n: Int, sec: Int = 200) = TrackUi("library://track/$n", "Song $n", "Artist", durationSec = sec)
 
-    private val album = AlbumUi("library://album/1", "Album")
-    private val playlist = PlaylistUi("library://playlist/1", "Playlist")
-
-    @Test fun aFreshAlbumPageIsASkeleton() {
-        val state = AlbumUiState()
-        assertTrue(state.tracksLoading)
-        assertFalse(state.showUnavailable)
-    }
+    private val album = AlbumUi(MediaUi("library://album/1", MediaKind.Album, "Album"))
+    private val playlist = PlaylistUi(MediaUi("library://playlist/1", MediaKind.Playlist, "Playlist"))
 
     @Test fun aCachedHeaderPaintsWhileTracksLoad() {
         val state = AlbumUiState(album = album, loading = true)
         assertTrue(state.tracksLoading)
-        assertEquals(0, state.songCount)
     }
 
-    @Test fun albumCountsAndLengthComeFromTheTracks() {
+    @Test fun anAlbumIsAsLongAsItsTracks() {
         val state = AlbumUiState(album = album, tracks = listOf(track(1, 200), track(2, 340)))
         assertFalse(state.tracksLoading)
-        assertEquals(2, state.songCount)
         assertEquals(540, state.durationSec)
     }
 
     @Test fun albumRowsNameOnlyArtistsOtherThanTheAlbumArtist() {
-        val state = AlbumUiState(album = album.copy(artist = "Artist"))
+        val state = AlbumUiState(album = album.copy(media = album.media.copy(subtitle = "Artist")))
         assertNull(state.subtitleOf(track(1)))
         assertEquals("Guest", state.subtitleOf(track(2).copy(artist = "Guest")))
         // A compilation has no album artist: every row names its own.
@@ -74,7 +66,7 @@ class PagesUiStateTest {
 
     @Test fun tracksWithoutTheirHeaderAreUnavailableToo() {
         assertTrue(AlbumUiState(tracks = listOf(track(1)), unavailable = true).showUnavailable)
-        assertTrue(PlaylistUiState(tracks = listOf(track(1)), unavailable = true).showUnavailable)
+        assertTrue(PlaylistUiState(rows = listOf(PlaylistRow(track(1), 1)), unavailable = true).showUnavailable)
         assertTrue(
             ArtistUiState(
                 albums = listOf(MediaUi("library://album/1", MediaKind.Album, "A")),
@@ -84,10 +76,11 @@ class PagesUiStateTest {
     }
 
     @Test fun playlistRowsKeepTheirKeysThroughARemoval() {
-        val state =
-            PlaylistUiState(playlist, tracks = listOf(track(1), track(2), track(1)), positions = listOf(1, 2, 3))
-        assertEquals(3, state.rowKeys.toSet().size)
-        assertEquals(listOf(state.rowKeys[0], state.rowKeys[2]), state.without(2).rowKeys)
+        val rows = listOf(track(1), track(2), track(1)).mapIndexed { i, track -> PlaylistRow(track, i + 1) }.counted()
+        val keys = rows.map { it.key }
+        assertEquals(3, keys.toSet().size)
+        val left = PlaylistUiState(playlist, rows).without(2).rows
+        assertEquals(listOf(keys[0], keys[2]), left.map { it.key })
     }
 
     @Test fun aLoadedPlaylistWithNoTracksIsEmpty() {

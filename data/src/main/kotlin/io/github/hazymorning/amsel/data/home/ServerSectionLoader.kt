@@ -22,12 +22,11 @@ import io.github.hazymorning.amsel.data.library.ALBUM_COVERS
 import io.github.hazymorning.amsel.data.library.LibraryItemEntity
 import io.github.hazymorning.amsel.data.library.LibraryRepository
 import io.github.hazymorning.amsel.data.library.fallbackCovers
+import io.github.hazymorning.amsel.data.library.mapAFewAtATime
 import io.github.hazymorning.amsel.data.library.playlistCovers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 // The library index where it can answer, the server for what changes with every play.
 // See docs/API-NOTES.md, "Home sections".
@@ -92,9 +91,8 @@ class ServerSectionLoader(
 
     private fun index(rows: List<LibraryItemEntity>) = SectionItems(rows.map { it.toHomeItem() })
 
-    // A row the server cannot answer, or answers with `[]` as for a music service that failed or was slow, keeps what
-    // it showed; a new one is empty rather than loading for ever. A row of what is in progress is served for an hour
-    // and answers `[]` once empty, so it is read as Continue listening (docs/API-NOTES.md, "Music services' rows").
+    // A row the server cannot answer, or answers with `[]` as for a service that failed or was slow, keeps what it
+    // showed. A row of what is in progress is cached for an hour, so it is read as Continue listening.
     private suspend fun recommendations(
         rows: List<RecommendationRow>,
         limit: Int,
@@ -115,24 +113,20 @@ class ServerSectionLoader(
         }.awaitAll().toMap()
     }
 
-    // The index covers album artists and library playlists. Another artist or playlist without a picture, such as
-    // a guest on someone's song, wears what its page shows, asked once and then kept with the section.
+    // The index covers album artists and library playlists. Another one without a picture wears what its page shows,
+    // asked once and kept with the section.
     private suspend fun covers(items: List<HomeItem>, previous: SectionItems?): Map<String, List<String>> {
         val bare = items.filter { it.mediaType in PAGE_COVERED && it.image == null && it.covers.isEmpty() }
         if (bare.isEmpty()) return emptyMap()
         val held = library().rows(bare.map { it.uri }).keys
         val before = (previous?.items.orEmpty() + previous?.rows?.values?.flatten().orEmpty())
             .associateBy({ it.uri }, { it.covers })
-        val calls = Semaphore(COVER_CALLS)
-        return coroutineScope {
-            bare.map { it.uri }.filter { it !in held }.distinct().map { uri ->
-                async { uri to before[uri].orEmpty().ifEmpty { calls.withPermit { pageCovers(uri) } } }
-            }.awaitAll().toMap().filterValues { it.isNotEmpty() }
-        }
+        val unheld = bare.map { it.uri }.filter { it !in held }.distinct()
+        return mapAFewAtATime(unheld) { uri -> uri to before[uri].orEmpty().ifEmpty { pageCovers(uri) } }
+            .toMap().filterValues { it.isNotEmpty() }
     }
 
-    // A library artist's listings are database reads; a music service's would each be a round trip to it. A
-    // playlist without a picture is rare enough to be asked for wherever it comes from.
+    // A library artist's listings are database reads; a music service's would each be a round trip to it.
     private suspend fun pageCovers(uri: String): List<String> {
         val item = ItemUri.parse(uri) ?: return emptyList()
         if (item.mediaType == MediaType.Playlist.api) return playlistCovers(api, item)
@@ -144,7 +138,6 @@ class ServerSectionLoader(
         }.orEmpty()
     }
 
-    // Starts with [shown], so See all begins with the albums Home showed.
     private suspend fun randomAlbums(limit: Int, shown: SectionItems?): SectionItems {
         val first = shown?.items.orEmpty()
         val uris = first.mapTo(HashSet()) { it.uri }
@@ -172,9 +165,8 @@ class ServerSectionLoader(
     private suspend fun continueListening(limit: Int, previous: SectionItems?) =
         SectionItems(stillInProgress(api.inProgress(limit).entries(previous?.items.orEmpty())))
 
-    // Neither `in_progress_items` nor a row of what is in progress carries the user's own progress, so each item is
-    // looked up, and a book's index row takes its progress; one that cannot be looked up keeps its index row, else
-    // its entry. See docs/API-NOTES.md, "Audiobooks and podcasts".
+    // The listing carries no progress, so each item is looked up; one that cannot be keeps its index row, else its
+    // entry.
     private suspend fun stillInProgress(entries: List<HomeItem>): List<HomeItem> {
         val read = coroutineScope {
             entries.map { async { orNullOnFailure { api.itemByUri(it.uri) } } }.awaitAll()
@@ -186,7 +178,6 @@ class ServerSectionLoader(
         }.filterNot { it.fullyPlayed }
     }
 
-    // What was shown before stands for a listed item until it is looked up.
     private fun List<MediaItem>.entries(before: List<HomeItem>): List<HomeItem> {
         val shown = before.associateBy { it.uri }
         return map { shown[it.uri] ?: it.toHomeItem() }
@@ -212,46 +203,4 @@ class ServerSectionLoader(
     }
 }
 
-/**
- * Options listed from the library index, shown as loading during its first sync rather than hidden. Recently
- * played counts, as its fallback is the index's albums; Pinned does not, as the pins say whether it is empty.
- */
-val SectionOption.readsIndex: Boolean
-    get() = this != SectionOption.Pinned && this !in FROM_SERVER
-
-val SectionOption.indexKind: MediaType?
-    get() = if (!readsIndex) {
-        null
-    } else {
-        when (source) {
-            SectionSource.Playlists -> MediaType.Playlist
-            SectionSource.Albums, SectionSource.RecentlyPlayed -> MediaType.Album
-            SectionSource.Artists -> MediaType.Artist
-            SectionSource.Radio -> MediaType.Radio
-            SectionSource.Audiobooks -> MediaType.Audiobook
-            SectionSource.Podcasts -> MediaType.Podcast
-            SectionSource.Pinned, SectionSource.Songs, SectionSource.Recommendations, SectionSource.Search -> null
-        }
-    }
-
-// See all can list hundreds of artists: their covers are asked a few at a time.
-private const val COVER_CALLS = 4
-
 private val PAGE_COVERED = setOf(MediaType.Artist.api, MediaType.Playlist.api)
-
-private val FROM_SERVER = setOf(
-    SectionOption.Search,
-    SectionOption.Recommendations,
-    SectionOption.ContinueListening,
-    SectionOption.NewEpisodes,
-    SectionOption.RecentSongs,
-    SectionOption.FavoriteSongs,
-    SectionOption.TopSongs,
-    SectionOption.NewSongs,
-    SectionOption.RecentPlaylists,
-    SectionOption.RecentAlbums,
-    SectionOption.TopAlbums,
-    SectionOption.TopArtists,
-    SectionOption.RecentArtists,
-    SectionOption.RecentStations,
-)

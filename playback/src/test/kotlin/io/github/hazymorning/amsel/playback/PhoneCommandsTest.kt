@@ -68,24 +68,26 @@ class PhoneCommandsTest {
 
     private val failures = mutableListOf<CommandFailure>()
 
+    private fun player(id: String, phone: LocalOutput?, commands: SpeakerCommands = recording) = RemotePlayer(
+        id,
+        speaker.snapshots,
+        commands,
+        elapsedRealtime,
+        phone,
+        failures::add,
+        appScope = commandScope,
+        volumeLimit = { 0 },
+    )
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Test fun aCommandForThePhoneWaitsUntilItHasJoinedTheServer() {
         val phone = FakePhone()
         // A remembered id from an earlier run: the server forgets the phone while it is away.
-        val p =
-            RemotePlayer(
-                "phone-1",
-                speaker.snapshots,
-                recording,
-                elapsedRealtime,
-                phone,
-                failures::add,
-                appScope = commandScope,
-            )
+        val p = player("phone-1", phone)
         p.play()
         idle()
-        assertEquals(listOf(false), phone.holds) // the local hold is released at once
+        assertEquals(listOf(false), phone.holds)
         assertEquals(emptyList<String>(), sentTo)
 
         phone.joined.complete("phone-1")
@@ -96,16 +98,7 @@ class PhoneCommandsTest {
 
     @Test fun aPhoneWithoutAnIdYetUsesTheIdItJoinedWith() {
         val phone = FakePhone()
-        val p =
-            RemotePlayer(
-                "",
-                speaker.snapshots,
-                recording,
-                elapsedRealtime,
-                phone,
-                failures::add,
-                appScope = commandScope,
-            )
+        val p = player("", phone)
         p.play()
         phone.joined.complete("phone-1")
         idle()
@@ -116,16 +109,7 @@ class PhoneCommandsTest {
         // The first join gives the phone its id, so the service swaps in a player for that id
         // while this one's command is still waiting for the join.
         val phone = FakePhone()
-        val p =
-            RemotePlayer(
-                "",
-                speaker.snapshots,
-                recording,
-                elapsedRealtime,
-                phone,
-                failures::add,
-                appScope = commandScope,
-            )
+        val p = player("", phone)
         p.play()
         idle()
         p.release()
@@ -168,16 +152,7 @@ class PhoneCommandsTest {
 
     @Test fun aPhoneThatDoesNotJoinIsReported() {
         val phone = FakePhone()
-        val p =
-            RemotePlayer(
-                "phone-1",
-                speaker.snapshots,
-                recording,
-                elapsedRealtime,
-                phone,
-                failures::add,
-                appScope = commandScope,
-            )
+        val p = player("phone-1", phone)
         phone.joined.completeExceptionally(PhoneNotReadyException())
         p.play()
         idle()
@@ -188,22 +163,12 @@ class PhoneCommandsTest {
     @Test fun aCommandThatTimesOutWaitingForTheServerIsReportedNotSwallowed() {
         var attempts = 0
         val unreachable = object : SpeakerCommands by speaker {
-            // MaClient.call gives up waiting for a connection with MaConnectionException.
             override suspend fun next(playerId: String) {
                 attempts++
                 throw MaConnectionException("Not connected")
             }
         }
-        val p =
-            RemotePlayer(
-                "kitchen",
-                speaker.snapshots,
-                unreachable,
-                elapsedRealtime,
-                local = null,
-                onCommandFailed = failures::add,
-                appScope = commandScope,
-            )
+        val p = player("kitchen", phone = null, commands = unreachable)
         p.seekToNext()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
         assertEquals(1, failures.size)
@@ -245,9 +210,7 @@ class PhoneCommandsTest {
         assertFalse(awakeFor(playing.copy(audio = AudioStatus.IDLE), was = true))
         // The connection drops: awake while the buffer still plays, not once it is starved.
         assertTrue(awakeFor(PlayerState.Reconnecting(1, null, audio(AudioPhase.Playing)), was = true))
-        assertFalse(
-            awakeFor(PlayerState.Reconnecting(1, null, audio(AudioPhase.Playing, starved = true)), true),
-        )
+        assertFalse(awakeFor(PlayerState.Reconnecting(1, null, audio(AudioPhase.Playing, starved = true)), true))
         assertTrue(awakeFor(PlayerState.Connecting(2), was = true))
         assertFalse(awakeFor(PlayerState.Disabled, was = true))
     }

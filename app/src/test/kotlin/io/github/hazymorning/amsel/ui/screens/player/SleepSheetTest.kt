@@ -37,7 +37,6 @@ class SleepSheetTest {
         AmselTheme { SleepSheetContent("Kitchen", timer, R.string.sleep_end_of_chapter, onSet = {}, onOff = {}) }
     }
 
-    /** Off, the first and the last preset, and the title. */
     private fun places(): List<DpRect> {
         val presets = listOf(15, 60).map { resources.getString(R.string.sleep_minutes, it) }
         return (listOf(turnOff) + presets).map { compose.onNodeWithContentDescription(it).getBoundsInRoot() } +
@@ -47,7 +46,7 @@ class SleepSheetTest {
     @Test fun nothingMovesWhenATimerStartsChangesOrStops() {
         show()
         val off = places()
-        compose.onNodeWithText(resources.getString(R.string.sleep_off)).assertExists()
+        compose.onNodeWithText(resources.getString(R.string.off)).assertExists()
         compose.onNodeWithContentDescription(turnOff).assertIsNotEnabled()
 
         timer = SleepTimerState(SleepMode.Minutes(30), System.currentTimeMillis() + 30 * 60_000L)

@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.ui.theme
 import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -12,12 +13,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import io.github.hazymorning.amsel.R
 
-/** [pref] is the value stored in `Prefs.theme`. */
-enum class ThemeMode(val pref: String) {
-    System("system"),
-    Light("light"),
-    Dark("dark"),
+enum class ThemeMode(val pref: String, @StringRes val label: Int) {
+    System("system", R.string.settings_theme_system),
+    Light("light", R.string.settings_theme_light),
+    Dark("dark", R.string.settings_theme_dark),
     ;
 
     companion object {
@@ -25,10 +26,6 @@ enum class ThemeMode(val pref: String) {
     }
 }
 
-/**
- * Android 12 on: lets the splash and what the system draws for the app, such as the text toolbar,
- * follow the app's choice. A change recreates the activity.
- */
 fun Context.applyNightMode(mode: ThemeMode) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     getSystemService(UiModeManager::class.java).setApplicationNightMode(
@@ -48,10 +45,7 @@ fun AmselTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Un
         ThemeMode.Dark -> true
     }
     val scheme = if (dark) DarkColors else LightColors
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = amselTypography(),
-    ) {
+    MaterialTheme(colorScheme = scheme, typography = AmselTypography) {
         val press = remember(scheme) { PressIndication(scheme.onSurface, Shapes.Tile) }
         val selection = remember(scheme) {
             TextSelectionColors(handleColor = scheme.onSurface, backgroundColor = scheme.onSurface.copy(alpha = 0.2f))

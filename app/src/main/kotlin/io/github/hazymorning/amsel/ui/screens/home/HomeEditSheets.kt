@@ -1,58 +1,46 @@
 package io.github.hazymorning.amsel.ui.screens.home
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.RecommendationRow
+import io.github.hazymorning.amsel.data.home.HomeLayout
 import io.github.hazymorning.amsel.data.home.SectionLayout
 import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.ui.components.ActionRow
-import io.github.hazymorning.amsel.ui.components.ChoiceRow
+import io.github.hazymorning.amsel.ui.components.ChoiceSheet
 import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.SpokenWord
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
-import io.github.hazymorning.amsel.ui.theme.Space
 
-// Cards only for a section of books or episodes, as anything else would leave their foot empty.
+/** Cards only for a section of books or episodes, as anything else would leave their foot empty. */
 @Composable
-internal fun HowSheetContent(current: SectionLayout, offersCards: Boolean, onSelect: (SectionLayout) -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false))
-            .selectableGroup(),
-    ) {
-        SheetHeader(stringResource(R.string.home_edit_how))
-        Spacer(Modifier.height(Space.HeaderToRows))
-        SectionLayout.entries.filter { it != SectionLayout.Cards || offersCards }.forEach { layout ->
-            ChoiceRow(stringResource(layout.label), selected = layout == current, onClick = { onSelect(layout) })
-        }
-    }
+internal fun SectionLayoutSheetContent(
+    current: SectionLayout,
+    offersCards: Boolean,
+    onSelect: (SectionLayout) -> Unit,
+) {
+    ChoiceSheet(
+        stringResource(R.string.home_edit_how),
+        SectionLayout.entries.filter { it != SectionLayout.Cards || offersCards },
+        current,
+        label = { stringResource(it.label) },
+        onPick = onSelect,
+    )
 }
 
-// No move action: a section moves by long-press and drag, or by TalkBack's custom actions.
 @Composable
 internal fun SectionActionsSheetContent(
     title: String,
     titled: Boolean,
     onTitled: (Boolean) -> Unit,
     onRemove: () -> Unit,
-    onRename: () -> Unit = {},
+    onRename: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = sheetEnd(RowLead.Glyph, twoLines = false))) {
-        SheetHeader(title)
-        Spacer(Modifier.height(Space.HeaderToRows))
+    SheetColumn(title, end = sheetEnd(RowLead.Glyph, twoLines = false)) {
         ActionRow(R.drawable.ic_edit, stringResource(R.string.home_edit_rename_action), onRename)
         ActionRow(
             if (titled) R.drawable.ic_title_off else R.drawable.ic_title,
@@ -63,79 +51,58 @@ internal fun SectionActionsSheetContent(
     }
 }
 
+/** Without a section, [Option] adds one. */
+internal enum class EditSheet { Option, Layout, Actions, Reset }
+
 @Composable
 internal fun EditSheets(
-    open: Pair<EditSheet, String>?,
-    sections: List<SectionUi>,
-    editor: HomeEditor,
-    onClose: () -> Unit,
+    sheet: EditSheet,
+    section: SectionUi?,
     spoken: SpokenWord,
     rows: List<RecommendationRow>,
-    /** Section [id]'s title becomes a field, once the sheet is gone and the keyboard has room. */
-    onRename: (id: String) -> Unit = {},
-) {
-    val (kind, id) = open ?: return
-    if (kind == EditSheet.Add) {
-        AmselSheet(onDismiss = onClose) {
-            WhatSheetContent(
-                current = null,
-                spoken = spoken,
-                rows = rows,
-                title = stringResource(R.string.home_edit_add_section),
-                onRow = {
-                    editor.add(SectionOption.Recommendations, it)
-                    close()
-                },
-                onSelect = {
-                    editor.add(it)
-                    close()
-                },
-            )
-        }
-        return
+    onEdit: (HomeLayout.() -> HomeLayout) -> Unit,
+    onRename: () -> Unit,
+    onClose: () -> Unit,
+) = AmselSheet(onDismiss = onClose) {
+    val id = section?.id.orEmpty()
+    fun done(change: HomeLayout.() -> HomeLayout) {
+        onEdit(change)
+        close()
     }
-    if (kind == EditSheet.Reset) {
-        AmselSheet(onDismiss = onClose) {
-            SheetQuestion(
-                title = stringResource(R.string.home_reset),
-                question = stringResource(R.string.home_reset_question),
-                primary = stringResource(R.string.home_reset_do),
-                onPrimary = { close { editor.reset() } },
-                secondary = stringResource(R.string.player_confirm_cancel),
-                onSecondary = { close() },
-            )
-        }
-        return
-    }
-    val section = sections.firstOrNull { it.id == id } ?: return
-    AmselSheet(onDismiss = onClose) {
-        // A choice applies at once, under the sheet as it slides away.
-        fun done(change: () -> Unit) {
-            change()
-            close()
-        }
-        when (kind) {
-            EditSheet.What -> WhatSheetContent(
-                section.option,
-                spoken,
-                rows,
-                section.row,
-                onRow = { done { editor.setRow(id, it) } },
-                onSelect = { done { editor.setOption(id, it) } },
-            )
+    when (sheet) {
+        EditSheet.Option -> SectionOptionSheetContent(
+            section?.option,
+            spoken,
+            rows,
+            section?.row,
+            title = stringResource(if (section == null) R.string.home_edit_add_section else R.string.home_edit_what),
+            onRow = { row ->
+                done { if (section == null) add(SectionOption.Recommendations, row) else setRow(id, row) }
+            },
+            onSelect = { option -> done { if (section == null) add(option) else setOption(id, option) } },
+        )
 
-            EditSheet.How -> HowSheetContent(section.layout, section.offersCards) { done { editor.setLayout(id, it) } }
+        EditSheet.Layout -> if (section != null) {
+            SectionLayoutSheetContent(section.layout, section.offersCards) { done { setLayout(id, it) } }
+        }
 
-            EditSheet.Actions -> SectionActionsSheetContent(
+        EditSheet.Actions -> if (section != null) {
+            SectionActionsSheetContent(
                 title = section.heading(),
                 titled = section.titled,
-                onTitled = { done { editor.setTitled(id, it) } },
-                onRemove = { done { editor.remove(id) } },
-                onRename = { close { onRename(id) } },
+                onTitled = { done { setTitled(id, it) } },
+                onRemove = { done { remove(id) } },
+                onRename = { close(onRename) },
             )
         }
+
+        EditSheet.Reset -> SheetQuestion(
+            title = stringResource(R.string.home_reset),
+            question = stringResource(R.string.home_reset_question),
+            primary = stringResource(R.string.home_reset_do),
+            onPrimary = { close { onEdit(HomeLayout::reset) } },
+            secondary = stringResource(R.string.player_confirm_cancel),
+            onSecondary = { close() },
+        )
     }
 }
-
-/** [Add] asks what a new section shows. */
-internal enum class EditSheet { Add, What, How, Actions, Reset }

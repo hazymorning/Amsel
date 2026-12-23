@@ -32,16 +32,16 @@ import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.navigation.BarItem
 import io.github.hazymorning.amsel.ui.navigation.DockControl
-import io.github.hazymorning.amsel.ui.screens.home.HomeScreen
 import io.github.hazymorning.amsel.ui.screens.home.HomeUiState
+import io.github.hazymorning.amsel.ui.screens.home.TestHome
+import io.github.hazymorning.amsel.ui.screens.home.homeActions
 import io.github.hazymorning.amsel.ui.screens.library.LibraryKind
 import io.github.hazymorning.amsel.ui.screens.library.LibraryScreen
 import io.github.hazymorning.amsel.ui.screens.library.LibraryUiState
-import io.github.hazymorning.amsel.ui.screens.player.NowPlayingScreen
+import io.github.hazymorning.amsel.ui.screens.player.TestNowPlaying
 import org.junit.Test
 
 class ShellShots : ScreenshotTest() {
-    /** The edge fades of the slim bar and the dock over a scrolled list. */
     @Test fun scrolled() = snap(
         "shell_scrolled",
         before = {
@@ -52,12 +52,10 @@ class ShellShots : ScreenshotTest() {
         },
     ) { Shell(rows = true) }
 
-    /** The dock's speaker button stays while nothing plays, to choose where. */
     @Test fun idleSpeaker() = snap("shell_idle_speaker", before = {
         openLibrary()
     }) { Shell(playing = false, dock = listOf(DockControl.PlayPause, DockControl.Next, DockControl.Speaker)) }
 
-    /** In German, whose words are longest: Retry stays beside the sentence, and no word breaks. */
     @Test fun messageInGerman() = snap("shell_message_german", qualifiers = "de", before = { openLibrary() }) {
         val messages = remember { SnackbarHostState() }
         val sentence = stringResource(PlaybackR.string.error_speaker_busy, PlayerSample.nowPlaying.speaker.name)
@@ -66,20 +64,17 @@ class ShellShots : ScreenshotTest() {
         Shell(messages = messages)
     }
 
-    /** From 600 dp wide the places stand in a rail, the dock beside it. */
     @Test fun tablet() = snap("shell_tablet", qualifiers = "w1280dp-h800dp", before = { openLibrary() }) { Shell() }
 
     @Test fun offer() = snap("shell_offer", listOf(ShotVariant.Light, ShotVariant.LargeFont), before = {
         openLibrary()
     }) { Shell(offer = station) }
 
-    /** With Settings out of the bar, Home's end lifts off them: Settings lie behind it, the dock above. */
     @Test fun settingsBehindHome() = snap("shell_settings", listOf(ShotVariant.Light, ShotVariant.Dark), before = {
         onAllNodes(hasScrollAction()).onFirst().performScrollToKey("settings")
     }) { Shell(bar = BarItem.Default - BarItem.Settings, home = HomeSample.home) }
 
     private val station = Offer(
-        about = "library://radio/13",
         title = "Blue Note Radio",
         button = R.string.play,
         art = ArtRef("sample:radio/13"),
@@ -106,36 +101,28 @@ private fun Shell(
     bar: List<BarItem> = BarItem.Default,
     home: HomeUiState? = null,
 ) {
+    val nowPlaying = PlayerSample.nowPlaying
     AppShell(
-        nowPlaying = PlayerSample.nowPlaying.takeIf { playing },
-        speaker = PlayerSample.nowPlaying.speaker.copy(isPlaying = playing),
-        onSpeaker = {},
-        snackbarHostState = messages,
+        ShellUiState(
+            nowPlaying.takeIf { playing },
+            nowPlaying.speaker.copy(isPlaying = playing),
+            bar,
+            dock,
+            offer,
+        ),
+        remember { NoShellActions() },
+        messages = messages,
         layer = layer,
-        offer = offer,
-        dock = dock,
-        bar = bar,
         slots = ShellSlots(
             screen = { _, _ ->
-                if (home != null) HomeScreen(home, { _, _ -> }, {}, {}, {}, onSettings = {}) else Library(rows, playing)
+                if (home != null) TestHome(home, homeActions(settings = {})) else Library(rows, playing)
             },
-            nowPlaying = { onClose, _ ->
-                NowPlayingScreen(
-                    PlayerSample.nowPlaying,
-                    onControl = {},
-                    onClose = onClose,
-                    onMore = {},
-                    onArtist = {},
-                    onSpeaker = {},
-                    onUpNext = {},
-                )
-            },
+            nowPlaying = { onClose, _ -> TestNowPlaying(nowPlaying, onClose = onClose) },
             sheets = {},
         ),
     )
 }
 
-/** [rows]: the artists, a list long enough to scroll. */
 @Composable
 private fun Library(rows: Boolean, playing: Boolean) {
     val state = if (rows) {
@@ -149,5 +136,5 @@ private fun Library(rows: Boolean, playing: Boolean) {
             playing = if (playing) setOf(blueHour) else emptySet(),
         )
     }
-    LibraryScreen(state, {}, {}, {}, {}, {}, {})
+    LibraryScreen(state, {}, {}, {}, {}, {}, {}, {})
 }

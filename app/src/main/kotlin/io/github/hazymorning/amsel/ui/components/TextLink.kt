@@ -22,10 +22,6 @@ import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.lineHeight
 
-/**
- * Laid out from cap top to baseline; the 48 dp target overhangs. The press shape is the line box plus
- * [PressRoom] above and below: space for accents and descenders, clear of the neighbouring lines.
- */
 @Composable
 fun TextLink(
     text: String,
@@ -40,7 +36,6 @@ fun TextLink(
         val band = (lineHeight(style) - cap) / 2 + PressRoom
         band to max((Sizes.TouchTarget - cap) / 2, band)
     }
-    // A short name still gets a target 48 dp wide.
     val side = max(Space.S3, (Sizes.TouchTarget - textGlyphWidth(text, style)) / 2)
     val presses = remember { MutableInteractionSource() }
     Words(

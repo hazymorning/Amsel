@@ -27,7 +27,10 @@ import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.ReorderState
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.RowPlaceholder
-import io.github.hazymorning.amsel.ui.components.reorderHandle
+import io.github.hazymorning.amsel.ui.components.accessibilityAction
+import io.github.hazymorning.amsel.ui.components.endReach
+import io.github.hazymorning.amsel.ui.components.moveActions
+import io.github.hazymorning.amsel.ui.components.overhang
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.QueueItemUi
 import io.github.hazymorning.amsel.ui.theme.Keyline
@@ -35,7 +38,6 @@ import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 
-/** [reorder] is null for rows that cannot move; [onMore] is null for a row without actions. */
 @Composable
 internal fun QueueRow(
     item: QueueItemUi,
@@ -68,48 +70,22 @@ internal fun QueueRow(
                 name = item.track.album ?: item.track.title,
             )
         },
-        trailing = reorder?.let { { DragHandle(Modifier.reorderHandle(it, item.id)) } },
+        trailing = reorder?.let {
+            { DragHandle(it, item.id, Modifier.overhang(end = endReach(R.drawable.ic_drag)), colors.outline) }
+        },
     )
 }
 
-// TalkBack actions to move and remove, as dragging and swiping are touch-only.
 @Composable
 internal fun rowActions(
     index: Int,
-    last: Int,
-    firstEditable: Int,
-    item: QueueItemUi,
-    move: (Int, Int) -> Unit,
-    remove: (QueueItemUi) -> Unit,
+    editable: IntRange,
+    move: (to: Int) -> Unit,
+    remove: () -> Unit,
 ): List<CustomAccessibilityAction> {
-    if (index < firstEditable) return emptyList()
-    val up = stringResource(R.string.move_up)
-    val down = stringResource(R.string.move_down)
-    val removeLabel = stringResource(R.string.player_action_remove_from_up_next)
-    return buildList {
-        if (index > firstEditable) {
-            add(
-                CustomAccessibilityAction(up) {
-                    move(index, index - 1)
-                    true
-                },
-            )
-        }
-        if (index < last) {
-            add(
-                CustomAccessibilityAction(down) {
-                    move(index, index + 1)
-                    true
-                },
-            )
-        }
-        add(
-            CustomAccessibilityAction(removeLabel) {
-                remove(item)
-                true
-            },
-        )
-    }
+    if (index !in editable) return emptyList()
+    val label = stringResource(R.string.player_action_remove_from_up_next)
+    return moveActions(index, editable, move = move) + accessibilityAction(label, remove)
 }
 
 @Composable
@@ -130,7 +106,7 @@ internal fun RemoveBackground(direction: SwipeToDismissBoxValue) {
 }
 
 @Composable
-internal fun UpNextSkeleton(modifier: Modifier = Modifier) {
+internal fun UpNextSkeleton(modifier: Modifier) {
     val loading = stringResource(R.string.player_up_next_loading)
     Column(modifier.clearAndSetSemantics { contentDescription = loading }) {
         repeat(SKELETON_ROWS) { RowPlaceholder(it) }

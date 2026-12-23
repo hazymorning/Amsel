@@ -7,8 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 public val MaJson: Json = Json {
     ignoreUnknownKeys = true
@@ -21,17 +20,14 @@ public data class MaEvent(val name: String, val objectId: String?, val data: Jso
     public fun <T> decode(serializer: KSerializer<T>): T? = data?.let { decodeLeniently(serializer, it) }
 }
 
-/**
- * A model the server changed drops one item, not the whole answer. SerializationException is an
- * IllegalArgumentException, as is a JSON element of an unexpected kind.
- */
-internal fun <T> decodeLeniently(serializer: KSerializer<T>, element: JsonElement): T? = try {
+/** What this version cannot read drops one item, not the whole answer. */
+public fun <T> decodeLeniently(serializer: KSerializer<T>, element: JsonElement): T? = try {
     MaJson.decodeFromJsonElement(serializer, element)
 } catch (e: IllegalArgumentException) {
     null
 }
 
-public sealed class MaException(message: String, cause: Throwable? = null) : Exception(message, cause)
+public abstract class MaException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 public class MaCommandException(public val command: String, public val code: Int, public val details: String) :
     MaException("$command failed ($code): $details") {
@@ -70,14 +66,27 @@ public class MaCommandException(public val command: String, public val code: Int
 
 public class MaConnectionException(message: String, cause: Throwable? = null) : MaException(message, cause)
 
-/** Null for any [MaException]; cancellation still propagates. */
 public inline fun <T> orNullOnFailure(call: () -> T): T? = try {
     call()
-} catch (e: MaConnectionException) {
-    null
-} catch (e: MaCommandException) {
+} catch (e: MaException) {
     null
 }
+
+/** Null once [call] went through. */
+public inline fun failureOf(call: () -> Unit): MaException? = try {
+    call()
+    null
+} catch (e: MaException) {
+    e
+}
+
+internal fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+internal fun JsonElement?.number(): Double? = (this as? JsonPrimitive)?.doubleOrNull
+
+internal fun JsonElement?.flag(): Boolean = (this as? JsonPrimitive)?.booleanOrNull ?: false
+
+internal operator fun JsonElement?.get(key: String): JsonElement? = (this as? JsonObject)?.get(key)
 
 internal sealed interface IncomingMessage {
     data class ServerInfoFrame(val info: ServerInfo) : IncomingMessage
@@ -93,27 +102,18 @@ internal sealed interface IncomingMessage {
 
 internal fun parseIncoming(text: String): IncomingMessage {
     val obj = MaJson.parseToJsonElement(text) as? JsonObject ?: return IncomingMessage.Unknown
-    val id = obj["message_id"]?.jsonPrimitive?.contentOrNull
+    val id = obj["message_id"].text()
     return when {
         id != null && obj.containsKey("error_code") -> IncomingMessage.Error(
             messageId = id,
-            code = (obj["error_code"] as? JsonPrimitive)?.intOrNull ?: -1,
-            details = (obj["details"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            code = obj["error_code"].number()?.toInt() ?: -1,
+            details = obj["details"].text().orEmpty(),
         )
 
-        id != null -> IncomingMessage.Result(
-            messageId = id,
-            result = obj["result"],
-            partial = (obj["partial"] as? JsonPrimitive)?.booleanOrNull ?: false,
-        )
+        id != null -> IncomingMessage.Result(id, obj["result"], partial = obj["partial"].flag())
 
-        obj.containsKey("event") -> IncomingMessage.Event(
-            MaEvent(
-                name = obj["event"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                objectId = (obj["object_id"] as? JsonPrimitive)?.contentOrNull,
-                data = obj["data"],
-            ),
-        )
+        obj.containsKey("event") ->
+            IncomingMessage.Event(MaEvent(obj["event"].text().orEmpty(), obj["object_id"].text(), obj["data"]))
 
         obj.containsKey("server_id") && obj.containsKey("schema_version") ->
             IncomingMessage.ServerInfoFrame(MaJson.decodeFromJsonElement(ServerInfo.serializer(), obj))

@@ -7,7 +7,6 @@ import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.TrackUi
 
-/** `sample:` art comes from SampleCovers, which ScreenshotTest installs. */
 object SampleData {
     private fun art(key: String) = ArtRef("sample:$key")
 

@@ -52,33 +52,23 @@ import io.github.hazymorning.amsel.ui.theme.Space
 
 private val AroundPlaces = 20.dp
 
-/** The gap above Android's navigation buttons, which take the inset below it. */
 private val UnderPlacesOverButtons = Space.S3
 
 private val TabGlyph = Sizes.Icon
 
 private val Dot = 8.dp
 
-/** A ring in the band's colour around the dot, separating it from the glyph's stroke. */
 private val DotRing = 2.dp
 
 private val Outward = 2.dp
 private const val DIAGONAL = 0.70710677f
 
-/**
- * The 45-degree point of the speaker glyph's top arc (centre (128, 88), radius 64 on its 256 grid),
- * where the dot sits on the outline; at the corner of the glyph's box it would not touch the glyph.
- */
 private const val ARC_X = 128f
 private const val ARC_Y = 88f
 private const val HALF_WAY = 64f * 0.70710677f
 
-/**
- * Extends under the system bar. Behind Android's navigation buttons it paints the player's tone, so
- * the band does not read as one block with them.
- */
 @Composable
-fun NavBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun NavBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
     val density = LocalDensity.current
     val buttons = if (WindowInsets.tappableElement.getBottom(density) > 0) {
         WindowInsets.navigationBars.getBottom(density)
@@ -115,16 +105,12 @@ private fun Modifier.placePadding(rail: Boolean): Modifier {
     return padding(top = AroundPlaces, bottom = below)
 }
 
-/**
- * The places stood along the start side of a wide window, in the bar's band. Centred, where a hand
- * holding a tablet by its sides reaches them.
- */
 @Composable
-fun NavRail(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun NavRail(content: @Composable ColumnScope.() -> Unit) {
     val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
     Column(
-        modifier
+        Modifier
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .windowInsetsPadding(edges)
@@ -135,21 +121,15 @@ fun NavRail(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
     )
 }
 
-/**
- * [modifier] places it: a share of the bar's width, or the rail's width. In the bar the padding lies
- * inside the click area, so the whole strip down to the screen's edge takes the tap.
- */
 @Composable
 fun NavBarItem(
-    selected: Boolean,
-    onClick: () -> Unit,
     label: String,
     @DrawableRes icon: Int,
-    @DrawableRes selectedIcon: Int,
-    modifier: Modifier = Modifier,
-    rail: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    longClickLabel: String? = null,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onArrange: () -> Unit,
+    modifier: Modifier,
+    rail: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val tint by animateColorAsState(
@@ -157,42 +137,19 @@ fun NavBarItem(
         Motion.effects(),
         label = "tab",
     )
-    Box(
-        modifier
-            .semantics { this.selected = selected }
-            .combinedClickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Tab,
-                onLongClickLabel = longClickLabel,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .then(Modifier.placePadding(rail)),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(Modifier.height(TabGlyph), contentAlignment = Alignment.Center) {
-            AlignedGlyph(
-                if (selected) selectedIcon else icon,
-                tint = tint,
-                size = TabGlyph,
-                contentDescription = label,
-                trimHeight = true,
-            )
-        }
+    Place(Role.Tab, onClick, onArrange, modifier.semantics { this.selected = selected }, rail) {
+        AlignedGlyph(icon, tint = tint, size = TabGlyph, contentDescription = label, trimHeight = true)
     }
 }
 
-/** A button, not a tab: it opens the speaker choice, not a page. */
 @Composable
 fun NavBarSpeaker(
     speaker: SpeakerUi,
     playing: Boolean,
     onClick: () -> Unit,
+    onArrange: () -> Unit,
+    rail: Boolean,
     modifier: Modifier = Modifier,
-    rail: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    longClickLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val description = stringResource(
@@ -202,42 +159,50 @@ fun NavBarSpeaker(
     val dot by animateFloatAsState(if (playing) 1f else 0f, Motion.effects(), label = "speaker dot")
     val moss = colors.tertiary
     val band = colors.surfaceContainerHigh
+    Place(Role.Button, onClick, onArrange, modifier.semantics { contentDescription = description }, rail) {
+        AlignedGlyph(
+            SpeakerButtonGlyph,
+            Modifier.drawWithContent {
+                drawContent()
+                if (dot > 0f) {
+                    val outward = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
+                    val x = ARC_X + HALF_WAY * outward
+                    val on = glyphPoint(SpeakerButtonGlyph, TabGlyph, x, ARC_Y - HALF_WAY, trimHeight = true)
+                    val out = Outward.toPx() * DIAGONAL
+                    val at = on + Offset(out * outward, -out)
+                    drawCircle(band, Dot.toPx() / 2 + DotRing.toPx(), at, alpha = dot)
+                    drawCircle(moss, Dot.toPx() / 2, at, alpha = dot)
+                }
+            },
+            tint = colors.onSurfaceVariant,
+            size = TabGlyph,
+            trimHeight = true,
+        )
+    }
+}
+
+@Composable
+private fun Place(
+    role: Role,
+    onClick: () -> Unit,
+    onArrange: () -> Unit,
+    modifier: Modifier,
+    rail: Boolean,
+    glyph: @Composable () -> Unit,
+) {
     Box(
         modifier
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
-                role = Role.Button,
-                onLongClickLabel = longClickLabel,
-                onLongClick = onLongClick,
+                role = role,
+                onLongClickLabel = stringResource(R.string.bar_arrange),
+                onLongClick = onArrange,
                 onClick = onClick,
             )
-            .semantics { contentDescription = description }
-            .then(Modifier.placePadding(rail)),
+            .placePadding(rail),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.height(TabGlyph), contentAlignment = Alignment.Center) {
-            AlignedGlyph(
-                SpeakerButtonGlyph,
-                Modifier.drawWithContent {
-                    drawContent()
-                    if (dot > 0f) {
-                        // On the end side; the glyph is symmetric, so only the dot mirrors.
-                        val ltr = layoutDirection == LayoutDirection.Ltr
-                        val end = if (ltr) HALF_WAY else -HALF_WAY
-                        val on =
-                            glyphPoint(SpeakerButtonGlyph, TabGlyph, ARC_X + end, ARC_Y - HALF_WAY, trimHeight = true)
-                        // Pushed out along the diagonal, so its ring does not cut the glyph's inner circle.
-                        val out = Outward.toPx() * DIAGONAL
-                        val at = on + Offset(if (ltr) out else -out, -out)
-                        drawCircle(band, Dot.toPx() / 2 + DotRing.toPx(), at, alpha = dot)
-                        drawCircle(moss, Dot.toPx() / 2, at, alpha = dot)
-                    }
-                },
-                tint = colors.onSurfaceVariant,
-                size = TabGlyph,
-                trimHeight = true,
-            )
-        }
+        Box(Modifier.height(TabGlyph), contentAlignment = Alignment.Center) { glyph() }
     }
 }

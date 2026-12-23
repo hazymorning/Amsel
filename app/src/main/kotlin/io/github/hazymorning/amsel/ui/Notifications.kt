@@ -9,10 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
-/**
- * Asked as a download starts, for its progress and stop notification; the download runs whatever
- * the answer.
- */
+/** Asked as a download starts, for its progress; the download runs whatever the answer. */
 @Composable
 fun rememberNotificationAsk(): () -> Unit {
     val context = LocalContext.current

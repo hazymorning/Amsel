@@ -8,6 +8,7 @@ import io.github.hazymorning.amsel.data.downloads.DownloadChapter
 import io.github.hazymorning.amsel.data.downloads.DownloadManifest
 import io.github.hazymorning.amsel.data.downloads.DownloadState
 import io.github.hazymorning.amsel.data.library.ProgressUpdate
+import io.github.hazymorning.amsel.ui.components.ChapterProgress
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
@@ -15,6 +16,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -28,13 +30,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-// Fixtures are recorded 2.11 server replies.
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpokenPagesViewModelTest {
     private val messages = MessageController(MutableStateFlow(true))
     private val mapper = UiMapper { null }
     private val playing = MutableStateFlow<NowPlayingUi?>(null)
     private val playingUri = MutableStateFlow<String?>(null)
+    private val notDownloaded = flowOf(ItemDownloadState())
 
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -48,10 +50,10 @@ class SpokenPagesViewModelTest {
             rows.value = bookRow(resumeMs = 100_000)
             item = one("music_audiobooks_get")
         }
-        val state = watch(AudiobookViewModel(BOOK, source, mapper, playing).state)
+        val state = watch(AudiobookViewModel(BOOK, source, mapper, playing, notDownloaded).state)
 
         val cached = state.value
-        assertEquals("The Lantern Road", cached.book?.title)
+        assertEquals("The Lantern Road", cached.book?.media?.title)
         assertEquals("Ben Reader", cached.book?.narrator)
         assertTrue(cached.chaptersLoading)
         assertTrue(cached.started)
@@ -63,8 +65,8 @@ class SpokenPagesViewModelTest {
         assertEquals(listOf("1", "2", "3"), loaded.chapters.map { it.position })
         assertEquals(90_000L, loaded.chapters[1].startMs)
         // The row's progress wins over the copy the server sent: events keep the row current.
-        assertEquals(100_000L, loaded.book?.resumeMs)
-        assertEquals(1, loaded.chapterAt(nowMs = 0))
+        assertEquals(100_000L, loaded.book?.media?.resumeMs)
+        assertEquals(1, loaded.chapterAt(0))
     }
 
     @Test fun `a downloaded book shows from its download without a connection, and plays`() = runTest {
@@ -86,8 +88,8 @@ class SpokenPagesViewModelTest {
 
         val shown = state.value
         assertFalse(shown.showUnavailable)
-        assertEquals("Das dicke Buch", shown.book?.title)
-        assertEquals("file:///data/cover", shown.book?.art?.base)
+        assertEquals("Das dicke Buch", shown.book?.media?.title)
+        assertEquals("file:///data/cover", shown.book?.media?.art?.base)
         assertEquals(listOf("Eins", "Zwei"), shown.chapters.map { it.title })
         // A chapter without its end runs to the book's.
         assertEquals(200_000L, shown.chapters[1].endMs)
@@ -102,7 +104,7 @@ class SpokenPagesViewModelTest {
             item = one("music_audiobooks_get")
             open()
         }
-        val state = watch(AudiobookViewModel(BOOK, source, mapper, playing).state)
+        val state = watch(AudiobookViewModel(BOOK, source, mapper, playing, notDownloaded).state)
         playing.value = NowPlayingUi(
             title = "The Lantern Road",
             artist = "Ada Quill",
@@ -115,12 +117,12 @@ class SpokenPagesViewModelTest {
         )
         advanceUntilIdle()
         assertEquals(203_000L, state.value.positionAt(nowMs = 3_000))
-        assertEquals(2, state.value.chapterAt(nowMs = 3_000))
+        assertEquals(2, state.value.chapterAt(3_000))
 
         playing.value = null
         source.rows.value = bookRow(resumeMs = null).copy(fullyPlayed = true)
         advanceUntilIdle()
-        assertEquals(true, state.value.book?.fullyPlayed)
+        assertEquals(true, state.value.book?.media?.fullyPlayed)
         assertFalse(state.value.started)
         assertNull(state.value.positionAt(nowMs = 3_000))
     }
@@ -164,7 +166,7 @@ class SpokenPagesViewModelTest {
         }
         val state = watch(PodcastViewModel(PODCAST, source, mapper, playingUri, messages).state)
         advanceUntilIdle()
-        assertEquals(episodes.map { it.uri }, state.value.episodes.map { it.key })
+        assertEquals(episodes.map { it.uri }, state.value.episodes.map { it.media.key })
     }
 
     @Test fun `an episode follows the person's progress and the speaker`() = runTest {
@@ -178,12 +180,12 @@ class SpokenPagesViewModelTest {
         advanceUntilIdle()
         val newest = episodes.first().uri
         source.progress.emit(ProgressUpdate(newest, fullyPlayed = false, positionMs = 45_000))
-        val moved = state.value.episodes.first()
+        val moved = state.value.episodes.first().media
         assertEquals(45_000L, moved.resumeMs)
-        assertEquals(30, moved.remainingSec)
+        assertEquals(30, moved.listened?.leftSec)
         source.progress.emit(ProgressUpdate(newest, fullyPlayed = true, positionMs = 0))
-        assertTrue(state.value.episodes.first().played)
-        assertNull(state.value.episodes.first().remainingSec)
+        assertTrue(state.value.episodes.first().media.fullyPlayed)
+        assertNull(state.value.episodes.first().media.listened)
 
         playingUri.value = newest
         advanceUntilIdle()
@@ -196,6 +198,8 @@ class SpokenPagesViewModelTest {
         assertEquals(java.time.LocalDate.of(2024, 11, 2), dayOf("2024-11-02"))
         assertNull(dayOf("soon"))
     }
+
+    private fun AudiobookUiState.chapterAt(nowMs: Long) = ChapterProgress(chapters) { positionAt(nowMs) }.current
 
     private companion object {
         const val BOOK = "library://audiobook/2"

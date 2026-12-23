@@ -4,7 +4,8 @@ import io.github.hazymorning.amsel.data.ServerExtras
 import io.github.hazymorning.amsel.sample.HomeSample
 import io.github.hazymorning.amsel.sample.SampleData
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
+import io.github.hazymorning.amsel.ui.model.mediaActions
+import io.github.hazymorning.amsel.ui.model.trackActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,20 +17,17 @@ class PinActionsTest {
     private val extras = ServerExtras(mix = true, similarSongs = true)
 
     @Test fun albumsPlaylistsArtistsAndStationsCanBePinnedLast() = pinnable.forEach { item ->
-        assertEquals(ItemAction.PinToHome, ItemActionsUiState.forMedia(item, pinned = false).actions.last())
-        assertEquals(ItemAction.UnpinFromHome, ItemActionsUiState.forMedia(item, pinned = true).actions.last())
-        assertEquals(ItemAction.PinToHome, ItemActionsUiState.forMedia(item, false, extras = extras).actions.last())
-    }
-
-    @Test fun onlyOneOfTheTwoIsOffered() = pinnable.forEach { item ->
-        assertEquals(1, ItemActionsUiState.forMedia(item, pinned = false).actions.count { it in pins })
+        assertEquals(ItemAction.PinToHome, mediaActions(item, pinned = false).actions.last())
+        assertEquals(ItemAction.UnpinFromHome, mediaActions(item, pinned = true).actions.last())
+        assertEquals(ItemAction.PinToHome, mediaActions(item, false, extras = extras).actions.last())
+        assertEquals(1, mediaActions(item, pinned = false).actions.count { it in pins })
     }
 
     @Test fun withoutAHomeToPinToNeitherIsOffered() {
-        assertTrue(ItemActionsUiState.forMedia(SampleData.albums[0]).actions.none { it in pins })
+        assertTrue(mediaActions(SampleData.albums[0]).actions.none { it in pins })
     }
 
     @Test fun songsAreNotPinned() {
-        assertTrue(ItemActionsUiState.forTrack(SampleData.tracks[0]).actions.none { it in pins })
+        assertTrue(trackActions(SampleData.tracks[0]).actions.none { it in pins })
     }
 }

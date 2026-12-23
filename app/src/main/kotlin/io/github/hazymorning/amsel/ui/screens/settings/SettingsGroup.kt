@@ -1,9 +1,13 @@
 package io.github.hazymorning.amsel.ui.screens.settings
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,6 +16,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.components.GroupLabel
+import io.github.hazymorning.amsel.ui.components.MaterialScreen
+import io.github.hazymorning.amsel.ui.components.PageTopBar
+import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Radius
@@ -26,15 +33,28 @@ internal class SettingsRows {
     }
 }
 
-/** [above] is measured to the name's capitals. */
+@Composable
+internal fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    hint: String? = null,
+    shorterTitle: String? = null,
+    content: @Composable () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    MaterialScreen(narrow = true, bar = { PageTopBar(title, onBack, shorterTitle = shorterTitle) }) { insets ->
+        ScrollEdges(scroll)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
+            if (hint != null) PageHint(hint)
+            content()
+        }
+    }
+}
+
 @Composable
 internal fun SettingsGroup(label: String, above: Dp, content: SettingsRows.() -> Unit) {
-    val rows = SettingsRows().apply(content).rows
     GroupLabel(label, above = above, below = LabelToBlock, start = RowWords)
-    rows.forEachIndexed { index, row ->
-        if (index > 0) Spacer(Modifier.height(BetweenRows))
-        row(blockShape(first = index == 0, last = index == rows.lastIndex))
-    }
+    SettingsBlock(content)
 }
 
 @Composable

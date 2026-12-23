@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -21,11 +20,13 @@ import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.LocalAppActions
 import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.TrackRow
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.plus
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.model.TrackUi
@@ -41,18 +42,16 @@ fun SimilarSongsScreen(
     onPlayTrack: (TrackUi) -> Unit,
     onMoreTrack: (TrackUi) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val list = rememberLazyListState()
-    // When "Similar to …" does not fit the bar, the song's name alone shows: a name is cut last.
     val whole = stringResource(R.string.pages_similar_to, title)
-    MaterialScreen(modifier, narrow = true, bar = { PageTopBar(whole, onBack, shorterTitle = title) }) { insets ->
+    MaterialScreen(narrow = true, bar = { PageTopBar(whole, onBack, shorterTitle = title) }) { insets ->
         ScrollEdges(list)
         val rows = insets.plus(bottom = Space.ListEnd - rowGlyphBottom(RowLead.Cover, twoLines = true))
         val message = Modifier.fillMaxSize().padding(insets)
         when {
             state.songs.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = rows) {
-                items(state.songs, key = { it.key }, contentType = { PageSlot.Track }) { track ->
+                items(state.songs, key = { it.key }) { track ->
                     TrackRow(
                         track,
                         RowLead.Cover,
@@ -75,24 +74,17 @@ fun SimilarSongsScreen(
                 }
             }
 
-            state.failure != null -> EmptyState(
-                R.drawable.ic_offline,
-                stringResource(state.failure),
-                message,
-                actionLabel = stringResource(R.string.retry),
-                onAction = onRetry,
-            )
+            state.failure != null -> FailedState(state.failure, onRetry, message)
 
             else -> EmptyState(R.drawable.ic_similar, stringResource(R.string.pages_similar_none), message)
         }
     }
 }
 
-// A screenful under the slim bar.
 private const val SKELETON_ROWS = 12
 
 @Composable
-fun SimilarSongsRoute(navigator: Navigator, key: String, title: String, modifier: Modifier = Modifier) {
+fun SimilarSongsRoute(navigator: Navigator, key: String, title: String) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val haptics = LocalHapticFeedback.current
@@ -103,11 +95,10 @@ fun SimilarSongsRoute(navigator: Navigator, key: String, title: String, modifier
         title = title,
         onBack = { navigator.back() },
         onPlayTrack = { track ->
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.click()
             graph.playback.play(state.from(track), title = track.title)
         },
         onMoreTrack = { track -> actions.more(ActionTarget.Track(track)) },
         onRetry = rememberRetry(vm::retry),
-        modifier = modifier,
     )
 }

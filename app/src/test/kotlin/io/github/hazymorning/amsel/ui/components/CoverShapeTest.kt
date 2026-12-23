@@ -15,11 +15,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.annotation.DelicateCoilApi
-import io.github.hazymorning.amsel.testing.SampleCovers
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
@@ -27,10 +22,7 @@ import io.github.hazymorning.amsel.ui.theme.DarkColors
 import io.github.hazymorning.amsel.ui.theme.LightColors
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.ui.theme.contrast
-import kotlinx.coroutines.Dispatchers
-import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,21 +35,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class CoverShapeTest {
     @get:Rule val compose = createComposeRule()
-
-    @OptIn(DelicateCoilApi::class)
-    @Before
-    fun loader() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        SingletonImageLoader.setUnsafe(
-            ImageLoader.Builder(context).components {
-                add(SampleCovers())
-            }.coroutineContext(Dispatchers.Unconfined).build(),
-        )
-    }
-
-    @OptIn(DelicateCoilApi::class)
-    @After
-    fun reset() = SingletonImageLoader.reset()
 
     @Test fun noKindOfArtworkIsCutRound() {
         compose.setContent {
@@ -98,7 +75,6 @@ class CoverShapeTest {
         for (each in listOf(RowCover, PageCover)) {
             side = each
             val corner = corner(COVER)
-            // A quarter clipped round would leave this point showing the bare background.
             assertTrue("four covers at $each are cut round", corner.alpha > 0.9f)
             assertTrue("four covers at $each leave their corner bare", corner != LightColors.surfaceContainerLow)
         }
@@ -121,7 +97,6 @@ class CoverShapeTest {
         }
     }
 
-    /** The point [Inset] in from the top start corner, which a circle leaves empty and the cover's corners fill. */
     private fun corner(tag: String): Color {
         val inset = px(Inset)
         return compose.onNodeWithTag(tag).captureToImage().toPixelMap()[inset, inset]
@@ -130,7 +105,6 @@ class CoverShapeTest {
     private fun px(dp: Dp): Int = (dp.value * compose.density.density).toInt()
 }
 
-/** The colour with the most contrast to [paper], [clear] px in from every edge, past the hairline. */
 private fun PixelMap.strongest(paper: Color, clear: Int): Color =
     (clear until width - clear).flatMap { x -> (clear until height - clear).map { y -> this[x, y] } }
         .maxBy { contrast(it, paper) }

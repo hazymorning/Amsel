@@ -2,8 +2,10 @@ package io.github.hazymorning.amsel.data.downloads
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.flow.MutableStateFlow
 
 // Answers as Audiobookshelf 2.37.2 did live. See docs/API-NOTES.md, "Audiobookshelf for downloads".
@@ -11,14 +13,12 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val url: String get() = "http://127.0.0.1:${server.address.port}"
 
-    /** "GET /api/... Range: bytes=..." for every request, in order. */
     val requests = CopyOnWriteArrayList<String>()
 
     private val accepted = mutableSetOf<String>()
     private var serial = 0
     var refreshToken = "refresh-0"
 
-    /** A download of the first file stops after this many bytes, once. */
     var cutAfter: Int? = null
 
     var progress: String? = null
@@ -26,8 +26,11 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
     /** The book is no longer on the server. */
     var gone = false
 
-    /** A pause after each 64 KB sent, as on a slow connection. */
     var chunkDelayMs = 0L
+
+    /** Where a file's answer stops until [release]. */
+    var holdAt: Int? = null
+    private val released = CountDownLatch(1)
 
     /** The server refuses the files themselves, as for a user without the download right. */
     var refuseFiles = false
@@ -39,7 +42,6 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
             try {
                 handle(exchange)
             } catch (e: java.io.IOException) {
-                // A cut connection ends here on purpose.
             } finally {
                 exchange.close()
             }
@@ -49,6 +51,8 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
 
     fun expireAccess() = accepted.clear()
 
+    fun release() = released.countDown()
+
     private fun handle(e: HttpExchange) {
         val path = e.requestURI.path
         requests += "${e.requestMethod} ${e.requestURI}" + (e.requestHeaders.getFirst("Range")?.let { " $it" } ?: "")
@@ -56,9 +60,7 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
             path == "/login" -> e.json(200, login())
 
             path == "/auth/refresh" ->
-                if (e.requestHeaders.getFirst("x-refresh-token") ==
-                    refreshToken
-                ) {
+                if (e.requestHeaders.getFirst("x-refresh-token") == refreshToken) {
                     e.json(200, login())
                 } else {
                     e.json(401, "{}")
@@ -123,7 +125,6 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
         val end = cut?.let { minOf(it, data.size) } ?: data.size
         if (from > 0) e.responseHeaders.add("Content-Range", "bytes $from-${data.size - 1}/${data.size}")
         e.sendResponseHeaders(if (from > 0) 206 else 200, (data.size - from).toLong())
-        // A cut connection: fewer bytes than announced, then the socket closes.
         var at = from
         while (at < end) {
             val n = minOf(CHUNK, end - at)
@@ -131,6 +132,7 @@ internal class FakeAbs(val files: List<ByteArray> = listOf(bytes(300_000, 1), by
             e.responseBody.flush()
             at += n
             if (chunkDelayMs > 0) Thread.sleep(chunkDelayMs)
+            if (at == holdAt) released.await()
         }
     }
 
@@ -156,6 +158,7 @@ private fun HttpExchange.bytes(code: Int, body: ByteArray) {
 internal class MemoryAbsAccounts : AbsAccountStore {
     override val account = MutableStateFlow<AbsAccount?>(null)
     var token: String? = null
+    var full = false
 
     override suspend fun refreshToken() = token
 
@@ -165,6 +168,7 @@ internal class MemoryAbsAccounts : AbsAccountStore {
     }
 
     override suspend fun saveRefreshToken(token: String) {
+        if (full) throw IOException("No space left on device")
         this.token = token
     }
 

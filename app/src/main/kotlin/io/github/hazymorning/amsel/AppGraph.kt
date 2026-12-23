@@ -3,19 +3,12 @@ package io.github.hazymorning.amsel
 import android.content.Context
 import android.os.SystemClock
 import coil3.ImageLoader
-import coil3.disk.DiskCache
-import coil3.disk.directory
-import coil3.memory.MemoryCache
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import io.github.hazymorning.amsel.api.ConnectionState
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.Schema
 import io.github.hazymorning.amsel.api.itemByUri
-import io.github.hazymorning.amsel.api.localCleartext
+import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.plainHttpOnlyWhen
 import io.github.hazymorning.amsel.app.ApkInstaller
-import io.github.hazymorning.amsel.app.ArtworkKeys
 import io.github.hazymorning.amsel.app.ArtworkLoader
 import io.github.hazymorning.amsel.app.BookmarkStore
 import io.github.hazymorning.amsel.app.DownloadController
@@ -36,37 +29,28 @@ import io.github.hazymorning.amsel.app.SleepTimerController
 import io.github.hazymorning.amsel.app.SpeakerGroupController
 import io.github.hazymorning.amsel.app.TipController
 import io.github.hazymorning.amsel.app.UpdateController
+import io.github.hazymorning.amsel.app.artworkImageLoader
 import io.github.hazymorning.amsel.app.listeningPlaces
+import io.github.hazymorning.amsel.app.saving
 import io.github.hazymorning.amsel.data.AndroidPhoneNetwork
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.KeystoreTokenCipher
-import io.github.hazymorning.amsel.data.PhoneNetwork
+import io.github.hazymorning.amsel.data.PrefsStore
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.TokenCipher
+import io.github.hazymorning.amsel.data.unlessStorageFull
 import io.github.hazymorning.amsel.playback.DataPlaybackGraph
 import io.github.hazymorning.amsel.playback.DownloadService
-import io.github.hazymorning.amsel.playback.LocalPlayback
-import io.github.hazymorning.amsel.playback.PhoneSpeaker
-import io.github.hazymorning.amsel.playback.PlayDispatcher
 import io.github.hazymorning.amsel.playback.PlaybackGraph
-import io.github.hazymorning.amsel.playback.PlaybackTarget
-import io.github.hazymorning.amsel.playback.SeekDispatcher
-import io.github.hazymorning.amsel.playback.SpeakerSelection
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
-import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.SpokenWord
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 import io.github.hazymorning.amsel.widget.OptimisticWidgetActions
-import io.github.hazymorning.amsel.widget.SessionTransport
-import io.github.hazymorning.amsel.widget.SpeakerTransport
+import io.github.hazymorning.amsel.widget.PlaybackWidgetSource
 import io.github.hazymorning.amsel.widget.WidgetController
-import io.github.hazymorning.amsel.widget.WidgetItem
 import io.github.hazymorning.amsel.widget.WidgetRefreshJobScheduler
-import io.github.hazymorning.amsel.widget.WidgetSource
 import io.github.hazymorning.amsel.widget.WidgetStore
-import io.github.hazymorning.amsel.widget.widgetContent
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -79,18 +63,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.OkHttpClient
 
 class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenCipher()) {
     private val app = context.applicationContext
 
-    /** Outlives screens: play actions and sync must finish even if the user navigates away. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val network: PhoneNetwork by lazy { AndroidPhoneNetwork(app) }
+    private val network: AndroidPhoneNetwork by lazy { AndroidPhoneNetwork(app) }
 
-    /** For traffic outside [http], such as the Home Assistant sign-in WebView. */
     fun plainHttpAllowed(): Boolean = network.plainHttpAllowed()
 
     val http: OkHttpClient by lazy {
@@ -106,12 +87,8 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         DataGraph(app, http, scope, vault, network, startDownloads = { DownloadService.start(app) })
     }
 
-    private val started = AtomicBoolean(false)
-
     fun start() {
-        if (!started.compareAndSet(false, true)) return
-        // Subscribed before the session starts, as data.ended replays nothing.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { data.ended.collect { forgetSession() } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { data.sync.ended.collect { forgetSession() } }
         data.start()
         PlaybackGraph.instance = playbackGraph
         scope.launch { widgets.follow() }
@@ -123,9 +100,12 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             sleepTimer.start()
         }
         scope.launch {
-            val places = playing.nowPlaying.listeningPlaces(SystemClock::elapsedRealtime, playing::isYours)
-            places.collect(data.home::playing)
+            data.session.foreground.first { it }
+            hints.start()
+            updates.checkAtStart { data.prefs.current().lookForUpdates }
         }
+        val places = playing.nowPlaying.listeningPlaces(SystemClock::elapsedRealtime, playing::isYours)
+        scope.launch { places.collect(data.home::playing) }
     }
 
     // The next session may be another user's.
@@ -134,59 +114,37 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         bookmarks.clear()
         widgets.forgetContent()
         imageLoader.memoryCache?.clear()
-        withContext(Dispatchers.IO) { imageLoader.diskCache?.clear() }
+        withContext(Dispatchers.IO) { unlessStorageFull { imageLoader.diskCache?.clear() } }
     }
-
-    val local: LocalPlayback by lazy { LocalPlayback(app, data.downloads, data.abs, network.current, scope) }
-
-    private val seekDispatcher: SeekDispatcher by lazy {
-        SeekDispatcher(data.session.api, data.session::wake, data.speakers, phone, scope, SystemClock::elapsedRealtime)
-    }
-
-    val dispatcher: PlayDispatcher by lazy {
-        PlayDispatcher(
-            data.session.api,
-            phone,
-            scope,
-            data.speakers,
-            seekIn = seekDispatcher::seekIn,
-            starting = seekDispatcher::starting,
-            phoneMixStarts = local::stopDownloadPlayback,
-            elapsedRealtime = SystemClock::elapsedRealtime,
-        )
-    }
-
-    val phone: PhoneSpeaker by lazy {
-        PhoneSpeaker(app, data, http, BuildConfig.VERSION_NAME, BuildConfig.DEBUG, scope)
-    }
-
-    private val selection: SpeakerSelection by lazy { SpeakerSelection(data, phone, scope) }
 
     val playbackGraph: DataPlaybackGraph by lazy {
         DataPlaybackGraph(
+            app,
             data,
-            dispatcher,
-            seekDispatcher,
-            selection.target,
+            http,
+            BuildConfig.VERSION_NAME,
+            BuildConfig.DEBUG,
             scope,
-            phone,
-            local,
             ArtworkLoader(app, imageLoader, scope),
-            heart = playing.heart,
-            onHeart = playing::toggleHeart,
-            nameOf = playing::nameOf,
+            heartShown = { playing.heart },
+            onHeart = { playing.toggleHeart() },
+            nameOf = { playing.nameOf(it) },
         )
     }
 
     val messages: MessageController by lazy { MessageController(data.session.foreground) }
 
+    /** Finished after the page is gone, too: a setting is often the last tap before going back. */
+    fun saveSetting(write: suspend PrefsStore.() -> Unit) {
+        scope.launch { messages.saving(retry = { saveSetting(write) }) { data.prefs.write() } }
+    }
+
     val offers: OfferController by lazy {
         OfferController(
+            data.prefs.prefs,
             data.session.foreground,
-            passes = { data.prefs.prefs.value?.hintPasses.orEmpty() },
-            setPasses = { kind, passes -> scope.launch { data.prefs.setHintPasses(kind, passes) } },
-            off = { data.prefs.prefs.value?.hintsOff.orEmpty() },
-            scope = scope,
+            setPasses = { kind, passes -> scope.launch { data.prefs.setHintPasses(kind.key, passes) } },
+            scope,
         )
     }
 
@@ -205,9 +163,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         )
     }
 
-    val playing: PlaybackState by lazy {
-        PlaybackState(app, data, selection.target, phone, dispatcher, local, mapper, favorites, scope)
-    }
+    val playing: PlaybackState by lazy { PlaybackState(app, data, playbackGraph, mapper, favorites, scope) }
 
     val widgets: WidgetController by lazy {
         WidgetController(
@@ -215,86 +171,32 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             WidgetStore(app.filesDir.resolve(WIDGET_FOLDER)),
             imageLoader,
             scope,
-            hands = { speaker ->
-                if (speaker == null) {
-                    SessionTransport(
-                        app,
-                        wakeSession = data.session::wake,
-                        showPlaying = { on ->
-                            playbackGraph.sessionTarget.value.playerId?.let { playing.optimistic.playing(it, on) }
-                        },
-                    )
-                } else {
-                    SpeakerTransport(
-                        wakeSession = data.session::wake,
-                        player = { playbackGraph.playerFor(PlaybackTarget(speaker, isPhone = false)) },
-                        showPlaying = { on -> playing.optimistic.playing(speaker, on) },
-                    )
-                }
-            },
-            lastStarted = { playbackGraph.catalog.inProgress(1).firstOrNull()?.let { WidgetItem(it.uri, it.title) } },
-            source = { widgetSource() },
-            live = true,
-            actions = OptimisticWidgetActions(app, data, playbackGraph.commands, playing.optimistic, favorites, scope),
-            connected = { data.session.client.state.value is ConnectionState.Connected },
-            refreshSpeakers = data::refreshSpeakers,
-            plan = WidgetRefreshJobScheduler(app),
-            themeMode = { ThemeMode.of(data.prefs.prefs.value?.theme) },
+            PlaybackWidgetSource(app, data, playbackGraph, playing),
+            OptimisticWidgetActions(app, data, playbackGraph.commands, playing.optimistic, favorites, scope),
+            WidgetRefreshJobScheduler(app),
         )
-    }
-
-    private fun widgetSource() = object : WidgetSource {
-        private val heard = combine(data.session.state, data.session.upToDate, data.speakers.loads) { s, up, loads ->
-            Triple(s, up, loads > 0)
-        }
-
-        override val content =
-            combine(playing.speaker, playing.nowPlaying, heard, data.permissions) {
-                    speaker,
-                    np,
-                    (session, current, listed),
-                    may,
-                ->
-                widgetContent(speaker, playing.nameOf(speaker), np, session, may.canWriteLibrary, current)
-                    .takeIf { listed || np != null || !it.signedIn }
-            }
-
-        override fun contentOf(id: String) = combine(
-            playing.speakers,
-            playing.nowPlayingOf(id),
-            heard,
-            data.permissions,
-            favorites.known,
-        ) { speakers, np, (session, current, listed), may, liked ->
-            val speaker = speakers.firstOrNull { it.id == id } ?: SpeakerUi(id, "", available = false)
-            val heart = np?.key?.let(liked::get)?.let { np.copy(favorite = it) } ?: np
-            widgetContent(speaker, playing.nameOf(id), heart, session, may.canWriteLibrary, current)
-                .takeIf { listed || np != null || !it.signedIn }
-        }
-
-        override val failures =
-            playbackGraph.failures.map { it.playerId to app.getString(it.text, playing.nameOf(it.playerId)) }
     }
 
     val playback: PlaybackController by lazy {
-        PlaybackController(app, data, playbackGraph, playing, phone, dispatcher, messages, local, scope)
+        PlaybackController(app, data, playbackGraph, playing, messages, scope)
     }
 
     val playOn: PlayOnController by lazy {
-        PlayOnController(
-            data,
-            playing,
-            phone,
-            local,
-            dispatcher,
-            messages,
-            scope,
-            playbackGraph.commands,
-            sleepTimer::moved,
-        )
+        PlayOnController(data, playing, playbackGraph, messages, scope, sleepTimer::moved)
     }
 
-    val groups: SpeakerGroupController by lazy { SpeakerGroupController(data, playing, phone, messages, scope) }
+    val groups: SpeakerGroupController by lazy {
+        SpeakerGroupController(
+            data.speakers.players,
+            data.speakers.loads,
+            playing.speakers,
+            playbackGraph.phone.playerId,
+            playing::nameOf,
+            messages,
+            scope,
+            data.session.api::setMembers,
+        )
+    }
 
     val speakerVolumes: GroupVolumeController by lazy { GroupVolumeController(data, messages, scope) }
 
@@ -302,25 +204,16 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
 
     val actions: ItemActionController by lazy {
         ItemActionController(
-            data.session.api,
-            data.library,
-            data.pausedPlaces,
+            app,
+            data,
+            playbackGraph.target,
+            playing,
             playback,
             playlists,
-            messages,
-            data.home,
-            data.permissions,
             favorites,
             downloading,
-            data.session.state,
+            messages,
             scope,
-            data.extras.offered,
-            dynamicQueue = {
-                val playsOn = playbackGraph.target.value.playerId
-                data.speakers.queues.value[playsOn]?.queue?.isDynamic == true
-            },
-            mixTitle = { app.getString(R.string.endless_mix_of, it) },
-            serverQueue = { playbackGraph.target.value.playerId?.let(playing::playsDownload) == false },
         )
     }
 
@@ -328,7 +221,9 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
 
     val mapper: UiMapper by lazy { UiMapper { data.session.images } }
 
-    val sleepTimer: SleepTimerController by lazy { SleepTimerController(app, data, playing, local, messages, scope) }
+    val sleepTimer: SleepTimerController by lazy {
+        SleepTimerController(app, data, playing, playbackGraph.local, messages, scope)
+    }
 
     val downloading: DownloadController by lazy { DownloadController(app, data.downloads, data.abs, messages, scope) }
 
@@ -336,16 +231,10 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         DownloadOfferPolicy(
             playing.nowPlaying,
             data.session.foreground,
-            data.downloads.states,
+            data.downloads.all,
             offered = data.prefs::downloadOffered,
             setOffered = data.prefs::setDownloadOffered,
-            itemAt = { uri ->
-                try {
-                    data.session.api.itemByUri(uri)?.let(mapper::media)
-                } catch (e: MaException) {
-                    null
-                }
-            },
+            itemAt = { uri -> orNullOnFailure { data.session.api.itemByUri(uri) }?.let(mapper::media) },
         )
     }
 
@@ -382,25 +271,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
         }
     }
 
-    val imageLoader: ImageLoader by lazy {
-        ImageLoader.Builder(app)
-            .components {
-                add(ArtworkKeys)
-                add(
-                    OkHttpNetworkFetcherFactory(
-                        callFactory = {
-                            val local = http.localCleartext()
-                            Call.Factory { request -> (if (request.url.isHttps) http else local).newCall(request) }
-                        },
-                    ),
-                )
-            }
-            .memoryCache { MemoryCache.Builder().maxSizePercent(app, 0.2).build() }
-            .diskCache {
-                DiskCache.Builder().directory(app.cacheDir.resolve("artwork")).maxSizeBytes(256L * 1024 * 1024).build()
-            }
-            .build()
-    }
+    val imageLoader: ImageLoader by lazy { artworkImageLoader(app, http) }
 }
 
 private const val UPDATE_FOLDER = "update"

@@ -1,7 +1,6 @@
 package io.github.hazymorning.amsel.ui.screens.settings
 
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +15,8 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.data.downloads.AbsAccount
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SecondaryButton
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.screens.downloads.AbsIntro
 import io.github.hazymorning.amsel.ui.screens.downloads.AbsSignInAction
 import io.github.hazymorning.amsel.ui.screens.downloads.AbsSignInForm
@@ -30,18 +28,18 @@ data class DownloadSettings(
     val account: AbsAccount? = null,
     val usedBytes: Long? = null,
     val wifiOnly: Boolean = true,
-    /** The account signed in with before, to fill in signing in again. */
     val last: AbsAccount? = null,
 )
 
 @Composable
-internal fun downloadsLine(account: AbsAccount?, usedBytes: Long? = null): String = if (account == null) {
-    stringResource(R.string.abs_not_connected)
-} else {
-    val used = usedBytes?.takeIf { it > 0 }?.let {
-        stringResource(R.string.downloads_used, Formatter.formatShortFileSize(LocalContext.current, it))
-    }
-    listOfNotNull(account.username, hostOf(account.url), used).filter { it.isNotBlank() }.dotted()
+internal fun downloadsLine(state: DownloadSettings): String {
+    val account = state.account ?: return stringResource(R.string.abs_not_connected)
+    return listOfNotNull(account.username, account.host, usedLine(state)).filter { it.isNotBlank() }.dotted()
+}
+
+@Composable
+private fun usedLine(state: DownloadSettings): String? = state.usedBytes?.takeIf { it > 0 }?.let {
+    stringResource(R.string.downloads_used, Formatter.formatShortFileSize(LocalContext.current, it))
 }
 
 @Composable
@@ -51,24 +49,16 @@ internal fun DownloadsSheetContent(
     onSignIn: AbsSignInAction,
     onSignOut: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = true)),
-    ) {
-        SheetHeader(stringResource(R.string.downloads))
-        Spacer(Modifier.height(Space.HeaderToContent))
+    val end = sheetEnd(RowLead.None, twoLines = true)
+    SheetColumn(stringResource(R.string.downloads), end, gap = Space.HeaderToContent) {
         val account = state.account
         if (account == null) {
             AbsIntro()
             Spacer(Modifier.height(Space.Group))
-            AbsSignInForm(stringResource(R.string.abs_sign_in), onSignIn, onSignedIn = {}, last = state.last)
+            AbsSignInForm(stringResource(R.string.sign_in), onSignIn, onSignedIn = {}, last = state.last)
         } else {
-            val where = stringResource(R.string.abs_signed_in, account.username, hostOf(account.url))
-            val used = state.usedBytes?.takeIf { it > 0 }?.let {
-                stringResource(R.string.downloads_used, Formatter.formatShortFileSize(LocalContext.current, it)) + "."
-            }
-            AbsIntro(listOfNotNull(where, used).joinToString(" "))
+            val where = stringResource(R.string.abs_signed_in, account.username, account.host)
+            AbsIntro(listOfNotNull(where, usedLine(state)?.let { "$it." }).joinToString(" "))
             Spacer(Modifier.height(Space.Group))
             SecondaryButton(
                 stringResource(R.string.settings_sign_out),
@@ -77,13 +67,14 @@ internal fun DownloadsSheetContent(
             )
         }
         Spacer(Modifier.height(Space.Group))
-        PlainToggleRow(
+        ToggleRow(
             stringResource(R.string.downloads_wifi),
-            stringResource(R.string.downloads_wifi_detail),
             state.wifiOnly,
-            onWifiOnlyChange,
+            shape = null,
+            detail = stringResource(R.string.downloads_wifi_detail),
+            onChange = onWifiOnlyChange,
         )
     }
 }
 
-private fun hostOf(url: String): String = url.toUri().host ?: url
+private val AbsAccount.host: String get() = url.toUri().host ?: url

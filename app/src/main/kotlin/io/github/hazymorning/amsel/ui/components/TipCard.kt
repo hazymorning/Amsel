@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.theme.Keyline
@@ -25,7 +24,6 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.lineHeight
 
-/** The mark is the tip glyph, never the glyph of what the tip is about, which users would take for its button. */
 @Composable
 fun TipCard(text: String, onGone: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -36,12 +34,7 @@ fun TipCard(text: String, onGone: () -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(horizontal = Keyline.Margin)
             .swipeAway(onGone)
-            .semantics(mergeDescendants = true) {
-                dismiss {
-                    onGone()
-                    true
-                }
-            }
+            .semantics(mergeDescendants = true) {}
             .clip(Shapes.Tile)
             .background(colors.surfaceContainerLow)
             .padding(start = Space.Sibling),
@@ -56,7 +49,6 @@ fun TipCard(text: String, onGone: () -> Unit, modifier: Modifier = Modifier) {
             color = colors.onSurface,
             modifier = Modifier.weight(1f).padding(vertical = Inside),
         )
-        // The target reaches the card's corner; the glyph sits as far in as the text does.
         IconAction(
             R.drawable.ic_close,
             stringResource(R.string.tip_dismiss),

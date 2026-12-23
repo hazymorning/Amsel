@@ -59,7 +59,7 @@ class SearchScreenTest {
         show(
             SearchUiState(
                 query = SearchSampleData.QUERY,
-                results = SearchResultsUi(SearchSampleData.QUERY, radio = SearchSampleData.radio),
+                results = SearchResultsUi(SearchSampleData.QUERY, items = SearchSampleData.radio),
                 playingKey = station.key,
             ),
         )

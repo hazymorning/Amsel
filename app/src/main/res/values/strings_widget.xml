@@ -2,19 +2,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_name_button">Button</string>
     <string name="widget_name_buttons">Buttons</string>
-    <string name="widget_name_now_playing">Now playing</string>
     <string name="widget_description_button">One button, as large as an app\'s icon</string>
     <string name="widget_description_buttons">Buttons in a row, as many as fit</string>
     <string name="widget_description">What plays where, with the buttons you choose</string>
     <string name="widget_setup_title">Widget</string>
-    <string name="widget_setup_done">Done</string>
     <string name="widget_look_colour">Colour</string>
     <string name="widget_look_fade">Fade</string>
     <string name="widget_look_glow">Glow</string>
     <string name="widget_look_dots">Dots</string>
     <string name="widget_look_phone">Phone colours</string>
     <string name="widget_look_clear">Clear</string>
-    <string name="widget_speaker">Speaker</string>
     <string name="widget_speaker_amsel">As in Amsel</string>
     <string name="widget_add_button">Add a button</string>
     <string name="widget_remove_button">Remove %1$s</string>
@@ -24,8 +21,6 @@
     <string name="widget_slot_3">Third button</string>
     <string name="widget_slot_4">Fourth button</string>
     <string name="widget_quieter">Quieter</string>
-    <string name="widget_louder">Louder</string>
-    <string name="widget_speakers">Speakers</string>
     <string name="widget_play_something">Play something…</string>
     <string name="widget_play_item">Play %1$s</string>
     <string name="widget_next_note">30 s forward in books and episodes</string>
@@ -48,7 +43,6 @@
     <string name="widget_cells_all">Every button</string>
     <string name="widget_cells_none">None</string>
     <string name="widget_at_limit">At your limit of %1$s</string>
-    <string name="widget_time_left">%1$s left</string>
     <string name="widget_state">%1$s, %2$s</string>
     <string name="widget_on">on</string>
     <string name="widget_off">off</string>

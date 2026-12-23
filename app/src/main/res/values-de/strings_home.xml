@@ -28,7 +28,6 @@
     <string name="home_option_new_episodes">Neue Folgen</string>
     <string name="home_option_your_podcasts">Deine Podcasts</string>
     <string name="home_option_played_here_choice">Zuletzt auf dem aktuellen Lautsprecher gehört</string>
-    <string name="home_option_search">Suche</string>
     <string name="home_option_search_choice">Suchfeld</string>
     <string name="home_option_recommendations">Aus deinen Musikdiensten</string>
 
@@ -42,17 +41,14 @@
     <string name="home_edit">Startseite bearbeiten</string>
     <string name="home_edit_hint">Tippe auf eine Überschrift, um sie umzubenennen. Halte und ziehe sie, um den Abschnitt zu verschieben.</string>
     <string name="home_edit_short">Bearbeiten</string>
-    <string name="home_edit_done">Fertig</string>
     <string name="home_edit_sentence">Zeigt %1$s als %2$s</string>
     <string name="home_edit_what">Was anzeigen</string>
     <string name="home_edit_how">Anzeigen als</string>
     <string name="home_edit_what_is">Was anzeigen: %1$s</string>
     <string name="home_edit_how_is">Anzeigen als: %1$s</string>
     <string name="home_what_search">Suchen</string>
-    <string name="home_group_general">Allgemein</string>
     <string name="home_group_spoken">Hörbücher und Podcasts</string>
 
-    <!-- The parts of home_edit_sentence, worded to fit into it: "Show your pins as a grid" -->
     <string name="home_sentence_option_pinned">Angeheftetes</string>
     <string name="home_sentence_option_everything">zuletzt Gehörtes</string>
     <string name="home_sentence_option_played_here">hier zuletzt Gehörtes</string>

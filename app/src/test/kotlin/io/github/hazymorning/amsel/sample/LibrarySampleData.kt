@@ -21,7 +21,6 @@ object LibrarySampleData {
     )
 
     val artistsAToZ = artistNames.mapIndexed { i, name ->
-        // Every seventh artist lacks a photo: half show four album covers, half their initials.
         val photo = when {
             i % 14 == 3 -> null
             i % 7 == 3 -> albums(i)

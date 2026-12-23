@@ -12,9 +12,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-// True once the socket has tried to connect for [afterMs] in a row; a close keeps it, as nothing new was heard,
-// until the socket connects. Connecting and Offline are one phase, so a network that comes and goes does not
-// restart the count.
+// True once the socket has tried to connect for [afterMs] in a row. Connecting and Offline are one phase, so a network
+// that comes and goes does not restart the count.
 internal fun CoroutineScope.staleness(state: Flow<ConnectionState>, afterMs: Long): StateFlow<Boolean> {
     val stale = MutableStateFlow(false)
     launch {

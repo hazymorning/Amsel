@@ -34,9 +34,9 @@ class VolumeSheetTest {
                 "Kitchen",
                 level,
                 group,
+                limit,
                 onLevel = { levels += it },
                 onMember = { id, at -> members += id to at },
-                limit = limit,
             )
         }
     }

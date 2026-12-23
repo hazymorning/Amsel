@@ -6,19 +6,11 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.core.graphics.ColorUtils
-import androidx.test.core.app.ApplicationProvider
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.annotation.DelicateCoilApi
-import io.github.hazymorning.amsel.testing.SampleCovers
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import kotlin.math.hypot
-import kotlinx.coroutines.Dispatchers
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,21 +21,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CoverColorsTest {
     @get:Rule val compose = createComposeRule()
-
-    @OptIn(DelicateCoilApi::class)
-    @Before
-    fun loader() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        SingletonImageLoader.setUnsafe(
-            ImageLoader.Builder(context).components {
-                add(SampleCovers())
-            }.coroutineContext(Dispatchers.Unconfined).build(),
-        )
-    }
-
-    @OptIn(DelicateCoilApi::class)
-    @After
-    fun reset() = SingletonImageLoader.reset()
 
     @Test fun takesTheCoversHue() {
         var colors: CoverColors? = null
@@ -114,7 +91,6 @@ private fun coverColorsOf(seed: Color): CoverColors = seed.hsl().let { (hue, sat
 
 private fun Color.hsl(): FloatArray = FloatArray(3).also { ColorUtils.colorToHSL(toArgb(), it) }
 
-/** How far apart two colours look: their distance in Oklab. */
 private fun distance(a: Color, b: Color): Float {
     val x = a.convert(ColorSpaces.Oklab)
     val y = b.convert(ColorSpaces.Oklab)

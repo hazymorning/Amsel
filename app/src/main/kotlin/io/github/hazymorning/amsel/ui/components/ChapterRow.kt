@@ -8,7 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -17,29 +20,28 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import io.github.hazymorning.amsel.R
+import io.github.hazymorning.amsel.data.SECOND_MS
+import io.github.hazymorning.amsel.data.wholeSeconds
+import io.github.hazymorning.amsel.playback.ChapterNavigation
 import io.github.hazymorning.amsel.ui.model.ChapterUi
-import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.tabular
 
-/** [left]: seconds left in the current chapter, shown in place of its length. */
 @Composable
 fun ChapterRow(
     chapter: ChapterUi,
     current: Boolean,
     playing: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** [numberLeadWidth] of the last chapter, so all numbers share one column. */
-    leadWidth: Dp = Sizes.Lead,
-    left: Int? = null,
-    heard: Boolean = false,
+    leadWidth: Dp,
+    left: Int?,
+    heard: Boolean,
 ) {
     val type = MaterialTheme.typography
-    val length = left?.let { stringResource(R.string.spoken_chapter_left, formatDuration(it)) }
+    val length = left?.let { stringResource(R.string.time_left, formatDuration(it)) }
         ?: formatDuration(chapter.durationSec)
     ListRow(
         title = chapterTitle(chapter),
-        modifier = modifier.then(if (current) Modifier.semantics { selected = true } else Modifier),
+        modifier = Modifier.then(if (current) Modifier.semantics { selected = true } else Modifier),
         lead = RowLead.Glyph,
         playing = playing,
         quiet = heard,
@@ -59,39 +61,46 @@ fun ChapterRow(
     )
 }
 
-/**
- * [current] and [left] are read inside the items, so the list is not rebuilt each second while a
- * book plays; only the current row reads [left].
- */
+/** Null while nothing says how far the listener is: then no chapter is the current one. */
+@Stable
+class ChapterProgress(val chapters: List<ChapterUi>, private val positionMs: () -> Long?) {
+    private val starts = chapters.map { it.startMs }
+
+    val current: Int by derivedStateOf { positionMs()?.let { ChapterNavigation.indexAt(starts, it) } ?: -1 }
+
+    val leftSec: Int? by derivedStateOf {
+        val position = positionMs()
+        if (position == null) null else chapters.getOrNull(current)?.let { (it.endMs - position).wholeSeconds() }
+    }
+}
+
 fun LazyListScope.chapterRows(
-    chapters: List<ChapterUi>,
-    current: () -> Int,
+    progress: ChapterProgress,
     playing: Boolean,
-    left: () -> Int?,
     leadWidth: Dp,
     onClick: (ChapterUi) -> Unit,
 ) {
-    itemsIndexed(chapters, key = { i, _ -> "chapter_$i" }, contentType = { _, _ -> "chapter" }) { i, chapter ->
-        val at = current()
+    itemsIndexed(progress.chapters, key = { i, _ -> "chapter_$i" }, contentType = { _, _ -> "chapter" }) { i, chapter ->
+        val current = i == progress.current
         ChapterRow(
             chapter,
-            current = i == at,
-            playing = i == at && playing,
+            current = current,
+            playing = current && playing,
             onClick = { onClick(chapter) },
             leadWidth = leadWidth,
-            left = if (i == at) left() else null,
-            heard = i < at,
+            left = if (current) progress.leftSec else null,
+            heard = i < progress.current,
         )
     }
 }
 
 @Composable
 fun chapterTitle(chapter: ChapterUi): String =
-    chapter.title.ifBlank { stringResource(R.string.spoken_chapter, chapter.number) }
+    chapter.title.ifBlank { stringResource(R.string.chapter, chapter.number) }
 
 @Composable
 fun chapterLine(chapter: ChapterUi): String {
-    val number = stringResource(R.string.spoken_chapter, chapter.number)
+    val number = stringResource(R.string.chapter, chapter.number)
     return when {
         chapter.title.isBlank() -> number
         chapter.title.equals(number, ignoreCase = true) -> chapter.title
@@ -99,10 +108,6 @@ fun chapterLine(chapter: ChapterUi): String {
     }
 }
 
-/**
- * SystemClock.elapsedRealtime, updated once a second while [running]: enough for chapter marks and
- * time left, without recomposing every frame. Driven by the frame clock, which Compose tests pause.
- */
 @Composable
 fun rememberListeningClock(running: Boolean): State<Long> {
     val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -111,10 +116,8 @@ fun rememberListeningClock(running: Boolean): State<Long> {
         while (running) {
             withInfiniteAnimationFrameMillis { }
             val at = SystemClock.elapsedRealtime()
-            if (at / TICK_MS != now.longValue / TICK_MS) now.longValue = at
+            if (at / SECOND_MS != now.longValue / SECOND_MS) now.longValue = at
         }
     }
     return now
 }
-
-private const val TICK_MS = 1000L

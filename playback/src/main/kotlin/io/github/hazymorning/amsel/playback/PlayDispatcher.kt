@@ -6,17 +6,16 @@ import io.github.hazymorning.amsel.api.NothingToMixException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.Schema
 import io.github.hazymorning.amsel.api.endlessMixSeed
+import io.github.hazymorning.amsel.api.failureOf
+import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.api.playEndlessMix
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
+import io.github.hazymorning.amsel.data.inSeconds
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,50 +30,43 @@ data class PlayRequest(
     /** Only shown while the server starts playback, for feedback at once; never sent. */
     val title: String? = null,
     /**
-     * Sent only once This phone's Sendspin client has joined (the server forgets a disconnected
-     * phone), with its local hold released, or the phone would pause the stream it is sent.
+     * Sent only once This phone has joined, as the server forgets a disconnected phone, and with its local hold
+     * released, or the phone would pause the stream it is sent.
      */
     val onPhone: Boolean = false,
     /**
-     * Where a book started at a chapter begins; without a [startItem] leading there, the book is
-     * started and then sought there.
+     * Where a book started at a chapter begins; without a [startItem] leading there, the book is started and then
+     * sought there.
      */
     val startPositionMs: Long? = null,
 )
 
-/** [sinceMs] on the elapsedRealtime clock. */
 data class PendingPlay(val request: PlayRequest, val sinceMs: Long)
 
 /**
- * The server answers `play_media` only once playback starts, which can take tens of seconds, so plays
- * run in an app-wide scope, one per speaker: an identical request meanwhile is a double tap. Of the
- * plays waiting only the latest is kept; every Play next and Add to Up next is kept, in order.
+ * The server answers `play_media` only once playback starts, which can take tens of seconds, so plays run one per
+ * speaker: an identical request meanwhile is a double tap. Of the plays waiting only the latest is kept; every Play
+ * next and Add to Up next is kept, in order.
  */
 class PlayDispatcher(
     private val api: MaApi,
     private val phone: LocalOutput,
     private val scope: CoroutineScope,
-    private val seeks: SeekTracker = SeekTracker.None,
-    private val seekIn: (queueId: String, place: ItemPosition) -> Unit = { _, _ -> },
+    private val seeks: SeekTracker,
+    private val seekIn: (queueId: String, place: ItemPosition) -> Unit,
     /** Called for every play that starts playback, a dropped double tap too. */
-    private val starting: (queueId: String) -> Unit = {},
-    /**
-     * Called once the server has songs for a mix on This phone: a download playing there gives way
-     * only then, not for a mix that comes to nothing.
-     */
-    private val phoneMixStarts: () -> Unit = {},
+    private val starting: (queueId: String) -> Unit,
+    /** A download playing on This phone gives way only once the server has songs for the mix. */
+    private val phoneMixStarts: () -> Unit,
+    private val onFailed: (CommandFailure) -> Unit,
     private val elapsedRealtime: () -> Long,
 ) {
     private val running = mutableMapOf<String, PlayRequest>()
     private val waiting = mutableMapOf<String, ArrayDeque<PlayRequest>>()
     private val _pending = MutableStateFlow<Map<String, PendingPlay>>(emptyMap())
-    private val _failures =
-        MutableSharedFlow<CommandFailure>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Per speaker, the latest play that starts playback, running or waiting; never Add or Next. */
     val pending: StateFlow<Map<String, PendingPlay>> = _pending.asStateFlow()
-
-    val failures: SharedFlow<CommandFailure> = _failures.asSharedFlow()
 
     fun play(request: PlayRequest) {
         if (request.starts) starting(request.queueId)
@@ -93,38 +85,28 @@ class PlayDispatcher(
         publish(request.queueId)
         scope.launch {
             val error = try {
-                val queueId = if (request.onPhone) {
-                    phone.awaitConnected().also { phone.hold(false) }
-                } else {
-                    request.queueId
-                }
-                val landsAt = request.startPositionMs
-                val uri = request.uris.singleOrNull()
-                when {
-                    landsAt == null || uri == null -> request.send(queueId)
-
-                    request.startItem != null ->
-                        seeks.trackSeek(queueId, ItemPosition(uri, landsAt / MS_PER_SECOND)) { request.send(queueId) }
-
-                    else -> {
-                        request.send(queueId)
-                        // Into the chapter's first second, and never 0, which the server takes as "resume".
-                        val seconds = ceil(landsAt / MS_PER_SECOND).coerceAtLeast(1.0)
-                        seekIn(queueId, ItemPosition(uri, seconds))
-                    }
-                }
-                null
-            } catch (e: MaException) {
-                e
-            } catch (e: PhoneNotReadyException) {
-                e
-            } catch (e: NothingToMixException) {
-                e
+                failureOf { request.startOnServer() }
             } finally {
                 finish(request.queueId)
             }
-            // Reported after finish(), so a Retry is a new play, not a double tap of this one.
             if (error != null) fail(request, error)
+        }
+    }
+
+    private suspend fun PlayRequest.startOnServer() {
+        val queueId = if (onPhone) phone.awaitConnected().also { phone.hold(false) } else queueId
+        val uri = uris.singleOrNull()
+        when {
+            startPositionMs == null || uri == null -> send(queueId)
+
+            startItem != null ->
+                seeks.trackSeek(queueId, ItemPosition(uri, startPositionMs.inSeconds())) { send(queueId) }
+
+            else -> {
+                send(queueId)
+                // Into the chapter's first second, and never 0, which the server takes as "resume".
+                seekIn(queueId, ItemPosition(uri, ceil(startPositionMs.inSeconds()).coerceAtLeast(1.0)))
+            }
         }
     }
 
@@ -141,10 +123,10 @@ class PlayDispatcher(
         api.playMedia(queueId, uris, option, startItem, shuffle)
     }
 
-    private fun fail(request: PlayRequest, error: Exception) {
+    private fun fail(request: PlayRequest, error: MaException) {
         // Retried, a mix of nothing fails the same way.
         val retry = { play(request) }.takeIf { error !is NothingToMixException }
-        _failures.tryEmit(CommandFailure(request.queueId, error, play = true, retry = retry))
+        onFailed(CommandFailure(request.queueId, error, play = true, retry = retry))
     }
 
     private fun finish(queueId: String) = synchronized(this) {
@@ -170,21 +152,16 @@ class PlayDispatcher(
 private val PlayRequest.starts: Boolean get() = option == QueueOption.Replace
 
 /**
- * Before Schema.ITEM_OWNER the next play_media makes a queue the caller's, and a book or an episode still playing
- * there counts its last minutes for them: paused, and reported so, they count for its listener. See
- * docs/API-NOTES.md, "Queue owner".
+ * Before Schema.ITEM_OWNER the next play_media makes a queue the caller's, and a book still playing there counts its
+ * last minutes for them: paused, they count for its listener.
  */
 suspend fun SeekTracker.pauseSpokenWord(api: MaApi, queueId: String) {
     if (spokenPlace(queueId) == null || currentItemStatus(queueId)?.playing != true) return
-    try {
+    orNullOnFailure {
         if (api.schema() >= Schema.ITEM_OWNER) return
         api.pause(queueId)
         withTimeoutOrNull(PAUSE_REPORT_WAIT_MS) { awaitPaused(queueId) }
-    } catch (e: MaException) {
-        // What follows goes ahead.
     }
 }
 
 private const val PAUSE_REPORT_WAIT_MS = 5_000L
-
-private const val MS_PER_SECOND = 1000.0

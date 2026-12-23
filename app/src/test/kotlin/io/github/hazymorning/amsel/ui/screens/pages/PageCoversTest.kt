@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -32,11 +33,11 @@ class PageCoversTest {
 
     @Test fun `a playlist without a picture wears the index's covers, also once the server answers`() = runTest {
         val source = FakePageSource().apply {
-            rows.value = row(MIX, "playlist", "Amsel Mix").copy(albumCovers = "i1\ni2\ni3\ni4")
+            rows.value = row(MIX, "playlist", "Amsel Mix").copy(albumCovers = listOf("i1", "i2", "i3", "i4"))
             item = one("music_playlists_get")
             tracks = songs
         }
-        val art = watch(playlist(source)).value.playlist?.art
+        val art = watch(playlist(source)).value.playlist?.media?.art
         assertEquals(listOf("i1", "i2", "i3", "i4").map { "$IMAGES/$it" }, art?.quarters?.map { it.base })
     }
 
@@ -45,19 +46,19 @@ class PageCoversTest {
             item = one("music_playlists_get")
             tracks = songs
         }
-        val art = watch(playlist(source)).value.playlist?.art
+        val art = watch(playlist(source)).value.playlist?.media?.art
         val covers = songs.mapNotNull { it.album?.cover?.proxyId }.distinct().take(4)
         assertEquals(covers.map { "$IMAGES/$it" }, art?.quarters?.map { it.base })
     }
 
     @Test fun `an album without a picture wears its artist's from the index, also once the server answers`() = runTest {
         val source = FakePageSource().apply {
-            rows.value = row(ALBUM, "album", "First Light").copy(albumCovers = "aurora")
+            rows.value = row(ALBUM, "album", "First Light").copy(albumCovers = listOf("aurora"))
             item = one("music_albums_get").copy(metadata = null, image = null)
             tracks = list("music_albums_album_tracks")
         }
         val state = watch(AlbumViewModel(ALBUM, source, drawn, playing, messages).state)
-        assertEquals("$IMAGES/aurora", state.value.album?.art?.base)
+        assertEquals("$IMAGES/aurora", state.value.album?.media?.art?.base)
     }
 
     @Test fun `an artist's albums without a picture wear the index's covers`() = runTest {
@@ -69,7 +70,7 @@ class PageCoversTest {
             albums = bare
             covers = mapOf(SECOND_WIND to listOf("aurora"))
         }
-        val shown = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages).state).value.albums
+        val shown = watch(ArtistViewModel(ARTIST, source, drawn, playing, messages, flowOf(false)).state).value.albums
         assertEquals("$IMAGES/aurora", shown.single { it.key == SECOND_WIND }.art?.base)
         assertEquals(listOf(SECOND_WIND), source.askedCovers)
     }

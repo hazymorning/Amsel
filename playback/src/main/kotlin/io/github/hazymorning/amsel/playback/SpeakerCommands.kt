@@ -1,23 +1,18 @@
 package io.github.hazymorning.amsel.playback
 
-import androidx.annotation.StringRes
 import io.github.hazymorning.amsel.api.MaApi
-import io.github.hazymorning.amsel.api.MaCommandException
-import io.github.hazymorning.amsel.api.NothingToMixException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SeekTracker
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Each returns once the server replied; [seek] returns at once, [playMedia] once the play is handed to
- * the PlayDispatcher. The server restarts the track on [previous] after 5 s. The volume commands are
- * the group ones: a sync leader moves its whole group, a lone speaker its own volume.
+ * The server restarts the track on [previous] after 5 s. The volume commands are the group ones: a sync leader moves
+ * its whole group, a lone speaker its own volume.
  */
 interface SpeakerCommands {
     suspend fun play(playerId: String)
@@ -26,10 +21,7 @@ interface SpeakerCommands {
     suspend fun next(playerId: String)
     suspend fun previous(playerId: String)
 
-    /**
-     * Returns at once: the place shows at once and the command follows ([SeekController]). [step] for a
-     * skip by seconds or a chapter step, which more may follow.
-     */
+    /** [step] for a skip by seconds or a chapter step, which more may follow. */
     fun seek(playerId: String, positionSeconds: Int, step: Boolean = false)
     suspend fun playIndex(playerId: String, queueItemId: String)
     suspend fun setVolume(playerId: String, level: Int)
@@ -40,49 +32,15 @@ interface SpeakerCommands {
     suspend fun playMedia(request: PlayRequest)
 
     /**
-     * Playback is starting by other means (a play from a list, music moved there), or was asked again:
-     * nothing is sent, and a pause waiting for a start is dropped.
+     * Playback is starting by other means (a play from a list, music moved there), or was asked again: a pause waiting
+     * for a start is dropped.
      */
-    fun starting(playerId: String) = Unit
-}
-
-class CommandFailure(
-    val playerId: String,
-    val error: Throwable,
-    val play: Boolean = false,
-    /** Null where a retry would fail the same way. */
-    val retry: (() -> Unit)?,
-) {
-    /** May hold the speaker's name as `%1$s`. */
-    @get:StringRes
-    val text: Int get() = failureText(error, play)
-}
-
-/** [play] for a `play_media` that did not start. */
-@StringRes
-fun failureText(error: Throwable, play: Boolean = false): Int = when {
-    error is PhoneNotReadyException && error.refused -> R.string.error_phone_refused
-    error is PhoneNotReadyException -> R.string.error_phone_not_ready
-    error is NothingToMixException -> R.string.error_nothing_to_mix
-    error !is MaCommandException -> R.string.error_not_connected
-    error.isSpeakerUnresponsive -> R.string.error_speaker_unavailable
-    error.isPermissionError -> R.string.error_not_allowed
-    error.isBusy -> R.string.error_speaker_busy
-    error.isNotFound -> R.string.error_not_found
-    play -> R.string.error_play_failed
-    else -> R.string.error_generic
+    fun starting(playerId: String)
 }
 
 /**
- * [stopped]: the Sendspin client stopped for good, and only a new connection changes that. [refused]:
- * the server turned it away (unpaired, not authorized, an incompatible protocol).
- */
-class PhoneNotReadyException(val refused: Boolean = false, val stopped: Boolean = refused) :
-    Exception("This phone has not joined the server")
-
-/**
- * Each command [wake]s the session first: one from the notification, a headset or the car may come
- * after the socket's idle close, and nothing else would reopen it.
+ * Each command [wake]s the session first: one from the notification, a headset or the car may come after the socket's
+ * idle close.
  */
 class MaSpeakerCommands(
     private val api: MaApi,
@@ -92,8 +50,6 @@ class MaSpeakerCommands(
     private val seekDispatcher: SeekDispatcher,
     private val scope: CoroutineScope,
 ) : SpeakerCommands {
-    val failures: SharedFlow<CommandFailure> get() = seekDispatcher.failures
-
     override suspend fun play(playerId: String) = controller(playerId).play { awake { api.play(playerId) } }
 
     override suspend fun pause(playerId: String) = sendPauseOrStop(playerId) { api.pause(playerId) }
@@ -101,8 +57,8 @@ class MaSpeakerCommands(
     override suspend fun stop(playerId: String) = sendPauseOrStop(playerId) { api.stop(playerId) }
 
     /**
-     * The server overruns a pause asked while it starts a play ([SeekController]): the controller is told
-     * here of a `play_media` on its way or a start the server reports, and pauses again after it.
+     * The server overruns a pause asked while it starts a play: the controller is told here of a `play_media` on its
+     * way or a start the server reports, and pauses again after it.
      */
     private suspend fun sendPauseOrStop(playerId: String, command: suspend () -> Unit) {
         val controller = controller(playerId)
@@ -144,7 +100,7 @@ class MaSpeakerCommands(
     override suspend fun setRepeat(playerId: String, mode: RepeatMode) = awake { api.setRepeat(playerId, mode) }
 
     override suspend fun playMedia(request: PlayRequest) {
-        if (request.option == QueueOption.Replace) controller(request.queueId).dropped()
+        if (request.option == QueueOption.Replace) controller(request.queueId).dropWaiting()
         awake { dispatcher.play(request) }
     }
 

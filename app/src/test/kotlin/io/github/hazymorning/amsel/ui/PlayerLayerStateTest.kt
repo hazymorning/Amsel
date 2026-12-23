@@ -116,7 +116,6 @@ class PlayerLayerStateTest {
     @Test fun turningBackAnswersAtOnce() {
         start(open = true)
         compose.runOnIdle {
-            // The drag up past open is clamped, so the way back down starts at once.
             layer.dragBy(deltaPx = -300f)
             layer.dragBy(deltaPx = 100f)
         }
@@ -163,12 +162,10 @@ class PlayerLayerStateTest {
         assertEquals(250f, taken.y)
         assertEquals(0.75f, layer.fraction, 0.001f)
 
-        // Back up, the layer takes the scroll before the list does, but only as far as open.
         val lifted = compose.runOnIdle { scroll.onPreScroll(Offset(0f, -400f), NestedScrollSource.UserInput) }
         assertEquals(-250f, lifted.y, 0.5f)
         assertEquals(1f, layer.fraction)
 
-        // The list's own fling (SideEffect) never moves the layer.
         val flung = compose.runOnIdle {
             scroll.onPostScroll(Offset.Zero, Offset(0f, 250f), NestedScrollSource.SideEffect)
         }

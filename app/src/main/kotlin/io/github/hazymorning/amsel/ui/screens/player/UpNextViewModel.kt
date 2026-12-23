@@ -1,15 +1,12 @@
 package io.github.hazymorning.amsel.ui.screens.player
 
-import androidx.annotation.StringRes
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaCommandException
-import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.MaException
-import io.github.hazymorning.amsel.api.PlayerQueue
 import io.github.hazymorning.amsel.api.QueueItem
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.app.MessageController
 import io.github.hazymorning.amsel.app.UpNextEdit
 import io.github.hazymorning.amsel.app.retryWhileOpen
@@ -17,9 +14,9 @@ import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.SpeakerRepository
 import io.github.hazymorning.amsel.playback.RemotePlayer
 import io.github.hazymorning.amsel.playback.failureText
+import io.github.hazymorning.amsel.ui.WhileShown
 import io.github.hazymorning.amsel.ui.components.moved
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
-import io.github.hazymorning.amsel.ui.model.QueueItemUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -27,7 +24,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -45,8 +41,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Reloads when the server reports changed items and after a reconnect, as events are not replayed.
- * Taps, moves and removals show at once and run in [appScope], so closing Up next does not cancel them.
+ * Events are not replayed after a reconnect. Taps, moves and removals run in [appScope], so closing Up next does not
+ * cancel them.
  */
 class UpNextViewModel(
     private val queueId: String,
@@ -56,25 +52,20 @@ class UpNextViewModel(
     private val mapper: UiMapper,
     private val messages: MessageController,
     private val appScope: CoroutineScope,
-    /** Runs before a tapped song starts; on This phone it releases the session hold a pause left. */
     private val beforePlay: (queueId: String) -> Unit,
     sheetEdits: Flow<UpNextEdit>,
-    /** Queues a song again to play next, for one the server will not move. */
     private val queueNext: (uri: String) -> Unit,
 ) : ViewModel() {
     private val shown = MutableStateFlow(UpNextUiState(loading = true))
     private val sending = Mutex()
 
-    /** The row tapped to play, shown as current until the server reports it or the confirm time runs out. */
     private val tapped = MutableStateFlow<String?>(null)
     private var tapHold: Job? = null
     private var paging: Job? = null
 
-    /** Counts local changes: a load that overlaps one is stale and dropped for the next. */
     private var changes = 0
     private val reloads = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    // Their Retry is withdrawn when this screen closes.
     private val retryEarlier = retryWhileOpen(messages) { more(earlier = true) }
     private val retryLater = retryWhileOpen(messages) { more(earlier = false) }
     private val retryReload = retryWhileOpen(messages, ::reload)
@@ -88,9 +79,7 @@ class UpNextViewModel(
         }
         launch {
             combine(
-                speakers.queues.map {
-                    it[queueId]?.queue
-                }.distinctUntilChanged(),
+                speakers.queues.map { it[queueId]?.queue }.distinctUntilChanged(),
                 tapped,
                 ::Pair,
             ).collect { (queue, tap) ->
@@ -107,10 +96,9 @@ class UpNextViewModel(
             }
         }
         shown.collect { send(it) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), shown.value)
+    }.stateIn(viewModelScope, WhileShown, shown.value)
 
     fun reload() {
-        // Retry in place of the list shows loading at once, as the read may wait for the connection.
         shown.update { if (it.failure != null) it.copy(loading = true, failure = null) else it }
         reloads.tryEmit(Unit)
     }
@@ -131,7 +119,6 @@ class UpNextViewModel(
                 } catch (e: MaException) {
                     return@withLock messages.show(failureText(e), retry = retry)
                 }
-                // A reload meanwhile shows another stretch, which this page does not belong to.
                 if (shown.value.start != now.start) return@withLock
                 val queue = speakers.queues.value[queueId]?.queue
                 val rows = page.items.map { mapper.queueItem(it, queue?.currentItem?.queueItemId) }
@@ -178,7 +165,7 @@ class UpNextViewModel(
         send(undo = { it.withRow(row, at) }, retry = { remove(itemId) }) { api.deleteItem(queueId, itemId) }
     }
 
-    // A song the server will not move is queued again instead (docs/API-NOTES.md, "Queue commands").
+    // A song the server will not move is queued again instead.
     private fun playNext(itemId: String, uri: String) {
         val state = shown.value
         val from = state.items.indexOfFirst { it.id == itemId }
@@ -194,21 +181,13 @@ class UpNextViewModel(
         }
     }
 
-    // A failure undoes the shown change and says so; a refused one also reloads. Changes reach the
-    // server in order: each queues on the fair [sending] lock before this returns (undispatched), as a
-    // move or removal counts on the ones before it.
+    // A failure undoes the shown change; a refused one also reloads. Changes reach the server in order, as a move or
+    // removal counts on the ones before it.
     private fun send(undo: (UpNextUiState) -> UpNextUiState, retry: () -> Unit, change: suspend () -> Unit) {
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             sending.withLock {
-                val error = try {
-                    change()
-                    return@withLock
-                } catch (e: MaConnectionException) {
-                    e
-                } catch (e: MaCommandException) {
-                    reload()
-                    e
-                }
+                val error = failureOf { change() } ?: return@withLock
+                if (error is MaCommandException) reload()
                 tapped.value = null
                 shown.update(undo)
                 messages.show(failureText(error), retry = retry)
@@ -216,8 +195,6 @@ class UpNextViewModel(
         }
     }
 
-    // Waits behind pending changes on the lock, so the list it reads holds them. A reload reads the
-    // shown stretch again.
     private suspend fun load() = sending.withLock {
         val before = changes
         val now = shown.value
@@ -246,7 +223,7 @@ class UpNextViewModel(
         return items
     }
 
-    private fun loadFailed(error: Exception) {
+    private fun loadFailed(error: MaException) {
         if (shown.value.items.isEmpty()) {
             shown.update { it.copy(loading = false, failure = failureText(error)) }
         } else {
@@ -255,55 +232,4 @@ class UpNextViewModel(
     }
 }
 
-@Immutable
-data class UpNextUiState(
-    val items: List<QueueItemUi> = emptyList(),
-    /** Where [items] begins in the queue. */
-    val start: Int = 0,
-    /** How many items the queue holds, loaded or not. */
-    val total: Int = 0,
-    val loading: Boolean = false,
-    @StringRes val failure: Int? = null,
-    /**
-     * The first row that may move or go: the server keeps what the speaker already holds
-     * (docs/API-NOTES.md, "Queue commands").
-     */
-    val firstEditable: Int = 0,
-) {
-    val isEmpty: Boolean get() = !loading && failure == null && items.isEmpty()
-
-    val hasEarlier: Boolean get() = start > 0
-
-    val hasLater: Boolean get() = start + items.size < total
-
-    val currentIndex: Int get() = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
-}
-
-// Marks the current item ([tapped] until the server reports it); nothing up to the current or the
-// buffered item is editable.
-internal fun UpNextUiState.following(queue: PlayerQueue?, tapped: String? = null): UpNextUiState {
-    val current = tapped ?: queue?.currentItem?.queueItemId
-    val held = listOfNotNull(queue?.currentIndex, queue?.indexInBuffer).maxOrNull() ?: -1
-    return copy(
-        items = items.map { it.copy(isCurrent = it.id == current) },
-        firstEditable = (held + 1 - start).coerceAtLeast(0),
-        total = queue?.items ?: (start + items.size),
-    )
-}
-
-// Played songs the first load shows above the current one.
 private const val PLAYED_ABOVE = 50
-
-private fun UpNextUiState.withRow(row: QueueItemUi, index: Int): UpNextUiState = if (items.any {
-        it.id == row.id
-    }
-) {
-    this
-} else {
-    copy(items = items.toMutableList().apply { add(index.coerceAtMost(size), row) })
-}
-
-private fun UpNextUiState.withRowAt(id: String, index: Int): UpNextUiState {
-    val at = items.indexOfFirst { it.id == id }
-    return if (at < 0) this else copy(items = items.moved(at, index.coerceAtMost(items.lastIndex)))
-}

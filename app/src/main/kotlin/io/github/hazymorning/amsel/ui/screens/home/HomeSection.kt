@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -18,11 +15,11 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -31,84 +28,56 @@ import io.github.hazymorning.amsel.data.home.SectionOption
 import io.github.hazymorning.amsel.ui.components.ReorderState
 import io.github.hazymorning.amsel.ui.components.SearchEntry
 import io.github.hazymorning.amsel.ui.components.SectionHeader
-import io.github.hazymorning.amsel.ui.components.holdToMove
+import io.github.hazymorning.amsel.ui.components.holdToReorder
 import io.github.hazymorning.amsel.ui.components.overhang
-import io.github.hazymorning.amsel.ui.components.plus
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
-import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.model.displayName
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.spaced
 
-@Immutable
-internal data class SectionActions(
-    val onOpen: (MediaUi) -> Unit,
-    val onMore: (MediaUi) -> Unit,
-    val onSeeAll: () -> Unit,
-    val onStartEditing: () -> Unit,
-    val onWhat: () -> Unit,
-    val onHow: () -> Unit,
-    val onSectionMore: () -> Unit,
-    /** Blank restores the option's own title. */
-    val onRename: (String) -> Unit = {},
-    /** A tap on an item of a section of what is in progress. */
-    val onResume: (MediaUi) -> Unit = onOpen,
-    /** TalkBack actions; null where there is no section to move past. */
-    val onMoveUp: (() -> Unit)? = null,
-    val onMoveDown: (() -> Unit)? = null,
-    /** Pinned's item keys in their new order. */
-    val onArrange: (List<String>) -> Unit = {},
-    val onSearch: () -> Unit = {},
-    /** Refresh for TalkBack, which cannot pull, on every heading and item. */
-    val itemActions: Modifier = Modifier,
-)
-
 @Composable
 internal fun Section(
     section: SectionUi,
     first: Boolean,
-    editing: Boolean,
-    lifted: Boolean,
-    actions: SectionActions,
-    reorder: ReorderState,
-    modifier: Modifier = Modifier,
-    home: DragScrollArea? = null,
-    /** In Edit Home, its title is a field taking a new name. */
-    renaming: Boolean = false,
-    onRenaming: (Boolean) -> Unit = {},
+    actions: HomeActions,
+    itemActions: List<CustomAccessibilityAction>,
+    modifier: Modifier,
 ) {
-    val title = section.heading()
-    if (!editing) {
-        Column(modifier) {
-            // An untitled section starts 32 dp below the one before: a header's height left an empty
-            // gap, a group gap ran it into the section above.
-            if (!section.titled) {
-                if (!first) Spacer(Modifier.height(with(LocalDensity.current) { spaced(Space.S8) }))
-            } else {
-                SectionHeader(
-                    title,
-                    actions.itemActions,
-                    onSeeAll = actions.onSeeAll.takeIf { section.more },
-                    above = if (first) null else 0.dp,
-                    below = contentGap(section.layout),
-                    onLongClick = actions.onStartEditing,
-                    longClickLabel = stringResource(R.string.home_edit),
-                )
-            }
-            SectionBody(section, actions)
+    Column(modifier) {
+        if (section.titled) {
+            SectionHeader(
+                section.heading(),
+                Modifier.semantics { customActions = itemActions },
+                onSeeAll = { actions.seeAll(section) }.takeIf { section.more },
+                above = if (first) null else 0.dp,
+                below = contentGap(section.layout),
+                onLongClick = { actions.setEditing(true) },
+                longClickLabel = stringResource(R.string.home_edit),
+            )
+        } else if (!first) {
+            Spacer(Modifier.height(with(LocalDensity.current) { spaced(Space.S8) }))
         }
-        return
+        SectionBody(section, actions, actions.search, itemActions)
     }
+}
+
+@Composable
+internal fun EditedSection(
+    section: SectionUi,
+    first: Boolean,
+    actions: HomeActions,
+    reorder: ReorderState,
+    moves: List<CustomAccessibilityAction>,
+    home: DragScrollArea,
+    renaming: Boolean,
+    onRenaming: (Boolean) -> Unit,
+    onSheet: (EditSheet) -> Unit,
+    modifier: Modifier,
+) {
     val band = MaterialTheme.colorScheme.surfaceContainerLow
-    val haptics = LocalHapticFeedback.current
-    val up = stringResource(R.string.move_up)
-    val down = stringResource(R.string.move_down)
-    val moves = listOfNotNull(
-        actions.onMoveUp?.let { CustomAccessibilityAction(up, it.done()) },
-        actions.onMoveDown?.let { CustomAccessibilityAction(down, it.done()) },
-    )
+    val lifted = reorder.isLifted(section.id)
     Column(modifier) {
         if (!first) Spacer(Modifier.height(with(LocalDensity.current) { spaced(Space.SectionToHeader) }))
         Column(
@@ -117,28 +86,20 @@ internal fun Section(
                 .then(if (lifted) Modifier.clip(SectionRowShape).background(band, SectionRowShape) else Modifier)
                 .padding(vertical = Space.BandText),
         ) {
-            Column(
-                Modifier.holdToMove(
-                    enabled = !renaming,
-                    onStart = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        reorder.start(section.id)
-                    },
-                    onMove = { reorder.drag(it.y) },
-                    onEnd = reorder::end,
-                ),
-            ) {
+            Column(Modifier.holdToReorder(reorder, section.id, enabled = !renaming)) {
                 SectionTitleLine(
-                    title,
+                    section.heading(),
                     section.titled,
                     renaming,
                     onRenaming,
-                    actions.onRename,
+                    onRename = { actions.edit { setTitle(section.id, it) } },
                     moves,
-                    onMore = actions.onSectionMore,
+                    onMore = { onSheet(EditSheet.Actions) },
                 )
                 Spacer(Modifier.height(Space.Group))
-                SectionSentence(section, onWhat = actions.onWhat, onHow = actions.onHow)
+                SectionSentence(section, onOption = {
+                    onSheet(EditSheet.Option)
+                }, onLayout = { onSheet(EditSheet.Layout) })
             }
             if (section.isEmpty) {
                 Spacer(Modifier.height(Space.Sibling))
@@ -146,9 +107,14 @@ internal fun Section(
             } else {
                 Spacer(Modifier.height(contentGap(section.layout)))
                 if (section.option == SectionOption.Pinned && !section.loading) {
-                    PinArrangement(section, actions.onOpen, actions.onArrange, home)
+                    PinArrangement(
+                        section,
+                        onOpen = { actions.open(it, section.items) },
+                        onArrange = { actions.edit { arrangePins(section.id, it) } },
+                        home,
+                    )
                 } else {
-                    SectionBody(section, actions)
+                    SectionBody(section, actions, onSearch = {}, itemActions = emptyList())
                 }
             }
         }
@@ -156,23 +122,27 @@ internal fun Section(
 }
 
 @Composable
-private fun SectionBody(section: SectionUi, actions: SectionActions) {
+private fun SectionBody(
+    section: SectionUi,
+    actions: HomeActions,
+    onSearch: () -> Unit,
+    itemActions: List<CustomAccessibilityAction>,
+) {
     if (section.option == SectionOption.Search) {
-        SearchEntry(stringResource(R.string.search_placeholder), stringResource(R.string.tab_search), actions.onSearch)
+        SearchEntry(stringResource(R.string.search_placeholder), stringResource(R.string.search), onSearch)
     } else if (section.loading) {
         SectionSkeleton(section)
     } else {
         SectionContent(
             section,
-            actions.onOpen,
-            actions.onMore,
-            onResume = actions.onResume,
-            itemActions = actions.itemActions,
+            onOpen = { actions.open(it, section.items) },
+            onMore = actions.more,
+            onResume = actions.resume,
+            itemActions = itemActions,
         )
     }
 }
 
-// A tile's shape, reaching as far past the margins as a text row's band.
 private object SectionRowShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val inset = with(density) { (Keyline.Margin - Space.BandText).toPx() }

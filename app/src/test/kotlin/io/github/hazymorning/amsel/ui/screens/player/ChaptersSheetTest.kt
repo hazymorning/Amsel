@@ -21,7 +21,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A book's chapters held sideways, more than the sheet can show, the seventh playing. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w891dp-h411dp-xxhdpi")
 class ChaptersSheetTest {
@@ -29,7 +28,6 @@ class ChaptersSheetTest {
 
     private val chapters = SpokenSample.chapters
 
-    // Two up: the chapter before the playing one stands whole under the top's fade, which holds the one before it.
     @Test fun theChaptersOpenWithTheOneBeforeThePlayingChapterWhole() {
         val book = PlayerSample.book.copy(positionMs = chapters[6].startMs + 1000, isPlaying = false)
         compose.setContent {
@@ -43,7 +41,6 @@ class ChaptersSheetTest {
     }
 
     private companion object {
-        // The window less the sheet's top frame, which its handle holds.
         val SHEET = 411.dp - Space.SheetEdge
     }
 }

@@ -6,7 +6,7 @@ import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.fixture
-import java.security.GeneralSecurityException
+import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +58,6 @@ class SessionTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val prefs = PrefsStore(RuntimeEnvironment.getApplication(), scope)
         prefs.saveServer(fake.address.toString(), storedId ?: fake.serverId, "Home", "token")
-        // The preferences outlive a test: no network is checked from an earlier one.
         prefs.saveCheckedNetwork(null)
         val session = Session(prefs, plainVault, OkHttpClient(), scope, "Test", network, IDLE_MS, staleAfterMs)
         try {
@@ -232,7 +231,6 @@ class SessionTest {
             fake.server.dispatcher = home
             network.current.value = FakePhoneNetwork.CAFE
             session.awaitState { it is ConnectionState.Connected }
-            // Session sets upToDate from its own collector of the state, on another thread.
             assertTrue(withTimeout(5_000) { session.upToDate.first { it } })
         }
     }
@@ -293,7 +291,6 @@ class SessionTest {
             assertEquals(ConnectionState.Idle, session.client.state.value)
         }
 
-    /** Makes the server unreachable; returns its dispatcher, to restore it. */
     private fun leaveHome(fake: FakeMaServer): Dispatcher {
         val home = fake.server.dispatcher
         fake.server.dispatcher = Unreachable
@@ -356,7 +353,7 @@ class SessionTest {
             }
         }
         val noRoom = object : TokenCipher {
-            override fun seal(token: String) = if (token == fresh) throw GeneralSecurityException("Keystore") else token
+            override fun seal(token: String) = if (token == fresh) throw IOException("Keystore") else token
 
             override fun open(sealed: String) = sealed
         }
@@ -379,7 +376,6 @@ class SessionTest {
         }
     }
 
-    /** Only the claims are read, so the header and signature are placeholders. */
     private fun jwt(id: String, exp: Long): String {
         val claims = """{"jti":"$id","exp":$exp,"is_long_lived":true}"""
         return "h." + Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray()) + ".s"

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The cells and the text are added by WidgetDrawing. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -27,8 +26,6 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <!-- WidgetDrawing.player pads it to the cover's height, so the cover meets the frame; the text
-             is centred in it by its visible bounds. -->
         <LinearLayout
             android:id="@+id/widget_top"
             android:layout_width="match_parent"
@@ -42,7 +39,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent" />
 
-            <!-- match_parent takes what the cover leaves; a weight would nest inside the weighted row. -->
             <FrameLayout
                 android:id="@+id/widget_words_box"
                 android:layout_width="match_parent"

@@ -11,6 +11,7 @@ import android.graphics.Shader
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -18,23 +19,22 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.graphics.withClip
+import io.github.hazymorning.amsel.ui.theme.Day
 import io.github.hazymorning.amsel.ui.theme.HAIRLINE_ALPHA
 import io.github.hazymorning.amsel.ui.theme.Shapes
 import kotlin.math.roundToInt
 
-/** RemoteViews offer no continuous-corner clip, so covers are drawn into bitmaps in their shape. */
 object WidgetArt {
-    /** [source] cropped from its middle to [px] by [height], in [Shapes.cover]'s corners with the cover hairline. */
-    fun shaped(source: Bitmap, px: Int, density: Float, height: Int = px): Bitmap {
-        val out = createBitmap(px, height)
-        val path = outline(px, height, density) ?: return out
+    fun shaped(source: Bitmap, width: Int, height: Int, density: Float): Bitmap {
+        val out = createBitmap(width, height)
+        val path = outline(width, height, density) ?: return out
         val square = centerSquare(source)
-        val scale = maxOf(px, height).toFloat() / square.width
+        val scale = maxOf(width, height).toFloat() / square.width
         val shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(
                 Matrix().apply {
                     setScale(scale, scale)
-                    postTranslate((px - square.width * scale) / 2, (height - square.height * scale) / 2)
+                    postTranslate((width - square.width * scale) / 2, (height - square.height * scale) / 2)
                 },
             )
         }
@@ -43,13 +43,12 @@ object WidgetArt {
         val hairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = density
-            color = Color.argb((HAIRLINE_ALPHA * 255).toInt(), 0x19, 0x1A, 0x17)
+            color = ColorUtils.setAlphaComponent(Day.ink.toArgb(), (HAIRLINE_ALPHA * OPAQUE).toInt())
         }
         canvas.withClip(path) { drawPath(path, hairline) }
         return out
     }
 
-    /** The cover shape in white, for an ImageView tint (src_in) to colour. */
     fun blank(px: Int, density: Float): Bitmap {
         val out = createBitmap(px, px)
         val path = outline(px, px, density) ?: return out
@@ -57,10 +56,6 @@ object WidgetArt {
         return out
     }
 
-    /**
-     * [source] as Dots' cover: a grid of round dots in [ink] on a faint plate of it, in the cover's corners. Each dot
-     * is as strong as the cover is light there, or with [dark] as it is dark, in five steps; the darkest still shows.
-     */
     fun dotted(source: Bitmap, px: Int, density: Float, ink: Int, dark: Boolean): Bitmap {
         val out = createBitmap(px, px)
         val path = outline(px, px, density) ?: return out
@@ -81,20 +76,15 @@ object WidgetArt {
         return out
     }
 
-    /** Oklab lightness over a [count] by [count] grid, spread from the cover's darkest to its lightest. */
     private fun lightness(square: Bitmap, count: Int): FloatArray {
         val side = count * SAMPLES
-        val small = square.scale(side, side)
-        val pixels = IntArray(side * side)
-        small.getPixels(pixels, 0, side, 0, 0, side, side)
+        val pixels = square.scale(side, side).pixels()
         val cells = FloatArray(count * count)
         for (i in pixels.indices) {
             val cell = i / side / SAMPLES * count + i % side / SAMPLES
             cells[cell] += oklab(pixels[i])[0].toFloat() / (SAMPLES * SAMPLES)
         }
-        val sorted = cells.sorted()
-        val low = sorted[(sorted.size * EDGE).toInt()]
-        val high = sorted[(sorted.size * (1 - EDGE)).toInt()]
+        val (low, high) = cells.asList().withoutExtremes(EXTREMES)
         val range = maxOf(high - low, LEAST_RANGE)
         return FloatArray(cells.size) { ((cells[it] - low) / range).coerceIn(0f, 1f) }
     }
@@ -113,21 +103,23 @@ object WidgetArt {
     }
 }
 
-/** Dots' cover for each of Amsel's themes: dark ink by day, light at night. */
-class DottedCover(val day: Bitmap, val night: Bitmap)
+internal fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
 
-/** In dp: about Nothing's dot grids; fewer dots read as a pattern, not a picture, and more as a photo. */
+internal fun <T : Comparable<T>> List<T>.withoutExtremes(share: Double): Pair<T, T> {
+    val sorted = sorted()
+    return sorted[(size * share).toInt()] to sorted[(size * (1 - share)).toInt()]
+}
+
 private const val DOT_PITCH = 4.5f
 private const val LEAST_DOTS = 12
 private const val MOST_DOTS = 32
 
-/** A dot's width as a share of the pitch, and the strength of the darkest dot and of the plate under all. */
 private const val DOT = 0.74f
 private const val UNLIT = 0.12f
 private const val PLATE = 0.06f
 private const val STEPS = 4
 private const val SAMPLES = 4
-private const val EDGE = 0.03
+private const val EXTREMES = 0.03
 private const val LEAST_RANGE = 0.15f
 private const val HALF = 0.5f
 private const val OPAQUE = 255

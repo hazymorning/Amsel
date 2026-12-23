@@ -30,37 +30,26 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.rememberPress
 
-// Minimum title width for two columns, in ems of the title's font size (about nine letters a
-// line): a narrow phone keeps two columns, only large text drops to one.
 private const val TITLE_MIN_EMS = 4.5f
 
 internal val CardGap = Space.S2
 
 private val CardPadding = Space.S3
 
-// A custom Layout because a lazy grid cannot be measured inside a lazy column. Cards are measured
-// at the column width, never by intrinsics, which Words cannot report correctly.
 @Composable
-internal fun CardGrid(
-    count: Int,
-    modifier: Modifier = Modifier,
-    card: @Composable (index: Int, modifier: Modifier) -> Unit,
-) {
-    BoxWithConstraints(modifier.padding(horizontal = Keyline.Margin)) {
-        val columns = cardColumns(maxWidth)
-        val cell = (maxWidth - CardGap * (columns - 1)) / columns
+internal fun CardGrid(count: Int, card: @Composable (index: Int, modifier: Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.padding(horizontal = Keyline.Margin)) {
+        val (columns, cell) = cardCells(maxWidth)
         Layout({ repeat(count) { card(it, Modifier) } }) { measurables, constraints ->
             val width = cell.roundToPx()
-            val gapX = CardGap.roundToPx()
-            val gapY = CardGap.roundToPx()
+            val gap = CardGap.roundToPx()
             val rows = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }.chunked(columns)
             val heights = rows.map { row -> row.maxOf { it.height } }
-            val height = heights.sum() + gapY * (rows.size - 1).coerceAtLeast(0)
-            layout(constraints.maxWidth, height) {
+            layout(constraints.maxWidth, heights.sum() + gap * (rows.size - 1).coerceAtLeast(0)) {
                 var y = 0
                 rows.forEachIndexed { r, row ->
-                    row.forEachIndexed { c, placeable -> placeable.placeRelative(c * (width + gapX), y) }
-                    y += heights[r] + gapY
+                    row.forEachIndexed { c, placeable -> placeable.placeRelative(c * (width + gap), y) }
+                    y += heights[r] + gap
                 }
             }
         }
@@ -68,8 +57,10 @@ internal fun CardGrid(
 }
 
 @Composable
-internal fun cardColumns(width: Dp): Int =
-    cardColumns(width, with(LocalDensity.current) { MaterialTheme.typography.titleSmall.fontSize.toDp() })
+internal fun cardCells(width: Dp): Pair<Int, Dp> {
+    val columns = cardColumns(width, with(LocalDensity.current) { MaterialTheme.typography.titleSmall.fontSize.toDp() })
+    return columns to (width - CardGap * (columns - 1)) / columns
+}
 
 internal fun cardColumns(width: Dp, titleEm: Dp): Int {
     val titleRoom = (width - CardGap) / 2 - Sizes.RowArt - CardPadding * 2
@@ -77,7 +68,7 @@ internal fun cardColumns(width: Dp, titleEm: Dp): Int {
 }
 
 @Composable
-internal fun HomeCard(item: MediaUi, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun HomeCard(item: MediaUi, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modifier) {
     val style = MaterialTheme.typography.titleSmall
     Row(
         modifier

@@ -12,10 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * Shown once each, in declaration order. A new tip needs its sentence and glyph, and a call of
- * [TipController.seen] where the user does what it tells of.
- */
+/** Shown once each, in declaration order. */
 enum class Tip(val id: String) {
     EditHome("edit_home"),
 
@@ -32,10 +29,8 @@ class TipController(
     private val scope: CoroutineScope,
     private val today: () -> Long = { LocalDate.now().toEpochDay() },
 ) {
-    // Seen in this run, held until the store has it.
     private val left = MutableStateFlow(Left())
 
-    // inFront only triggers a new look, with today's date, each time the app is opened.
     val current: StateFlow<Tip?> = combine(prefs, inFront, left) { stored, _, left ->
         val day = today()
         when {
@@ -44,7 +39,6 @@ class TipController(
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Call when the tip is put away, or when the user does what it tells of, shown or not. */
     fun seen(tip: Tip) {
         if (tip.id in left.value.ids || prefs.value?.tipsSeen?.contains(tip.id) == true) return
         val restDay = today().takeIf { tip == current.value }
@@ -55,6 +49,5 @@ class TipController(
     private data class Left(val ids: Set<String> = emptySet(), val restDay: Long? = null)
 }
 
-// The Settings tip tells of Settings at Home's end, which are there only while they have no place in the bar.
 private fun Tip.applies(prefs: Prefs): Boolean =
     this != Tip.Settings || BarItem.Settings !in BarItem.of(prefs.barPlaces)

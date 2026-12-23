@@ -10,8 +10,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import io.github.hazymorning.amsel.app.GroupCandidate
 import io.github.hazymorning.amsel.sample.PlayerSample
+import io.github.hazymorning.amsel.ui.model.PlayOnUiState
+import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,10 +33,14 @@ class PlayOnUngroupTest {
     // Kitchen leads Bedroom and Living room: one row in the list, the two members in its group step.
     private val grouped = PlayerSample.speakers.filter { it.id != "living" && it.id != "bedroom" }
         .map { if (it.id == "kitchen") it.copy(others = 2) else it }
-    private val kitchensGroup = listOf(
-        GroupCandidate("bedroom", "Bedroom", isPhone = false, member = true),
-        GroupCandidate("living", "Living room", isPhone = false, member = true),
-        GroupCandidate(phone.id, "", isPhone = true, member = false),
+    private val living = SpeakerUi("living", "Living room")
+    private val kitchensGroup = PlayOnUiState(
+        grouped,
+        "kitchen",
+        kitchen,
+        choices = listOf(SpeakerUi("bedroom", "Bedroom"), living, phone),
+        members = setOf("bedroom", "living"),
+        grouped = true,
     )
 
     private fun show(content: @Composable () -> Unit) = compose.setContent {
@@ -43,8 +48,7 @@ class PlayOnUngroupTest {
     }
 
     @Test fun withNoGroupThereIsGroupForTheSpeakerInUseAndNoUngroup() {
-        val alone = listOf(GroupCandidate("living", "Living room", isPhone = false, member = false))
-        show { PlayOnSheetContent(PlayOnUiState(PlayerSample.speakers, "kitchen", kitchen, alone), onSelect = {}) }
+        show { TestPlayOn(PlayOnUiState(PlayerSample.speakers, "kitchen", kitchen, listOf(living))) }
         compose.onNodeWithText("Ungroup all").assertDoesNotExist()
         compose.onNodeWithText("Group").performClick()
         compose.onNodeWithText("Group with Kitchen").assertIsDisplayed()
@@ -53,11 +57,7 @@ class PlayOnUngroupTest {
     @Test fun aGroupTheSpeakerInUseLeadsOffersAChangeAndUngroupLetsEveryoneGo() {
         var ungrouped = 0
         show {
-            PlayOnSheetContent(
-                PlayOnUiState(grouped, "kitchen", kitchen, kitchensGroup, grouped = true),
-                onSelect = {},
-                onUngroup = { ungrouped++ },
-            )
+            TestPlayOn(kitchensGroup, onUngroup = { ungrouped++ })
         }
         compose.onNodeWithText("Change group").assertIsDisplayed()
         // Making a group is not offered while one stands.
@@ -69,9 +69,8 @@ class PlayOnUngroupTest {
     @Test fun aGroupAnotherSpeakerLeadsOpensThatLeadersGroupStep() {
         val asked = mutableListOf<Triple<String, List<String>, List<String>>>()
         show {
-            PlayOnSheetContent(
-                PlayOnUiState(grouped, phone.id, kitchen, kitchensGroup, grouped = true),
-                onSelect = {},
+            TestPlayOn(
+                kitchensGroup.copy(currentId = phone.id),
                 onGroup = { leaderId, add, remove -> asked += Triple(leaderId, add, remove) },
             )
         }
@@ -87,24 +86,22 @@ class PlayOnUngroupTest {
 
     // As from a widget's Group while Amsel still connects.
     @Test fun openedToGroupItWaitsForTheSpeakersAndOpensAtTheGroupStep() {
-        val alone = listOf(GroupCandidate("living", "Living room", isPhone = false, member = false))
         var state by mutableStateOf(PlayOnUiState(listOf(phone), phone.id, known = false))
-        show { PlayOnSheetContent(state, onSelect = {}, startGrouping = true) }
+        show { TestPlayOn(state, startGrouping = true) }
         compose.onNodeWithText("Group").assertIsDisplayed()
         compose.onNodeWithText("Play on").assertDoesNotExist()
-        state = PlayOnUiState(PlayerSample.speakers, phone.id, kitchen, alone)
+        state = PlayOnUiState(PlayerSample.speakers, phone.id, kitchen, listOf(living))
         compose.onNodeWithText("Group with Kitchen").assertIsDisplayed()
     }
 
     @Test fun aSpeakerThatCannotLeadHasNoGroupAndNoUngroup() {
-        show { PlayOnSheetContent(PlayOnUiState(PlayerSample.speakers, "kitchen"), onSelect = {}) }
+        show { TestPlayOn(PlayOnUiState(PlayerSample.speakers, "kitchen")) }
         compose.onNodeWithText("Group").assertDoesNotExist()
         compose.onNodeWithText("Ungroup all").assertDoesNotExist()
     }
 
     @Test fun groupAndUngroupAreBigButtonsUnderTheLastSpeaker() {
-        val state = PlayOnUiState(grouped, "kitchen", kitchen, kitchensGroup, grouped = true)
-        show { PlayOnSheetContent(state, onSelect = {}) }
+        show { TestPlayOn(kitchensGroup) }
         val heading = compose.onNodeWithText("Play on").getUnclippedBoundsInRoot()
         val group = compose.onNodeWithText("Change group").getUnclippedBoundsInRoot()
         val ungroup = compose.onNodeWithText("Ungroup all").getUnclippedBoundsInRoot()
@@ -116,7 +113,6 @@ class PlayOnUngroupTest {
             assertEquals(411f - 24f, button.right.value, 0.5f)
             assertTrue(button.bottom - button.top >= 48.dp)
         }
-        // "Play on", the speakers, then what to do with them.
         assertTrue(heading.bottom < first.top && last.bottom < group.top && group.bottom < ungroup.top)
     }
 }

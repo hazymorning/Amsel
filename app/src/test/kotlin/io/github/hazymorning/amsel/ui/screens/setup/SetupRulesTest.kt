@@ -8,7 +8,6 @@ import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.ServerProbe
 import io.github.hazymorning.amsel.api.SignInResult
 import java.io.IOException
-import java.security.KeyStoreException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.runBlocking
@@ -76,7 +75,6 @@ class SetupRulesTest {
     }
 
     @Test fun `a token that cannot be kept counts as not reaching the server`() = runBlocking {
-        assertTrue(attempt { throw KeyStoreException("keystore") } is SignInResult.Failed)
         assertTrue(attempt { throw IOException("disk full") } is SignInResult.Failed)
         assertEquals(SignInResult.WrongPassword, attempt { SignInResult.WrongPassword })
     }

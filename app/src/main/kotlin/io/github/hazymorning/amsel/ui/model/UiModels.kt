@@ -9,12 +9,15 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalResources
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.ImageUrls
+import io.github.hazymorning.amsel.api.Listening
 import io.github.hazymorning.amsel.api.RepeatMode
+import io.github.hazymorning.amsel.api.listening
+import io.github.hazymorning.amsel.data.wholeSeconds
 import io.github.hazymorning.amsel.playback.positionAt
 
 /**
- * [base] is a proxy URL without a size. [mosaic]: a smart playlist's grid of album covers, of which only
- * the top left corner shows. [quarters]: four album covers drawn two by two, for an item without a picture.
+ * [mosaic]: a smart playlist's grid of album covers. [quarters]: four album covers drawn two by two, for an item
+ * without a picture.
  */
 @Immutable
 data class ArtRef(val base: String, val mosaic: Boolean = false, val quarters: List<ArtRef> = emptyList()) {
@@ -22,24 +25,19 @@ data class ArtRef(val base: String, val mosaic: Boolean = false, val quarters: L
 }
 
 /** Radio, Track and Episode have no page: a tap plays them. */
-enum class MediaKind { Album, Artist, Playlist, Track, Radio, Audiobook, Podcast, Episode }
+enum class MediaKind(@StringRes val word: Int, @DrawableRes val icon: Int) {
+    Album(R.string.kind_album, R.drawable.ic_album),
+    Artist(R.string.kind_artist, R.drawable.ic_artist),
+    Playlist(R.string.kind_playlist, R.drawable.ic_playlist),
+    Track(R.string.kind_song, R.drawable.ic_track),
+    Radio(R.string.radio, R.drawable.ic_radio),
+    Audiobook(R.string.kind_audiobook, R.drawable.ic_audiobook),
+    Podcast(R.string.kind_podcast, R.drawable.ic_podcast),
+    Episode(R.string.kind_episode, R.drawable.ic_podcast),
+}
 
-/** A book or an episode, which goes on from where it was left. */
 val MediaKind.spoken: Boolean
     get() = this == MediaKind.Audiobook || this == MediaKind.Episode
-
-@get:StringRes
-val MediaKind.word: Int
-    get() = when (this) {
-        MediaKind.Album -> R.string.kind_album
-        MediaKind.Artist -> R.string.kind_artist
-        MediaKind.Playlist -> R.string.kind_playlist
-        MediaKind.Track -> R.string.kind_song
-        MediaKind.Radio -> R.string.radio
-        MediaKind.Audiobook -> R.string.kind_audiobook
-        MediaKind.Podcast -> R.string.kind_podcast
-        MediaKind.Episode -> R.string.kind_episode
-    }
 
 /** [key] is the item's uri. */
 @Immutable
@@ -50,13 +48,8 @@ data class MediaUi(
     val subtitle: String? = null,
     val art: ArtRef? = null,
     val favorite: Boolean = false,
-    /** 0 to 1, for a book or episode started. */
-    val progress: Float? = null,
-    val remainingSec: Int? = null,
     val resumeMs: Long? = null,
-    /** A book's or episode's length. */
     val durationSec: Int? = null,
-    /** An episode's podcast. */
     val parentKey: String? = null,
     val fullyPlayed: Boolean = false,
     /** An album's first artist, or a book's author. */
@@ -65,9 +58,10 @@ data class MediaUi(
     val downloadable: Boolean = false,
     /** A playlist the server fills anew each time it plays: already a mix, so no endless mix is made of it. */
     val dynamic: Boolean = false,
-)
+) {
+    val listened: Listening? get() = listening(durationSec, resumeMs, fullyPlayed)
+}
 
-/** One row with a second line gives the whole list two lines, so the rows stay alike. */
 fun List<MediaUi>.twoLines(): Boolean = any { !it.subtitle.isNullOrBlank() }
 
 @Composable
@@ -75,15 +69,15 @@ fun List<MediaUi>.twoLines(): Boolean = any { !it.subtitle.isNullOrBlank() }
 fun MediaUi.secondLine(): String = subtitle?.takeIf { it.isNotBlank() } ?: LocalResources.current.getString(kind.word)
 
 /**
- * [number] counts from 1 as the list shows it; [position] is the `start_item` that starts the item
- * here (it may count from 0), null when none does.
+ * [number] counts from 1 as the list shows it; [position] is the `start_item` that starts the item here, null when none
+ * does.
  */
 @Immutable
 data class ChapterUi(val number: Int, val title: String, val startMs: Long, val endMs: Long, val position: String?) {
-    val durationSec: Int get() = ((endMs - startMs).coerceAtLeast(0) / 1000).toInt()
+    val durationSec: Int get() = (endMs - startMs).wholeSeconds()
 }
 
-/** [newEpisodes]: the server keeps a newest-episodes row, 2.11 on; see docs/API-NOTES.md, "Audiobooks and podcasts". */
+/** [newEpisodes]: the server keeps a newest-episodes row, 2.11 on. */
 @Immutable
 data class SpokenWord(val books: Boolean = false, val podcasts: Boolean = false, val newEpisodes: Boolean = false)
 
@@ -111,13 +105,11 @@ data class SpeakerUi(
     val artist: String? = null,
     val isPlaying: Boolean = false,
     val available: Boolean = true,
-    /** The speakers playing in a group with it, itself not counted. */
     val others: Int = 0,
     /** 0 to 100; null for This phone and for a speaker without volume control. */
     val volume: Int? = null,
 )
 
-/** A grouped speaker keeps the speaker glyph and is named "Kitchen +2"; the link glyph is Group's alone. */
 @get:DrawableRes
 val SpeakerUi.glyph: Int
     get() = if (isPhone) R.drawable.ic_phone else R.drawable.ic_speaker
@@ -136,7 +128,6 @@ data class NowPlayingUi(
     val album: String? = null,
     val art: ArtRef? = null,
     val durationMs: Long = 0,
-    /** At [positionAtMs], a SystemClock.elapsedRealtime time; the UI extrapolates while it [runs]. */
     val positionMs: Long = 0,
     val positionAtMs: Long = 0,
     val isPlaying: Boolean = false,
@@ -146,26 +137,21 @@ data class NowPlayingUi(
     val canSkip: Boolean = true,
     val canSeek: Boolean = true,
     val shuffle: Boolean = false,
-    /** A mix the server keeps filling always shuffles, so it is false there; see docs/API-NOTES.md, "is_dynamic". */
+    /** A mix the server keeps filling always shuffles, so it is false there. */
     val canShuffle: Boolean = true,
     val repeat: RepeatMode = RepeatMode.Off,
     val speaker: SpeakerUi,
-    /** 0..100, or null when the speaker has no volume control. */
     val volume: Int? = null,
     val albumKey: String? = null,
     val artistKey: String? = null,
-    /** Null until the server names what plays. */
     val key: String? = null,
-    /** [MediaKind.Track], [MediaKind.Radio], [MediaKind.Audiobook] or [MediaKind.Episode]. */
     val kind: MediaKind = MediaKind.Track,
     val favorite: Boolean = false,
     /** The playback speed set in Music Assistant, at which the position moves. */
     val speed: Float = 1f,
     val chapters: List<ChapterUi> = emptyList(),
-    /** An episode's podcast. */
     val parentKey: String? = null,
     val fullyPlayed: Boolean = false,
-    /** As [MediaUi.downloadable]. */
     val downloadable: Boolean = false,
     /** The playing endless mix's seed ("Blue Hour"), blank when unnamed; null when no mix plays. */
     val mix: String? = null,
@@ -214,7 +200,6 @@ fun NowPlayingUi.sourceLine(): String? {
 @Immutable
 data class QueueItemUi(val id: String, val track: TrackUi, val isCurrent: Boolean = false)
 
-/** [nowMs] is a SystemClock.elapsedRealtime time, as [NowPlayingUi.positionAtMs]. */
 fun NowPlayingUi.positionAt(nowMs: Long): Long =
     positionAt(positionMs, positionAtMs, nowMs, runs, speed.toDouble(), durationMs)
 
@@ -224,5 +209,3 @@ fun NowPlayingUi.chapterAt(positionMs: Long): Int? =
 const val DOT_SEPARATOR = " · "
 
 enum class DownloadMark { Coming, Done }
-
-enum class ServerStatus { Connected, Connecting, Offline }

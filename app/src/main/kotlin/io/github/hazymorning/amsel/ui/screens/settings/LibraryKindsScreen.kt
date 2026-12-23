@@ -2,8 +2,6 @@ package io.github.hazymorning.amsel.ui.screens.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,10 +11,6 @@ import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.OrderedToggles
 import io.github.hazymorning.amsel.ui.screens.library.LibraryKind
-import io.github.hazymorning.amsel.ui.screens.library.icon
-import io.github.hazymorning.amsel.ui.screens.library.isHeld
-import io.github.hazymorning.amsel.ui.screens.library.label
-import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryKindsScreen(
@@ -24,21 +18,16 @@ fun LibraryKindsScreen(
     held: Set<LibraryKind>,
     onChange: (OrderedToggles<LibraryKind>) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val waits = stringResource(R.string.library_kind_waits)
     ArrangeScreen(
         title = stringResource(PlaybackR.string.library),
         hint = stringResource(R.string.library_kinds_hint),
         arrangement = kinds,
-        key = LibraryKind::id,
-        label = { stringResource(it.label) },
-        icon = { it.icon },
         fixed = null,
         fixedLine = stringResource(R.string.library_kind_last_stays),
         onChange = onChange,
         onBack = onBack,
-        modifier = modifier,
         note = { if (it in held) null else waits },
     )
 }
@@ -46,15 +35,13 @@ fun LibraryKindsScreen(
 @Composable
 fun LibraryKindsRoute(navigator: Navigator) {
     val graph = LocalContext.current.graph
-    val prefs = graph.data.prefs
-    val stored by prefs.prefs.collectAsStateWithLifecycle()
+    val prefs by graph.data.prefs.prefs.collectAsStateWithLifecycle()
     val types by graph.data.library.heldTypes.collectAsStateWithLifecycle(emptySet())
     val downloads by graph.downloading.rows.collectAsStateWithLifecycle(emptyList())
-    val scope = rememberCoroutineScope()
     LibraryKindsScreen(
-        kinds = LibraryKind.arrangement(stored?.libraryKinds),
+        kinds = LibraryKind.arrangement(prefs?.libraryKinds),
         held = LibraryKind.entries.filter { it.isHeld(types, downloads.isNotEmpty()) }.toSet(),
-        onChange = { kinds -> scope.launch { prefs.setLibraryKinds(kinds.tokens(LibraryKind::id)) } },
+        onChange = { graph.saveSetting { setLibraryKinds(it.tokens) } },
         onBack = navigator::back,
     )
 }

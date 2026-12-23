@@ -9,10 +9,6 @@ import coil3.SingletonImageLoader
 import io.github.hazymorning.amsel.ui.model.ArtRef
 import io.github.hazymorning.amsel.ui.theme.Keyline
 
-/**
- * Preloads Now Playing's cover at the size it has on most phones (window width less both margins),
- * so the sheet opens with the cover already in memory.
- */
 @Composable
 internal fun PreloadCover(art: ArtRef?) {
     val context = LocalContext.current

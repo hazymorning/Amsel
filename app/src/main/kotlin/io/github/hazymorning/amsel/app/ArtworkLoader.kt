@@ -19,7 +19,6 @@ import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// Through the app's image loader, so Media3's artwork shares its OkHttp client and cache.
 @OptIn(UnstableApi::class)
 class ArtworkLoader(private val context: Context, private val images: ImageLoader, private val scope: CoroutineScope) :
     BitmapLoader {
@@ -31,7 +30,6 @@ class ArtworkLoader(private val context: Context, private val images: ImageLoade
 
     private fun load(data: Any): ListenableFuture<Bitmap> {
         val bitmap = SettableFuture.create<Bitmap>()
-        // A notification bitmap crosses processes, which a hardware bitmap cannot.
         val request = ImageRequest.Builder(context).data(data).allowHardware(false).build()
         val job = scope.launch {
             when (val result = images.execute(request)) {

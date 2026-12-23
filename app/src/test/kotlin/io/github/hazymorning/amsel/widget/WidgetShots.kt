@@ -66,7 +66,6 @@ class WidgetShots : ScreenshotTest() {
             column = 0,
             row = 4,
         )
-        // Now Playing two and three cells wide in one row: what plays, without buttons.
         Widget(WidgetSetup(), WidgetSample.music, WidgetSample.row, column = 0, row = 6)
         Widget(WidgetSetup(), WidgetSample.music, SizeF(264f, 66f), column = 0, row = 7)
     }
@@ -85,7 +84,6 @@ class WidgetShots : ScreenshotTest() {
         Widget(pad.copy(slots = DefaultSlots), WidgetSample.music, WidgetSample.bar, column = 0, row = 6)
     }
 
-    /** The six looks one under another, each with the same cover, so only the look differs. */
     @Composable
     private fun Looks() {
         for ((i, style) in WidgetStyle.entries.withIndex()) {
@@ -93,7 +91,6 @@ class WidgetShots : ScreenshotTest() {
         }
     }
 
-    /** One look behind every form, playing and at rest. */
     @Composable
     private fun OnTheCover(style: WidgetStyle) {
         val setup = WidgetSetup(style = style)
@@ -174,7 +171,7 @@ class WidgetShots : ScreenshotTest() {
     @Composable
     private fun Widget(
         setup: WidgetSetup,
-        look: WidgetContent,
+        content: WidgetContent,
         size: SizeF,
         column: Int,
         row: Int,
@@ -182,8 +179,8 @@ class WidgetShots : ScreenshotTest() {
     ) {
         val context = LocalContext.current
         val night = MaterialTheme.colorScheme.isNight
-        val views = remember(setup, look, size, night) {
-            WidgetSample.drawn(context, setup, look, size, clearInk = !night, kind = kind)
+        val views = remember(setup, content, size, night) {
+            WidgetSample.drawn(context, setup, content, size, clearInk = !night, kind = kind)
         }
         Box(
             Modifier
@@ -201,7 +198,7 @@ class WidgetShots : ScreenshotTest() {
         val picture = remember { WidgetSample.drawn(context, setup, WidgetSample.music, WidgetSample.card) }
         val state = WidgetSetupUiState(
             setup = setup,
-            look = WidgetSample.music,
+            content = WidgetSample.music,
             picture = picture,
             size = WidgetSample.card,
             fits = 3,
@@ -212,11 +209,8 @@ class WidgetShots : ScreenshotTest() {
         WidgetSetupScreen(
             state,
             wallpaper = Wallpaper,
+            NoWidgetSetupActions,
             onSheet = {},
-            onRemove = {},
-            onReorder = {},
-            onShowWords = {},
-            onMoveWords = {},
             onDone = {},
             onBack = {},
         )
@@ -228,14 +222,12 @@ class WidgetShots : ScreenshotTest() {
         val title = stringResource(R.string.player_not_playing)
         val sheet = remember { WidgetCss.parse(OwnSheet) }
         val pictures = remember {
-            // As the controller draws them: at rest, and as it plays with every button it holds.
             val playing = WidgetContent().asPlaying(title)
             val theme = WidgetTheme(css = sheet)
-            listOf(WidgetContent(), playing).map { look ->
-                WidgetSample.drawn(context, WidgetSetup(), look, WidgetKind.NowPlaying.start, theme = theme)
+            listOf(WidgetContent(), playing).map { content ->
+                WidgetSample.drawn(context, WidgetSetup(), content, WidgetKind.NowPlaying.start, theme = theme)
             }
         }
-        // Typed, not yet applied: Apply is the one filled button.
         WidgetCssEditorScreen(
             OwnSheet,
             WidgetCssEditorUiState(sheet.problems, pictures, Wallpaper),
@@ -249,7 +241,6 @@ class WidgetShots : ScreenshotTest() {
     }
 
     private companion object {
-        /** Four cells 92 dp apart on a 411 dp phone; a widget is 12 dp smaller than its cells. */
         val Margin = 27.5.dp
         val Pitch = 92.dp
         val Top = 56.dp

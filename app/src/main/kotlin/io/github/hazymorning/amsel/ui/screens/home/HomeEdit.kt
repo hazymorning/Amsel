@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +63,6 @@ import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import kotlin.math.roundToInt
 
-// ⋯ is centred on the first line's capitals and overhangs by half a touch target, adding no height:
-// the sentence below follows the title, not the button.
 @Composable
 internal fun SectionTitleLine(
     title: String,
@@ -94,9 +91,8 @@ private fun SectionTitleField(
     onRenaming: (Boolean) -> Unit,
     onRename: (String) -> Unit,
     moves: List<CustomAccessibilityAction>,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
-    // A title Home hides is drawn faint here, where it can still be renamed.
     val ink = MaterialTheme.colorScheme.run { if (titled) onSurface else outline }
     val style = MaterialTheme.typography.titleLarge.copy(color = ink)
     if (!renaming) {
@@ -124,51 +120,36 @@ private fun SectionTitleField(
         )
         return
     }
-    var text by remember(title) { mutableStateOf(TextFieldValue(title, TextRange(title.length))) }
+    var text by remember { mutableStateOf(TextFieldValue(title, TextRange(title.length))) }
     var focused by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
-    val typed by rememberUpdatedState(text.text)
-    val named by rememberUpdatedState(title)
-    val rename by rememberUpdatedState(onRename)
-    // Focus loss and the disposal that follows it both commit; the name is sent once.
-    val sent = remember { arrayOfNulls<String>(1) }
-    val commit = { name: String ->
-        if (name.trim() != named && name != sent[0]) {
-            sent[0] = name
-            rename(name)
-        }
+    fun end() {
+        if (!ended && text.text.trim() != title) onRename(text.text)
+        ended = true
     }
-    // Leaving edit mode while typing commits the name too.
-    DisposableEffect(Unit) { onDispose { commit(typed) } }
+    DisposableEffect(Unit) { onDispose { end() } }
     LaunchedEffect(Unit) { field.requestFocus() }
     val label = stringResource(R.string.home_edit_rename)
     BasicTextField(
         text,
-        // The field wraps like the title but takes no line break: Enter on a hardware keyboard
-        // commits, as Done does.
         onValueChange = {
             val words = it.text.filterNot { c -> c == '\n' || c == '\r' }
             text = it.copy(text = words)
-            if (words.length < it.text.length) {
-                commit(words)
-                focus.clearFocus()
-            }
+            if (words.length < it.text.length) focus.clearFocus()
         },
         textStyle = style,
         maxLines = TITLE_LINES,
         cursorBrush = SolidColor(ink),
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.Sentences,
-            imeAction = ImeAction.Done,
-        ),
+        keyboardOptions = SectionNameKeyboard,
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         modifier = modifier
             .focusRequester(field)
             .semantics { contentDescription = label }
             .onFocusChanged {
                 if (focused && !it.isFocused) {
-                    commit(typed)
+                    end()
                     onRenaming(false)
                 }
                 focused = it.isFocused
@@ -178,10 +159,11 @@ private fun SectionTitleField(
     )
 }
 
+internal val SectionNameKeyboard =
+    KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
+
 private const val TITLE_LINES = 2
 
-// [capToBaseline] for the rename field. A scrolled field reports shifted baselines, so it is trimmed
-// by one line of [style] instead, which keeps its lines where the title's were.
 @Composable
 private fun Modifier.fieldCapToBaseline(style: TextStyle): Modifier {
     val measurer = rememberTextMeasurer()
@@ -195,13 +177,11 @@ private fun Modifier.fieldCapToBaseline(style: TextStyle): Modifier {
     }
 }
 
-// "Show [what ▾]" over "as [how ▾]": both words take one column, so the chips share an edge.
 @Composable
-internal fun SectionSentence(section: SectionUi, onWhat: () -> Unit, onHow: () -> Unit) {
+internal fun SectionSentence(section: SectionUi, onOption: () -> Unit, onLayout: () -> Unit) {
     val sentence = Sentence.of(stringResource(R.string.home_edit_sentence))
     val what = section.row?.name ?: stringResource(section.option.inSentence)
     val how = stringResource(section.layout.inSentence)
-    // TalkBack names the choice as its sheet does: "What to show: Pinned".
     val whatName = section.row?.name ?: stringResource(section.option.choice)
     val howName = stringResource(section.layout.label)
     val style = MaterialTheme.typography.bodyLarge
@@ -211,12 +191,11 @@ internal fun SectionSentence(section: SectionUi, onWhat: () -> Unit, onHow: () -
         verticalArrangement = Arrangement.spacedBy(Space.S3),
     ) {
         SentenceLine(sentence.before, lead) {
-            DropdownChip(what, onWhat, it, contentDescription = stringResource(R.string.home_edit_what_is, whatName))
+            DropdownChip(what, onOption, it, contentDescription = stringResource(R.string.home_edit_what_is, whatName))
         }
-        // Search has no layout to choose: it is always a field.
         if (section.option != SectionOption.Search) {
             SentenceLine(sentence.between, lead) {
-                DropdownChip(how, onHow, it, contentDescription = stringResource(R.string.home_edit_how_is, howName))
+                DropdownChip(how, onLayout, it, contentDescription = stringResource(R.string.home_edit_how_is, howName))
             }
         }
     }
@@ -232,7 +211,6 @@ private fun SentenceLine(word: String, lead: Dp, chip: @Composable (Modifier) ->
                 style = style,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                // Trimmed to its glyph bounds, so the chip alone sets the line height at any font size.
                 modifier = Modifier.capToBaseline(style).trimSideBearings(word, style),
             )
         }

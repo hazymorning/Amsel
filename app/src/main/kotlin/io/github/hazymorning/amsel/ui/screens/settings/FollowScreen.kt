@@ -1,37 +1,15 @@
 package io.github.hazymorning.amsel.ui.screens.settings
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.graph
-import io.github.hazymorning.amsel.ui.components.MaterialScreen
-import io.github.hazymorning.amsel.ui.components.PageTopBar
-import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.navigation.Navigator
-import io.github.hazymorning.amsel.ui.theme.DISABLED_ALPHA
-import io.github.hazymorning.amsel.ui.theme.Space
-import kotlinx.coroutines.launch
 
 @Immutable
 data class FollowSpeaker(val id: String, val name: String)
@@ -44,62 +22,20 @@ fun FollowScreen(
     onFollowChange: (Boolean) -> Unit,
     onSkippedChange: (Set<String>) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val scroll = rememberScrollState()
-    val haptics = LocalHapticFeedback.current
-    val followed = speakers.count { it.id !in skipped }
+    val title = stringResource(R.string.settings_follow)
+    val detail = stringResource(R.string.settings_follow_detail)
     val stays = stringResource(R.string.follow_last_stays)
-    MaterialScreen(modifier, narrow = true, bar = {
-        PageTopBar(stringResource(R.string.settings_follow), onBack)
-    }) { insets ->
-        ScrollEdges(scroll)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(insets).padding(bottom = Space.ListEnd)) {
-            PageHint(stringResource(R.string.follow_intro))
-            SettingsBlock {
-                row { shape ->
-                    ToggleRow(
-                        stringResource(R.string.settings_follow),
-                        stringResource(R.string.settings_follow_detail),
-                        on,
-                        shape,
-                        onChange = onFollowChange,
-                    )
-                }
-            }
-            if (on && speakers.isNotEmpty()) {
-                SettingsGroup(stringResource(R.string.follow_speakers), above = Space.S8) {
-                    speakers.forEach { speaker ->
-                        val followsIt = speaker.id !in skipped
-                        val last = followsIt && followed == 1
-                        row { shape ->
-                            SettingRow(
-                                speaker.name,
-                                shape,
-                                modifier = Modifier.semantics {
-                                    toggleableState = ToggleableState(followsIt)
-                                    if (last) stateDescription = stays
-                                },
-                                role = Role.Switch,
-                                onClick = {
-                                    when {
-                                        !followsIt -> {
-                                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
-                                            onSkippedChange(skipped - speaker.id)
-                                        }
-
-                                        last -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
-
-                                        else -> {
-                                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                                            onSkippedChange(skipped + speaker.id)
-                                        }
-                                    }
-                                },
-                                trailing = {
-                                    Box(Modifier.alpha(if (last) DISABLED_ALPHA else 1f)) { SettingSwitch(followsIt) }
-                                },
-                            )
+    val followed = speakers.count { it.id !in skipped }
+    SettingsPage(title, onBack, stringResource(R.string.follow_intro)) {
+        SettingsBlock { row { shape -> ToggleRow(title, on, shape, detail = detail, onChange = onFollowChange) } }
+        if (on && speakers.isNotEmpty()) {
+            SettingsGroup(stringResource(R.string.speakers), above = BetweenGroups) {
+                speakers.forEach { speaker ->
+                    val follows = speaker.id !in skipped
+                    row { shape ->
+                        ToggleRow(speaker.name, follows, shape, held = stays.takeIf { follows && followed == 1 }) {
+                            onSkippedChange(if (it) skipped - speaker.id else skipped + speaker.id)
                         }
                     }
                 }
@@ -112,10 +48,10 @@ fun FollowScreen(
 internal fun followLine(on: Boolean, speakers: List<FollowSpeaker>, skipped: Set<String>): String {
     val followed = speakers.filter { it.id !in skipped }
     return when {
-        !on -> stringResource(R.string.follow_off)
+        !on -> stringResource(R.string.off)
 
         // No speaker known yet, or the followed ones have gone and only skipped ones remain: still on.
-        followed.isEmpty() -> stringResource(R.string.follow_on)
+        followed.isEmpty() -> stringResource(R.string.on)
 
         followed.size == speakers.size -> stringResource(R.string.follow_all)
 
@@ -128,7 +64,7 @@ internal fun followLine(on: Boolean, speakers: List<FollowSpeaker>, skipped: Set
 internal fun rememberFollowSpeakers(): List<FollowSpeaker> {
     val graph = LocalContext.current.graph
     val players by graph.data.speakers.players.collectAsStateWithLifecycle()
-    val phoneId by graph.phone.playerId.collectAsStateWithLifecycle()
+    val phoneId by graph.playbackGraph.phone.playerId.collectAsStateWithLifecycle()
     return remember(players, phoneId) {
         players.values
             .filter { it.playerId != phoneId && it.copy(syncedTo = null, activeGroup = null).isShownSpeaker(phoneId) }
@@ -139,15 +75,14 @@ internal fun rememberFollowSpeakers(): List<FollowSpeaker> {
 
 @Composable
 fun FollowRoute(navigator: Navigator) {
-    val prefs = LocalContext.current.graph.data.prefs
-    val stored by prefs.prefs.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val graph = LocalContext.current.graph
+    val prefs by graph.data.prefs.prefs.collectAsStateWithLifecycle()
     FollowScreen(
-        on = stored?.followPlaying ?: false,
+        on = prefs?.followPlaying ?: false,
         speakers = rememberFollowSpeakers(),
-        skipped = stored?.followSkipped.orEmpty(),
-        onFollowChange = { on -> scope.launch { prefs.setFollowPlaying(on) } },
-        onSkippedChange = { skipped -> scope.launch { prefs.setFollowSkipped(skipped) } },
+        skipped = prefs?.followSkipped.orEmpty(),
+        onFollowChange = { graph.saveSetting { setFollowPlaying(it) } },
+        onSkippedChange = { graph.saveSetting { setFollowSkipped(it) } },
         onBack = navigator::back,
     )
 }

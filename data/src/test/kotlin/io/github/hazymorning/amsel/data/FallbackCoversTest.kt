@@ -34,24 +34,24 @@ class FallbackCoversTest {
                 album("7", "a", null, year = 2024),
             ),
         )
-        dao.coverArtists()
-        assertEquals("c2\nc6\nc1\nc5", dao.get("library://artist/a")?.albumCovers)
+        dao.coverArtists(only = null)
+        assertEquals(listOf("c2", "c6", "c1", "c5"), dao.get("library://artist/a")?.albumCovers)
     }
 
     @Test fun `an artist with a picture or without albums keeps none`() = runTest {
         dao.upsert(listOf(artist("a", picture = "own"), artist("b"), album("1", "a", "c1", year = 2000)))
-        dao.coverArtists()
+        dao.coverArtists(only = null)
         assertNull(dao.get("library://artist/a")?.albumCovers)
         assertNull(dao.get("library://artist/b")?.albumCovers)
     }
 
     @Test fun `covers follow the albums when they change, in the same transaction`() = runTest {
         dao.upsert(listOf(artist("a"), album("1", "a", "c1", year = 2000)))
-        dao.coverArtists()
+        dao.coverArtists(only = null)
         dao.replaceType("album", listOf(album("2", "a", "c2", year = 2001)))
-        assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
+        assertEquals(listOf("c2"), dao.get("library://artist/a")?.albumCovers)
         dao.replaceType("artist", listOf(artist("a")))
-        assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
+        assertEquals(listOf("c2"), dao.get("library://artist/a")?.albumCovers)
     }
 
     @Test fun `an artist second on two albums and first on none wears both covers`() = runTest {
@@ -62,8 +62,8 @@ class FallbackCoversTest {
                 album("2", "c", "c2", year = 2020, with = listOf("d", "b")),
             ),
         )
-        dao.coverArtists()
-        assertEquals("c2\nc1", dao.get("library://artist/b")?.albumCovers)
+        dao.coverArtists(only = null)
+        assertEquals(listOf("c2", "c1"), dao.get("library://artist/b")?.albumCovers)
     }
 
     @Test fun `its own albums lead, then those it shares, each newest first and compilations last`() = runTest {
@@ -77,8 +77,8 @@ class FallbackCoversTest {
                 album("5", "b", "c5", year = 2019, with = listOf("a")),
             ),
         )
-        dao.coverArtists()
-        assertEquals("c1\nc4\nc2\nc5", dao.get("library://artist/a")?.albumCovers)
+        dao.coverArtists(only = null)
+        assertEquals(listOf("c1", "c4", "c2", "c5"), dao.get("library://artist/a")?.albumCovers)
     }
 
     @Test fun `an artist whose own albums fill the four takes none it shares`() = runTest {
@@ -86,13 +86,13 @@ class FallbackCoversTest {
             listOf(artist("a"), album("9", "b", "shared", year = 2030, with = listOf("a"))) +
                 (1..4).map { album("$it", "a", "c$it", year = 2000 + it) },
         )
-        dao.coverArtists()
-        assertEquals("c4\nc3\nc2\nc1", dao.get("library://artist/a")?.albumCovers)
+        dao.coverArtists(only = null)
+        assertEquals(listOf("c4", "c3", "c2", "c1"), dao.get("library://artist/a")?.albumCovers)
     }
 
     @Test fun `the covers of many artists are looked up at once, for those that wear any`() = runTest {
         dao.upsert(listOf(artist("a"), artist("b", picture = "own"), artist("c"), album("1", "a", "c1", year = 2000)))
-        dao.coverArtists()
+        dao.coverArtists(only = null)
         val unknown = (1..1200).map { "library://artist/x$it" }
         val asked = unknown + listOf("library://artist/b", "library://artist/c", "library://artist/a")
         assertEquals(mapOf("library://artist/a" to listOf("c1")), dao.coversOf(asked))
@@ -104,13 +104,13 @@ class FallbackCoversTest {
             listOf(artist("a", picture = "pa"), album("1", "a", null, year = 2001), album("2", "a", "c2", year = 2000)),
         )
         dao.coverArtistsAndAlbums()
-        assertEquals("pa", dao.get("library://album/1")?.albumCovers)
+        assertEquals(listOf("pa"), dao.get("library://album/1")?.albumCovers)
         assertNull(dao.get("library://album/2")?.albumCovers)
         dao.replaceType("artist", listOf(artist("a", picture = "pb")))
-        assertEquals("pb", dao.get("library://album/1")?.albumCovers)
+        assertEquals(listOf("pb"), dao.get("library://album/1")?.albumCovers)
         dao.replaceType("artist", listOf(artist("a")))
         assertNull(dao.get("library://album/1")?.albumCovers)
-        assertEquals("c2", dao.get("library://artist/a")?.albumCovers)
+        assertEquals(listOf("c2"), dao.get("library://artist/a")?.albumCovers)
     }
 
     @Test fun `an album whose artist has no row or no picture wears nothing`() = runTest {
@@ -131,7 +131,7 @@ class FallbackCoversTest {
         with: List<String> = emptyList(),
     ) = entity("library://album/$id", "album", cover).copy(
         artistUri = "library://artist/$artist",
-        albumArtists = with.joinToString("\n") { "library://artist/$it" }.ifEmpty { null },
+        albumArtists = with.map { "library://artist/$it" }.ifEmpty { null },
         year = year,
         compilation = compilation,
         addedRank = id.toInt(),

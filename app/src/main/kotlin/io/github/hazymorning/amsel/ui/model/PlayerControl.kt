@@ -15,14 +15,12 @@ sealed interface PlayerControl {
 
     data object SeekForward : PlayerControl
 
-    /** Sent once, when the finger lifts from the seek bar. */
     data class Seek(val positionMs: Long) : PlayerControl
 
     data class SetShuffle(val on: Boolean) : PlayerControl
 
     data class SetRepeat(val mode: RepeatMode) : PlayerControl
 
-    /** 0..100, sent while dragging so the speaker follows the finger. */
     data class SetVolume(val volume: Int) : PlayerControl
 }
 

@@ -8,7 +8,6 @@
     <string name="licences_source">Quellcode</string>
     <string name="licences_others">Software von anderen</string>
 
-    <!-- The privacy notice; PRIVACY.md says the same. -->
     <string name="privacy">Datenschutz</string>
     <string name="privacy_music_assistant">Dein eigener Server. Amsel schickt ihm deine Anmeldung, den Namen und das Modell des Handys, was du durchstöberst, suchst und hörst und was du mit deinen Lautsprechern machst, und lädt Cover und die Musik für Dieses Handy von ihm. Liegt ein Widget auf dem Startbildschirm, fragt Amsel ihn außerdem alle 30 Minuten, was läuft.</string>
     <string name="privacy_audiobookshelf">Nur wenn du dich dort für Downloads anmeldest: deine Anmeldung, die Hörbücher und Folgen, die du herunterlädst, und wie weit du darin bist.</string>
@@ -21,7 +20,6 @@
     <string name="privacy_sign_out">Beim Abmelden</string>
     <string name="privacy_sign_out_detail">Amsel löscht deine Anmeldung, das Verzeichnis der Bibliothek, die gemerkten Seiten, zuletzt Gesuchtes, Lesezeichen, was die Widgets zeigten, Cover, deine Downloads und deine Anmeldung bei Audiobookshelf und meldet dich beim Server ab, solange er verbunden ist. Deine Einstellungen, das Layout der Startseite, die Tasten der Widgets und die Adresse des Servers bleiben fürs nächste Mal.</string>
 
-    <!-- Software by others, as NOTICE lists it, and its licence. -->
     <string name="licence_sendspin">Sendspin, aus der Music-Assistant-App</string>
     <string name="licence_commissioner">Commissioner, die Schrift</string>
     <string name="licence_phosphor">Phosphor, die Symbole</string>

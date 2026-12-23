@@ -24,7 +24,6 @@ class HomeCardsTest {
         val PHONE_411 = 411.dp - MARGINS
         val PHONE_360 = 360.dp - MARGINS
 
-        // titleSmall's font size.
         val CAPTION = 14.dp
     }
 }

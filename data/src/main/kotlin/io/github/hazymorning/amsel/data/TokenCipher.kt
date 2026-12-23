@@ -13,8 +13,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 interface TokenCipher {
+    /** Throws IOException when the phone's Keystore fails. */
     fun seal(token: String): String
 
+    /** Null when the Keystore lost its key or the text is not a sealed token: the user signs in again. */
     fun open(sealed: String): String?
 }
 
@@ -33,26 +35,31 @@ class KeystoreTokenCipher : TokenCipher {
         return generator.generateKey()
     }
 
-    override fun seal(token: String): String {
+    override fun seal(token: String): String = keystore {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val bytes = cipher.iv + cipher.doFinal(token.toByteArray())
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
-    // Null when the Keystore lost its key or the text is not a sealed token: the user signs in again.
     override fun open(sealed: String): String? = try {
-        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
-        String(cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE))
-    } catch (e: GeneralSecurityException) {
-        null
-    } catch (e: ProviderException) {
+        keystore {
+            val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
+            String(cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE))
+        }
+    } catch (e: IOException) {
         null
     } catch (e: IllegalArgumentException) {
         null
-    } catch (e: IOException) {
-        null
+    }
+
+    private inline fun <T> keystore(use: () -> T): T = try {
+        use()
+    } catch (e: GeneralSecurityException) {
+        throw IOException(e)
+    } catch (e: ProviderException) {
+        throw IOException(e)
     }
 
     private companion object {

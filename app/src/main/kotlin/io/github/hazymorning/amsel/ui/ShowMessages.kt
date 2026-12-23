@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.app.MessageAction
 import io.github.hazymorning.amsel.app.MessageController
 
 /** Retry, Update and Download stay long enough to read and decide; Undo belongs to the moment and is short. */
@@ -23,19 +22,10 @@ fun ShowMessages(messages: MessageController, host: SnackbarHostState) {
         val action = message.action
         val result = host.showSnackbar(
             text,
-            actionLabel = when (action) {
-                is MessageAction.Retry -> resources.getString(R.string.retry)
-                is MessageAction.Undo -> resources.getString(R.string.undo)
-                is MessageAction.Update -> resources.getString(R.string.update)
-                is MessageAction.Download -> resources.getString(R.string.download)
-                null -> null
-            },
-            duration = if (action is MessageAction.Undo ||
-                action == null
-            ) {
-                SnackbarDuration.Short
-            } else {
-                SnackbarDuration.Long
+            actionLabel = action?.let { resources.getString(it.label) },
+            duration = when (action?.label) {
+                null, R.string.undo -> SnackbarDuration.Short
+                else -> SnackbarDuration.Long
             },
         )
         messages.seen(message)

@@ -4,10 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- In-app updates: the package installer refuses an app without it. -->
+    <!-- For updates from inside the app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- AndroidX core adds these for receivers registered not exported below Android 13, and ContextCompat
-         throws without them: none may be (Media3's car observer registers its receiver exported). -->
     <permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />
@@ -15,7 +13,6 @@
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />
 
-    <!-- tools:targetApi: the attributes newer than minSdk are ignored by older Android versions. -->
     <application
         android:name=".AmselApp"
         android:allowBackup="false"
@@ -29,7 +26,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Amsel.Starting"
         tools:targetApi="33">
-        <!-- Compose follows a new window size itself: turning, folding or resizing keeps the activity. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
@@ -96,7 +92,7 @@
         <receiver
             android:name=".widget.AmselWidget"
             android:exported="false"
-            android:label="@string/widget_name_now_playing">
+            android:label="@string/now_playing">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

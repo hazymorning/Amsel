@@ -1,7 +1,6 @@
 package io.github.hazymorning.amsel.ui.screens.pages
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.data.downloads.DownloadState
@@ -14,33 +13,27 @@ import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 @Composable
 internal fun EpisodeRow(
     episode: EpisodeUi,
+    download: DownloadState?,
     playing: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
-    modifier: Modifier = Modifier,
-    download: DownloadState? = null,
 ) {
+    val media = episode.media
+    val parts = listOfNotNull(
+        downloadLine(download),
+        if (media.fullyPlayed) stringResource(R.string.pages_played) else null,
+        episode.date?.let { dateText(it) },
+        media.listened?.let { leftText(it.leftSec) } ?: media.durationSec?.let { lengthText(it) },
+    )
     ListRow(
-        title = episode.title,
-        subtitle = listOfNotNull(downloadLine(download), episodeLine(episode)).joinToString(DOT_SEPARATOR).ifBlank {
-            null
-        },
-        modifier = modifier,
+        title = media.title,
+        subtitle = parts.joinToString(DOT_SEPARATOR).ifEmpty { null },
         twoLines = true,
         playing = playing,
-        quiet = episode.played && !playing,
+        quiet = media.fullyPlayed && !playing,
         onClick = onClick,
         onLongClick = onMore,
     )
-}
-
-@Composable
-private fun episodeLine(episode: EpisodeUi): String? {
-    val date = episode.date?.let { dateText(it) }
-    val left = episode.remainingSec?.takeIf { !episode.played }?.let { leftText(it) }
-    val length = episode.durationSec?.let { lengthText(it) }
-    val played = stringResource(R.string.pages_played).takeIf { episode.played }
-    return listOfNotNull(played, date, left ?: length).joinToString(DOT_SEPARATOR).ifBlank { null }
 }
 
 @Composable

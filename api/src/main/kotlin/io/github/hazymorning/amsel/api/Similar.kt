@@ -9,21 +9,21 @@ public const val SIMILAR_ITEMS: Int = 25
 private val SIMILAR_TIMEOUT = 10.seconds
 
 /**
- * The library's artist where it holds one, else the music service's. `limit` is always sent and
- * never 0, which 2.10 takes for none at all. See docs/API-NOTES.md, "Similar: the request".
+ * The library's artist where it holds one, else the music service's. `limit` is always sent and never 0, which 2.10
+ * takes for none at all.
  */
 public suspend fun MaApi.similarArtists(itemId: String, provider: String): List<MediaItem> =
-    list("music/artists/similar_artists", MediaItem.serializer(), SIMILAR_TIMEOUT) {
+    items("music/artists/similar_artists", SIMILAR_TIMEOUT) {
         ids(itemId, provider)
         put("limit", SIMILAR_ITEMS)
     }
 
 /**
- * The music service's own items, also where the library holds the song, and the song itself can be
- * among them under another id ([withoutSeed]). A failing source answers an error.
+ * The music service's own items, also where the library holds the song; the song itself can be among them under another
+ * id.
  */
 public suspend fun MaApi.similarTracks(itemId: String, provider: String): List<MediaItem> =
-    list("music/tracks/similar_tracks", MediaItem.serializer(), SIMILAR_TIMEOUT) {
+    items("music/tracks/similar_tracks", SIMILAR_TIMEOUT) {
         ids(itemId, provider)
         put("limit", SIMILAR_ITEMS)
     }

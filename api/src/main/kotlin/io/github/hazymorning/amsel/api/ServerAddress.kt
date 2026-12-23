@@ -16,10 +16,7 @@ public data class ServerAddress(val baseUrl: HttpUrl) {
     public companion object {
         public const val DEFAULT_PORT: Int = 8095
 
-        /**
-         * Without a scheme a home address ([isLanHost]) gets `http://` and port 8095, any other name
-         * `https://`. A typed port is always kept.
-         */
+        /** Without a scheme a home address ([isLanHost]) gets `http://` and port 8095, any other name `https://`. */
         public fun parse(input: String): ServerAddress? {
             val trimmed = input.trim().trimEnd('/')
             if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null

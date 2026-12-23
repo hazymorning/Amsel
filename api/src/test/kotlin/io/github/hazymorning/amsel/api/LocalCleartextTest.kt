@@ -55,7 +55,6 @@ class LocalCleartextTest {
     }
 
     @Test fun `where the app's rule allows it, plain http still goes to the home network`() {
-        // Nothing listens on port 1: the connection is tried and refused by the system, not the guard.
         val nobody = requireNotNull(ServerAddress.parse("127.0.0.1:1"))
         val allowing = OkHttpClient().plainHttpOnlyWhen { true }
         val call = allowing.forUrl(nobody.baseUrl).newCall(Request.Builder().url(nobody.baseUrl).build())
@@ -65,14 +64,12 @@ class LocalCleartextTest {
 
     private fun causes(error: Throwable) = generateSequence(error) { it.cause }
 
-    /** A proxy on this device, as network settings or a PAC file give one, which the guard takes as local. */
     private object LocalProxy : ProxySelector() {
         override fun select(uri: URI) = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
 
         override fun connectFailed(uri: URI, address: SocketAddress, failure: IOException) = Unit
     }
 
-    /** OkHttp and coroutines wrap the refusal, so it is looked for along the causes. */
     private fun refused(error: Throwable) =
         generateSequence(error) { it.cause }.any { it is ConnectException && it.message == REFUSED }
 

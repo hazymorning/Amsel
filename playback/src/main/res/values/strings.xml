@@ -32,6 +32,7 @@
     <string name="error_phone_not_ready">This phone isn’t ready to play yet. Give it a moment.</string>
     <string name="error_phone_refused">Music\u00A0Assistant won’t play on this phone. Ask whoever runs it.</string>
     <string name="error_not_connected">Can’t reach Music\u00A0Assistant</string>
+    <string name="error_storage_full">There’s no space left on this phone</string>
     <string name="error_generic">Something went wrong</string>
     <string name="session_like">Like</string>
     <string name="session_unlike">Unlike</string>

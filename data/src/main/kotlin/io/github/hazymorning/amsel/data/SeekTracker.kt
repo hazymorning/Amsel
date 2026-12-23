@@ -3,16 +3,16 @@ package io.github.hazymorning.amsel.data
 import io.github.hazymorning.amsel.api.PlayerQueue
 
 data class ItemPosition(val uri: String, val seconds: Double) {
-    val positionMs: Long get() = (seconds * 1000).toLong()
+    val positionMs: Long get() = seconds.inMs()
 }
 
 /** [playing] includes about to play; [starting] while a play action runs (`play_action_in_progress`). */
 data class CurrentItemStatus(val uri: String, val playing: Boolean, val starting: Boolean = false)
 
 /**
- * Told before a command goes out, so every screen, the notification and Android Auto show the target at once:
- * until the new stream runs, the server reports the old stream's time on top of the target, or 0. A call with
- * a ticket older than the queue's latest is ignored. See docs/API-NOTES.md, "Position after a seek or a play".
+ * Told before a command goes out, so every screen, the notification and the car show the target at once: until the new
+ * stream runs, the server reports the old stream's time on top of the target, or 0. A ticket older than the queue's
+ * latest is ignored.
  */
 interface SeekTracker {
     /** Null when the queue is empty, unknown, or not its speaker's source. */
@@ -35,49 +35,22 @@ interface SeekTracker {
     /** Null where the server's own position is right. */
     fun pausedPosition(queueId: String): ItemPosition?
 
-    /** Where the book or episode on [queueId] shows now; null for anything else. */
     fun spokenPlace(queueId: String): ItemPosition?
 
     /** Returns at once when no play action runs on [queueId], else when it ends. */
     suspend fun awaitStarted(queueId: String)
 
-    /** Returns once the server reports [queueId] not playing. */
     suspend fun awaitPaused(queueId: String)
-
-    companion object {
-        val None: SeekTracker = object : SeekTracker {
-            override fun currentItemStatus(queueId: String): CurrentItemStatus? = null
-
-            override fun startSeek(queueId: String, place: ItemPosition): Long = 0
-
-            override fun sent(queueId: String, ticket: Long) = Unit
-
-            override fun answered(queueId: String, ticket: Long) = Unit
-
-            override fun failed(queueId: String, ticket: Long) = Unit
-
-            override fun setPausedPosition(queueId: String, place: ItemPosition) = Unit
-
-            override fun pausedPosition(queueId: String): ItemPosition? = null
-
-            override fun spokenPlace(queueId: String): ItemPosition? = null
-
-            override suspend fun awaitStarted(queueId: String) = Unit
-
-            override suspend fun awaitPaused(queueId: String) = Unit
-        }
-    }
 }
 
 internal sealed interface PendingSeek {
     val place: ItemPosition
 
-    /** The state to show for [reported], and this seek as it goes on, or null once it is over. */
     fun shows(queue: PlayerQueue, reported: PositionAnchor, nowMs: Long): Pair<QueueState, PendingSeek?>
 
     /**
-     * Shown at [place]; the next play is a seek there, until the queue plays or holds another item. Right after a
-     * pause the server still reports playing, so a playing report ends this only once [rested] or after [PAUSE_MS].
+     * Shown at [place]; the next play is a seek there. Right after a pause the server still reports playing, so a
+     * playing report ends this only once [rested] or after [PAUSE_MS].
      */
     data class Paused(override val place: ItemPosition, val atMs: Long, val rested: Boolean) : PendingSeek {
         /** Whether a playing report means the queue left [place]: started again, or the pause never took. */
@@ -108,11 +81,11 @@ internal sealed interface PendingSeek {
         val arriving: PositionAnchor? = null,
     ) : PendingSeek {
         /**
-         * At the target, or past it by at most the time since the command went out (at [speed], with margins):
-         * the new stream cannot have played longer, while the old stream's time the server adds on top has.
+         * At the target, or past it by at most the time since the command went out: the new stream cannot have played
+         * longer, while the old stream's time the server adds on top has.
          */
         fun fits(report: PositionAnchor, speed: Double): Boolean {
-            val since = (report.atElapsedMs - (sentAtMs ?: askedAtMs)).coerceAtLeast(0) / MS_PER_SECOND * speed
+            val since = (report.atElapsedMs - (sentAtMs ?: askedAtMs)).coerceAtLeast(0).inSeconds() * speed
             return report.seconds >= place.seconds - EARLY_S && report.seconds <= place.seconds + since + LATE_S
         }
 
@@ -120,18 +93,18 @@ internal sealed interface PendingSeek {
         fun over(nowMs: Long): Boolean = answeredAtMs != null && nowMs - answeredAtMs > WINDOW_MS
 
         /**
-         * True from [SETTLE_MS] after the answer: until then a report can be the old stream's time on top of the
-         * target, which fits where the old stream was young. See docs/API-NOTES.md, "Position after a seek or a play".
+         * Until then a report can be the old stream's time on top of the target, which fits where the old stream was
+         * young.
          */
         fun settled(nowMs: Long): Boolean = answeredAtMs != null && nowMs - answeredAtMs >= SETTLE_MS
 
         /**
-         * Holds [report] at the target until the stream reaches it: the server starts a chapter 0.5 s early,
-         * which would briefly show the chapter before. See docs/API-NOTES.md, "`start_item`".
+         * The server starts a chapter 0.5 s early, which would briefly show the chapter before: held at the target
+         * until the stream reaches it.
          */
         fun notBefore(report: PositionAnchor, speed: Double): PositionAnchor {
             if (report.seconds >= place.seconds) return report
-            val catchUpMs = ((place.seconds - report.seconds) / speed * MS_PER_SECOND).toLong()
+            val catchUpMs = ((place.seconds - report.seconds) / speed).inMs()
             return PositionAnchor(place.seconds, report.atElapsedMs + catchUpMs)
         }
 
@@ -168,6 +141,5 @@ internal sealed interface PendingSeek {
 
         // A speaker may report a little ahead of what is heard.
         const val LATE_S = 3.0
-        private const val MS_PER_SECOND = 1000.0
     }
 }

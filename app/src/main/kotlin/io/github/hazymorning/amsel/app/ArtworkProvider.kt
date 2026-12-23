@@ -16,7 +16,6 @@ import io.github.hazymorning.amsel.playback.CarArtwork
 import java.io.FileNotFoundException
 import kotlinx.coroutines.runBlocking
 
-// The car asks on a binder thread, so openFile may block; it shows a placeholder until the file is there.
 class ArtworkProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
@@ -47,8 +46,6 @@ class ArtworkProvider : ContentProvider() {
         0
 }
 
-// A JPEG, as the server sends an SVG unchanged otherwise. Always through the loader, not straight
-// from the disk cache, which keeps the server's refusals too.
 internal suspend fun carCover(
     context: Context,
     loader: ImageLoader,
@@ -57,11 +54,12 @@ internal suspend fun carCover(
 ): ParcelFileDescriptor? {
     val url = ImageUrls.sized(images.url(proxyId), CarArtwork.SIZE, format = "jpeg")
     val key = artworkKey(url)
-    val request = ImageRequest.Builder(
-        context,
-    ).data(url).diskCacheKey(key).memoryCachePolicy(CachePolicy.DISABLED).build()
+    val request = ImageRequest.Builder(context)
+        .data(url)
+        .diskCacheKey(key)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .build()
     if (loader.execute(request) !is SuccessResult) return null
-    // Opened while the snapshot is held, so an eviction cannot delete the file first.
     return loader.diskCache?.openSnapshot(key)?.use {
         ParcelFileDescriptor.open(it.data.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
     }

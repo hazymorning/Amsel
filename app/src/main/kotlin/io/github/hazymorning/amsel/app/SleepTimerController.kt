@@ -1,40 +1,35 @@
 package io.github.hazymorning.amsel.app
 
 import android.content.Context
-import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaConnectionException
-import io.github.hazymorning.amsel.api.membersOf
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.Prefs
+import io.github.hazymorning.amsel.data.SECOND_MS
+import io.github.hazymorning.amsel.data.wholeSeconds
 import io.github.hazymorning.amsel.playback.LocalPlayback
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
 import io.github.hazymorning.amsel.ui.model.positionAt
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Immutable
 sealed interface SleepMode {
@@ -51,15 +46,15 @@ sealed interface SleepMode {
 @Immutable
 data class SleepTimerState(val mode: SleepMode?, val endsAtMs: Long?) {
     /** As it goes on elsewhere: its mode and seconds left, null while it waits; nothing once it has run out. */
-    internal fun carried(nowMs: Long): Pair<SleepMode, Int?>? {
-        val left = endsAtMs?.let { ((it - nowMs) / 1000).toInt() } ?: return mode?.let { it to null }
-        if (left <= 0) return null
+    internal fun remaining(nowMs: Long): Pair<SleepMode, Int?>? {
+        val left = endsAtMs?.let { (it - nowMs).wholeSeconds() } ?: return mode?.let { it to null }
+        if (left == 0) return null
         return (mode ?: SleepMode.Minutes((left + 59) / 60)) to left
     }
 }
 
-// Kept by the server where it has them, so they stop the music with the phone asleep or the app gone;
-// otherwise this phone pauses the speaker while the app runs (docs/API-NOTES.md, "Player commands").
+// Kept by the server where it has them, so they stop the music with the phone asleep or the app gone; otherwise this
+// phone pauses the speaker while the app runs.
 class SleepTimerController(
     context: Context,
     private val data: DataGraph,
@@ -68,84 +63,73 @@ class SleepTimerController(
     private val messages: MessageController,
     private val scope: CoroutineScope,
 ) {
-    private val mine = MutableStateFlow<Map<String, SleepTimerState>>(emptyMap())
-    private val followers = ConcurrentHashMap<String, Job>()
+    private class Timer(val state: SleepTimerState) {
+        val setAtMs = System.currentTimeMillis()
+        var countdown: Job? = null
 
-    private val serverBacked = ConcurrentHashMap.newKeySet<String>()
+        @Volatile var onServer = false
+    }
 
-    // The server's report may lag a moment behind a timer set here.
-    private val setAt = ConcurrentHashMap<String, Long>()
-
-    private val started = AtomicBoolean(false)
+    private val sensors = context.getSystemService(SensorManager::class.java)
+    private val mine = MutableStateFlow<Map<String, Timer>>(emptyMap())
 
     val timers: StateFlow<Map<String, SleepTimerState>> =
-        combine(mine, data.speakers.players) { local, players ->
+        combine(mine, data.speakers.players) { mine, players ->
             val server = players.mapNotNull { (id, player) ->
                 player.sleepTimerExpiresAt?.let { id to SleepTimerState(null, data.speakers.phoneMillis(it)) }
             }.toMap()
-            server + local
+            server + mine.mapValues { it.value.state }
         }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    private val sensors = context.getSystemService(SensorManager::class.java)
-    private var listening = false
-    private val shake = ShakeListener { onShake() }
-
     fun start() {
-        if (!started.compareAndSet(false, true)) return
         scope.launch {
             // A timer the server ended, or one cleared elsewhere, ends here too.
             data.speakers.players.collect { players ->
                 val now = System.currentTimeMillis()
                 mine.value.forEach { (id, timer) ->
-                    val recent = now - (setAt[id] ?: 0L) < SERVER_LAG_MS
-                    val gone = players[id]?.sleepTimerExpiresAt == null
-                    val before = timer.endsAtMs != null && now < timer.endsAtMs - SERVER_LAG_MS
-                    if (gone && !recent && before && id in serverBacked) drop(id)
+                    val endsAt = timer.state.endsAtMs ?: return@forEach
+                    val reported = now in timer.setAtMs + SERVER_LAG_MS..<endsAt - SERVER_LAG_MS
+                    if (timer.onServer && reported && players[id]?.sleepTimerExpiresAt == null) replace(id, null)
                 }
             }
         }
         scope.launch {
-            combine(
-                mine.map { timers -> timers.values.any { it.mode is SleepMode.Minutes } }.distinctUntilChanged(),
-                data.prefs.prefs.map { (it ?: Prefs()).sleepShake }.distinctUntilChanged(),
-            ) { running, shakes -> running && shakes }
-                .collect(::listenForShakes)
+            combine(mine, data.prefs.prefs) { timers, prefs ->
+                timers.values.any { it.state.mode is SleepMode.Minutes } && (prefs ?: Prefs()).sleepShake
+            }.distinctUntilChanged().collectLatest { wanted -> if (wanted) sensors.shakes().collect { startOver() } }
         }
         scope.launch { followPlayback() }
     }
 
     fun set(speakerId: String, mode: SleepMode) {
-        if (mode is SleepMode.Minutes) remember(mode.minutes)
         val seconds = when (mode) {
             is SleepMode.Minutes -> mode.minutes * SECONDS_PER_MINUTE
-            SleepMode.EndOfItem -> itemLeftSec() ?: return
+            SleepMode.EndOfItem -> itemLeftSec(playing.nowPlaying.value) ?: return
         }
+        if (mode is SleepMode.Minutes) scope.launch { data.prefs.setSleepMinutes(mode.minutes) }
         begin(speakerId, mode, seconds)
     }
 
     /** Play on took the music from [from] to [to]: its timer goes along rather than run on or stop what plays next. */
     fun moved(from: String, to: String) {
         if (from == to) return
-        val (mode, seconds) = timers.value[from]?.carried(System.currentTimeMillis()) ?: return
+        val (mode, seconds) = timers.value[from]?.remaining(System.currentTimeMillis()) ?: return
         clear(from)
-        if (seconds == null) mine.update { it + (to to SleepTimerState(mode, null)) } else begin(to, mode, seconds)
+        if (seconds == null) replace(to, Timer(SleepTimerState(mode, null))) else begin(to, mode, seconds)
     }
 
     fun clear(speakerId: String) {
-        drop(speakerId)
+        replace(speakerId, null)
         scope.launch {
-            try {
-                data.session.api.clearSleepTimer(speakerId)
-            } catch (e: MaCommandException) {
-                // An older server has no sleep timer.
-            } catch (e: MaConnectionException) {
+            // Another failure comes from an older server, which has no sleep timer.
+            if (failureOf { data.session.api.clearSleepTimer(speakerId) } is MaConnectionException) {
                 messages.show(R.string.sleep_failed, retry = { clear(speakerId) })
             }
         }
     }
 
-    // A start counts only against the speaker's state when last seen in a loaded list, so music
-    // that already played when the app opened is not one.
+    // A start counts only against the speaker's state when last seen in a loaded list, so music that already played
+    // when the app opened is not one.
     private suspend fun followPlayback() {
         var seen: Pair<String, Boolean>? = null
         combine(playing.nowPlaying, data.speakers.players, ::Pair).collect { (now, players) ->
@@ -164,157 +148,65 @@ class SleepTimerController(
         }
     }
 
-    private fun remember(minutes: Int) {
-        scope.launch {
-            try {
-                data.prefs.setSleepMinutes(minutes)
-            } catch (e: IOException) {
-                // Only the length offered next time is lost.
-            }
-        }
-    }
-
-    private fun drop(speakerId: String) {
-        serverBacked.remove(speakerId)
-        followers.remove(speakerId)?.cancel()
-        mine.update { it - speakerId }
-    }
-
-    private fun begin(speakerId: String, mode: SleepMode, seconds: Int) {
-        val endsAt = System.currentTimeMillis() + seconds * MS
-        setAt[speakerId] = System.currentTimeMillis()
-        mine.update { it + (speakerId to SleepTimerState(mode, endsAt)) }
-        followers.remove(speakerId)?.cancel()
-        followers[speakerId] = scope.launch {
-            // A download playing here is this phone's alone: the server would time the silent stream.
-            val onServer = !playing.playsDownload(speakerId) && orNullOnFailure {
-                data.session.api.setSleepTimer(speakerId, seconds)
-                true
-            } ?: false
-            if (onServer) serverBacked.add(speakerId) else serverBacked.remove(speakerId)
-            countDown(speakerId, endsAt, onServer)
-        }
-    }
-
-    private suspend fun countDown(speakerId: String, endsAt: Long, onServer: Boolean) {
-        val fadeMs = (data.prefs.prefs.value ?: Prefs()).sleepFadeSec * MS
-        delay((endsAt - fadeMs - System.currentTimeMillis()).coerceAtLeast(0))
-        if (playing.playsDownload(
-                speakerId,
-            )
-        ) {
-            fadeHere(endsAt, fadeMs)
-        } else {
-            fadeThere(speakerId, endsAt, fadeMs, onServer)
-        }
-        mine.update { timers -> timers.filterNot { (id, t) -> id == speakerId && t.endsAtMs == endsAt } }
-        coroutineContext[Job]?.let { followers.remove(speakerId, it) }
-        serverBacked.remove(speakerId)
-    }
-
-    private suspend fun fadeHere(endsAt: Long, fadeMs: Long) = withContext(Dispatchers.Main) {
-        try {
-            while (fadeMs > 0) {
-                val left = (endsAt - System.currentTimeMillis()).coerceAtLeast(0)
-                local.setVolume(left.toFloat() / fadeMs)
-                if (left == 0L) break
-                delay(FADE_STEP_MS)
-            }
-            delay((endsAt - System.currentTimeMillis()).coerceAtLeast(0))
-            local.pause()
-        } finally {
-            local.setVolume(1f)
-        }
-    }
-
-    private suspend fun fadeThere(speakerId: String, endsAt: Long, fadeMs: Long, onServer: Boolean) {
-        val api = data.session.api
-        val players = data.speakers.players.value
-        val from = players[speakerId]?.takeIf { it.hasVolume && fadeMs > 0 }?.volume
-        val members = (listOfNotNull(players[speakerId]) + players.membersOf(speakerId)).mapNotNull { player ->
-            player.volumeLevel?.let { player.playerId to it }
-        }
-        try {
-            if (from != null) {
-                while (true) {
-                    val left = (endsAt - System.currentTimeMillis()).coerceAtLeast(0)
-                    // A step the speaker misses ends neither the fade nor the timer.
-                    orNullOnFailure { api.setVolume(speakerId, (from * left / fadeMs).toInt()) }
-                    if (left == 0L) break
-                    delay(FADE_STEP_MS)
-                }
-            }
-            delay((endsAt - System.currentTimeMillis()).coerceAtLeast(0))
-            if (!onServer) orNullOnFailure { api.pause(speakerId) }
-            delay(RESTORE_AFTER_MS)
-        } finally {
-            if (from != null) {
-                withContext(NonCancellable) {
-                    // A group fades as one but comes back member by member: scaled down to nearly
-                    // nothing, its balance would be lost.
-                    if (members.size > 1) {
-                        members.forEach { (id, level) -> orNullOnFailure { api.setOwnVolume(id, level) } }
-                    } else {
-                        orNullOnFailure { api.setVolume(speakerId, from) }
-                    }
-                }
-            }
-        }
-    }
-
     private fun followItem(speakerId: String, now: NowPlayingUi) {
-        val timer = mine.value[speakerId] ?: return
+        val timer = mine.value[speakerId]?.state ?: return
         if (timer.mode != SleepMode.EndOfItem) return
         if (!now.isPlaying) {
             if (timer.endsAtMs != null) {
-                followers.remove(speakerId)?.cancel()
-                mine.update { it + (speakerId to SleepTimerState(SleepMode.EndOfItem, null)) }
+                replace(speakerId, Timer(SleepTimerState(SleepMode.EndOfItem, null)))
                 // An older server has no timer to clear; on a paused speaker it would stop nothing.
                 scope.launch { orNullOnFailure { data.session.api.clearSleepTimer(speakerId) } }
             }
             return
         }
         val left = itemLeftSec(now) ?: return
-        val expected = System.currentTimeMillis() + left * MS
+        val expected = System.currentTimeMillis() + left * SECOND_MS
         if (timer.endsAtMs == null || abs(expected - timer.endsAtMs) > DRIFT_MS) {
             begin(speakerId, SleepMode.EndOfItem, left)
         }
     }
 
-    private fun itemLeftSec(now: NowPlayingUi? = playing.nowPlaying.value): Int? {
-        val state = now?.takeIf { it.spoken } ?: return null
-        val position = state.positionAt(SystemClock.elapsedRealtime())
-        val end = if (state.hasChapters) {
-            state.chapters.lastOrNull { it.startMs <= position }?.endMs ?: state.durationMs
-        } else {
-            state.durationMs
+    private fun begin(speakerId: String, mode: SleepMode, seconds: Int) {
+        val endsAt = System.currentTimeMillis() + seconds * SECOND_MS
+        val timer = Timer(SleepTimerState(mode, endsAt))
+        timer.countdown = scope.launch(start = CoroutineStart.LAZY) {
+            // A download playing here is this phone's alone: the server would time the silent stream.
+            timer.onServer = !playing.playsDownload(speakerId) &&
+                failureOf { data.session.api.setSleepTimer(speakerId, seconds) } == null
+            val fadeMs = (data.prefs.prefs.value ?: Prefs()).sleepFadeSec * SECOND_MS
+            delay(endsAt - fadeMs - System.currentTimeMillis())
+            val fade = SleepFade(endsAt, fadeMs)
+            if (playing.playsDownload(speakerId)) {
+                fade.download(local)
+            } else {
+                fade.speaker(data, speakerId, endsItself = timer.onServer)
+            }
+            mine.update { if (it[speakerId] === timer) it - speakerId else it }
         }
-        val left = ((end - position) / state.speed.coerceAtLeast(MIN_SPEED)).toLong() / MS
-        return left.toInt().takeIf { it > 0 }
+        replace(speakerId, timer)
     }
 
-    private fun onShake() {
-        mine.value.forEach { (id, timer) ->
-            val mode = timer.mode
-            if (mode is SleepMode.Minutes) set(id, mode)
-        }
+    private fun replace(speakerId: String, timer: Timer?) {
+        val before = mine.getAndUpdate { if (timer != null) it + (speakerId to timer) else it - speakerId }
+        before[speakerId]?.countdown?.cancel()
+        timer?.countdown?.start()
     }
 
-    private fun listenForShakes(wanted: Boolean) {
-        val sensor = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-        if (wanted && !listening) {
-            listening = sensors.registerListener(shake, sensor, SensorManager.SENSOR_DELAY_UI)
-        } else if (!wanted && listening) {
-            sensors.unregisterListener(shake)
-            listening = false
-        }
+    private fun startOver() = mine.value.forEach { (id, timer) ->
+        val mode = timer.state.mode
+        if (mode is SleepMode.Minutes) set(id, mode)
+    }
+
+    private fun itemLeftSec(now: NowPlayingUi?): Int? {
+        if (now == null || !now.spoken) return null
+        val position = now.positionAt(SystemClock.elapsedRealtime())
+        val chapter = if (now.hasChapters) now.chapters.lastOrNull { it.startMs <= position } else null
+        val left = ((chapter?.endMs ?: now.durationMs) - position) / now.speed.coerceAtLeast(MIN_SPEED)
+        return (left / SECOND_MS).toInt().takeIf { it > 0 }
     }
 
     private companion object {
-        const val MS = 1000L
         const val SECONDS_PER_MINUTE = 60
-        const val FADE_STEP_MS = 500L
-        const val RESTORE_AFTER_MS = 3_000L
         const val SERVER_LAG_MS = 10_000L
         const val DRIFT_MS = 4_000L
         const val MIN_SPEED = 0.25f

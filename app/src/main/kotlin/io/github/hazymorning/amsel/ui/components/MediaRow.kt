@@ -11,7 +11,6 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 fun MediaRow(
     item: MediaUi,
     onClick: () -> Unit,
-    /** Null where a long press does something else (moving a pin in Edit Home). */
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     playing: Boolean = false,

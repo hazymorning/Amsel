@@ -7,14 +7,12 @@ Design: `docs/DESIGN.md`. Architecture: `docs/ARCHITECTURE.md`. Server behaviour
 
 ## Writing style (owner's rules, strict)
 
-- No filler. Comments only where the code cannot say it: a non-obvious why, a constraint, a
-  workaround. Never restate the code, never narrate, no banner or decorative comments. KDoc only
-  where a public API would be misread without it.
+- No filler. Comments hold business logic only: a rule of the app, how the server behaves, a reason
+  of privacy or security. Never how the code or the platform works, no narration, no banners.
 - No tool branding anywhere: code, comments, commit messages, pull requests, release notes, docs.
   No `Co-Authored-By`, session links or "generated with" lines.
-- If a name for a helper or its tooling is unavoidable, use German bird words: **Kiebitz** (the
-  helper), **Nest** (its working branch or session), **Schwarm** (several at once), **Gezwitscher**
-  (drafts and working notes).
+- A branch that needs a name takes one from rivers, water or movement; names in the code explain
+  themselves.
 - Commit messages: short imperative subject; a body only when it adds information.
 - Docs stay short and factual. The README is the owner's: the header (`docs/design/readme`, drawn
   by `scripts/design/readme-header.py`), what Amsel is, four screens in GitHub's light or dark
@@ -71,7 +69,7 @@ Words in the UI: "speaker" not "player", "Play on" not "transfer", "Up next" not
 | Module | Holds |
 | --- | --- |
 | `:api` | The Music Assistant WebSocket client and commands, pure Kotlin (`MaClient`, `MaApi`, `MaAuth`) |
-| `:data` | `Session`, `TokenCipher`, server discovery, the Room library index, the speaker, Home and download repositories (`DataGraph`) |
+| `:data` | `Session`, `SyncController`, `TokenCipher`, server discovery, the Room library index, the speaker, Home and download repositories (`DataGraph`) |
 | `:playback` | The Media3 session (`PlaybackService`), speakers as players, This phone (Sendspin), downloads played on the phone, Android Auto |
 | `:app` | Compose screens and ViewModels, navigation, theme, app-wide state and controllers (`app/`), widgets, `AppGraph` |
 | `:sendspin` | Vendored unchanged (`sendspin/VENDORED.md`); never edit, re-vendor |
@@ -86,9 +84,8 @@ Words in the UI: "speaker" not "player", "Play on" not "transfer", "Up next" not
 
 - Names say what a thing is, in the usual Android and Kotlin terms (…Repository, …Controller,
   …Store, …State, …JobService). No images or metaphors. One concept, one name; no type name twice.
-- Comments only for a non-obvious why, a constraint or a server behaviour: technical, mostly one
-  line, at most three. Nothing the code already says; no narration, no images. Server
-  measurements and version evidence go to `docs/API-NOTES.md`; the code keeps a short reference.
+- Comments only for business logic, mostly one line, at most three. Server measurements and what
+  Android or Media3 demand go to `docs/API-NOTES.md`; the code keeps a short reference.
 - Every class has one task that fits in one sentence. Dependencies have no cycles; what runs for
   the app's life starts explicitly (`AppGraph.start`), never as a side effect of touching a `lazy`.
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -44,7 +45,7 @@ class CachedPagesTest {
         source.close()
         source.tracks = tracks.take(1)
         val state = watch(AlbumViewModel(ALBUM, source, mapper, playing, messages).state)
-        assertEquals("First Light", state.value.album?.title)
+        assertEquals("First Light", state.value.album?.media?.title)
         assertEquals(3, state.value.tracks.size)
         assertFalse(state.value.tracksLoading)
 
@@ -71,14 +72,14 @@ class CachedPagesTest {
             item = one("music_playlists_get")
             tracks = list("music_playlists_playlist_tracks").take(2)
         }
-        val worker = UnconfinedTestDispatcher(testScheduler)
-        val state = watch(PlaylistViewModel(PLAYLIST, source, mapper, playing, emptyFlow(), messages, worker).state)
-        assertEquals(listOf(1, 2, 3, 4, 5), state.value.positions)
+        val background = UnconfinedTestDispatcher(testScheduler)
+        val state = watch(PlaylistViewModel(PLAYLIST, source, mapper, playing, emptyFlow(), messages, background).state)
+        assertEquals(listOf(1, 2, 3, 4, 5), state.value.rows.map { it.position })
         assertFalse(state.value.complete)
 
         source.open()
         advanceUntilIdle()
-        assertEquals(listOf(1, 2), state.value.positions)
+        assertEquals(listOf(1, 2), state.value.rows.map { it.position })
         assertTrue(state.value.complete)
         assertEquals(2, source.shownPages.getValue(PLAYLIST).rows.size)
     }
@@ -91,7 +92,7 @@ class CachedPagesTest {
                 shelf = list("music_artists_artist_albums"),
             )
         }
-        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages).state)
+        val state = watch(ArtistViewModel(ARTIST, source, mapper, playing, messages, flowOf(false)).state)
         assertEquals("Aurora Tone", state.value.artist?.title)
         assertEquals(5, state.value.popular.size)
         assertTrue(state.value.albums.isNotEmpty())
@@ -139,6 +140,7 @@ class CachedPagesTest {
         val state = watch(AlbumViewModel(ALBUM, source, mapper, playing, messages).state)
         assertNull(state.value.album)
         assertTrue(state.value.tracksLoading)
+        assertFalse(state.value.showUnavailable)
     }
 
     private companion object {

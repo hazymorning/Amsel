@@ -9,30 +9,34 @@ import io.github.hazymorning.amsel.ui.model.chapterAt
 import io.github.hazymorning.amsel.ui.model.positionAt
 import kotlin.math.abs
 
-/** A jump through a book or an episode: where it leaves from, where it lands and the chapter there. */
 data class Jump(val fromMs: Long, val toMs: Long, val chapter: Int?)
 
 /**
- * The jump [control] makes through the book or episode shown, when it goes further than a minute: a chapter or
- * a place on the line tapped by mistake would lose the place. Null for a skip, music or a step to another item.
+ * Only a jump further than a minute, to a chapter or a place on the line: tapped by mistake it would lose the place.
+ * Null for a skip, music or a step to another item.
  */
 fun NowPlayingUi.jumpBy(control: PlayerControl, nowMs: Long): Jump? {
     if (!spoken) return null
     val from = positionAt(nowMs)
-    val starts = chapters.map { it.startMs }.takeIf { hasChapters }.orEmpty()
     val to = when (control) {
         is PlayerControl.Seek -> control.positionMs
 
-        PlayerControl.Next -> ChapterNavigation.nextStart(starts, from)
+        PlayerControl.Next -> nextChapterStart(from)
 
         // Without chapters the server restarts the item, as it does for a song.
-        PlayerControl.Previous -> ChapterNavigation.previousStart(starts, from, RemotePlayer.MA_RESTART_THRESHOLD_MS)
-            ?: 0L.takeIf { starts.isEmpty() && from > RemotePlayer.MA_RESTART_THRESHOLD_MS }
+        PlayerControl.Previous ->
+            ChapterNavigation.previousStart(chapterStarts, from, RemotePlayer.MA_RESTART_THRESHOLD_MS)
+                ?: 0L.takeIf { !hasChapters && from > RemotePlayer.MA_RESTART_THRESHOLD_MS }
 
         else -> null
     } ?: return null
     return Jump(from, to, chapterAt(to)).takeIf { abs(to - from) > JUMP_BACK_MS }
 }
+
+/** Where Next leads within a book or an episode; null where it leads to the next item. */
+fun NowPlayingUi.nextChapterStart(positionMs: Long): Long? = ChapterNavigation.nextStart(chapterStarts, positionMs)
+
+private val NowPlayingUi.chapterStarts: List<Long> get() = if (hasChapters) chapters.map { it.startMs } else emptyList()
 
 /** Offers to take a jump back; jumps in a row, while its message shows, go back to where the first left from. */
 class JumpUndo(

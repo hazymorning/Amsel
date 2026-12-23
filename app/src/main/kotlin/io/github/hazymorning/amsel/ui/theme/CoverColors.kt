@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.ui.theme
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.material3.ColorScheme
@@ -11,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -19,34 +19,27 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import io.github.hazymorning.amsel.ui.model.ArtRef
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlinx.coroutines.withContext
 
 /**
- * The only colour the interface takes from artwork, and only ever as a muted tint of the page, never so strong that
- * the page's secondary words fall under 4.5:1 on it.
+ * The only colour the interface takes from artwork, never so strong that the page's secondary words fall under 4.5:1 on
+ * it.
  */
 @Immutable
 data class CoverColors(val hue: Float, val saturation: Float) {
-    /** Darker than the page by day and lighter at night, so the hue shows either way. */
     fun tint(scheme: ColorScheme): Color = readable(scheme, 1f)
 
-    /** Stronger than [tint], for a smaller area such as a card or a page's head; the tint lies under Now Playing. */
     fun wash(scheme: ColorScheme): Color = readable(scheme, WASH_STRENGTH)
 
-    // A hue that would take the secondary words under the floor gets the most strength that keeps them on it.
     private fun readable(scheme: ColorScheme, strongest: Float): Color {
         fun at(by: Float) = blend(scheme.surface, scheme.isNight, by)
         fun reads(by: Float) = contrast(scheme.onSurfaceVariant, at(by)) >= SECONDARY_CONTRAST
         if (reads(strongest)) return at(strongest)
-        var weak = 0f
-        var strong = strongest
-        repeat(FLOOR_STEPS) {
-            val by = (weak + strong) / 2
-            if (reads(by)) weak = by else strong = by
-        }
-        return at(weak)
+        return at(largest(strongest.toDouble(), READABLE_STEPS) { reads(it.toFloat()) }.toFloat())
     }
 
     private fun blend(surface: Color, night: Boolean, by: Float): Color {
@@ -59,7 +52,16 @@ data class CoverColors(val hue: Float, val saturation: Float) {
     private val strength: Float get() = (saturation / FULL_SATURATION).coerceIn(0.4f, 1f)
 }
 
-/** WCAG contrast ratio of two opaque colours. */
+internal inline fun largest(limit: Double, steps: Int, fits: (Double) -> Boolean): Double {
+    var low = 0.0
+    var high = limit
+    repeat(steps) {
+        val middle = (low + high) / 2
+        if (fits(middle)) low = middle else high = middle
+    }
+    return low
+}
+
 internal fun contrast(a: Color, b: Color): Float {
     val la = a.luminance()
     val lb = b.luminance()
@@ -79,76 +81,39 @@ private const val WASH_STRENGTH = 1.6f
 
 private const val SECONDARY_CONTRAST = 4.5f
 
-/** Halvings, which find that strength to a thousandth. */
-private const val FLOOR_STEPS = 11
+private const val READABLE_STEPS = 11
 
-/** Plenty for a palette, and cheap to decode. */
 private const val SAMPLE_PX = 64
 
-/** Shared, so the screens showing one cover extract its hue once. */
-private val cache = LruCache<String, Hue>(64)
+/** Empty for a cover without a colour of its own. */
+private val cache = LruCache<String, Optional<CoverColors>>(64)
 
-private sealed interface Hue {
-    data class Colored(val colors: CoverColors) : Hue
-
-    data object Grey : Hue
-}
-
-/**
- * Null without a cover, when it cannot be read, or when it is black and white. The previous cover's hue
- * stays while the next one loads, so the tint does not flash.
- */
 @Composable
 fun rememberCoverColors(art: ArtRef?): CoverColors? {
     val context = LocalContext.current
     val key = art?.base
-    val colors by produceState(initialValue = key?.let { (cache.get(it) as? Hue.Colored)?.colors }, key) {
-        if (art == null || key == null) {
-            value = null
-            return@produceState
-        }
-        cache.get(key)?.let {
-            value = (it as? Hue.Colored)?.colors
-            return@produceState
-        }
-        val loader = SingletonImageLoader.get(context)
-        val request = ImageRequest.Builder(context)
-            .data(art.sized(SAMPLE_PX))
-            .size(SAMPLE_PX)
-            .allowHardware(false)
-            .build()
-        val result = loader.execute(request) as? SuccessResult
-        if (result == null) {
-            // A failure is not cached, so the cover is tried again the next time it shows.
-            value = null
-            return@produceState
-        }
-        // Coil's decoder context: off the main thread in the app, immediate in tests.
-        val hue = withContext(loader.defaults.decoderCoroutineContext) { hueOf(result.image.toBitmap()) }
-        cache.put(key, hue)
-        value = (hue as? Hue.Colored)?.colors
+    val colors by produceState(initialValue = key?.let(cache::get)?.getOrNull(), key) {
+        value = art?.let { cache.get(it.base) ?: load(context, it) }?.getOrNull()
     }
     return colors
 }
 
-/** As [rememberCoverColors], for a cover already loaded; off the main thread. */
-fun coverColorsOf(cover: Bitmap): CoverColors? {
-    val sample = if (cover.width > SAMPLE_PX || cover.height > SAMPLE_PX) cover.scale(SAMPLE_PX, SAMPLE_PX) else cover
-    return (hueOf(sample) as? Hue.Colored)?.colors
+private suspend fun load(context: Context, art: ArtRef): Optional<CoverColors>? {
+    val loader = SingletonImageLoader.get(context)
+    val sample = art.sized(SAMPLE_PX)
+    val request = ImageRequest.Builder(context).data(sample).size(SAMPLE_PX).allowHardware(false).build()
+    val result = loader.execute(request) as? SuccessResult ?: return null
+    val colors = withContext(loader.defaults.decoderCoroutineContext) { colorsOf(result.image.toBitmap()) }
+    return Optional.ofNullable(colors).also { cache.put(art.base, it) }
 }
 
-private fun hueOf(cover: Bitmap): Hue = hueOf(
-    Palette.from(cover)
+private fun colorsOf(cover: Bitmap): CoverColors? {
+    val swatches = Palette.from(cover)
         .maximumColorCount(16)
-        // Palette's default filter also drops hues 10–37° (a guard for skin), leaving brown and
-        // orange covers colourless; skip only near-black and near-white.
         .clearFilters()
         .addFilter { _, hsl -> hsl[2] in 0.05f..0.95f }
-        .generate(),
-)
-
-private fun hueOf(palette: Palette): Hue {
-    val swatches = palette.swatches
+        .generate()
+        .swatches
     val total = swatches.sumOf { it.population }.toFloat().coerceAtLeast(1f)
     val weight = FloatArray(HUE_BINS)
     val x = FloatArray(HUE_BINS)
@@ -168,16 +133,15 @@ private fun hueOf(palette: Palette): Hue {
         saturation[bin] += w * s
         colour += w
     }
-    if (colour / total < MIN_COLOUR) return Hue.Grey
+    if (colour / total < MIN_COLOUR) return null
     fun family(b: Int) = (-1..1).map { (b + it + HUE_BINS) % HUE_BINS }
     val best = (0 until HUE_BINS).maxBy { b -> family(b).sumOf { weight[it].toDouble() } }
     val bins = family(best)
     val w = bins.sumOf { weight[it].toDouble() }.toFloat()
     val hue = Math.toDegrees(atan2(bins.sumOf { y[it].toDouble() }, bins.sumOf { x[it].toDouble() })).toFloat()
-    return Hue.Colored(CoverColors((hue + 360f) % 360f, bins.sumOf { saturation[it].toDouble() }.toFloat() / w))
+    return CoverColors((hue + 360f) % 360f, bins.sumOf { saturation[it].toDouble() }.toFloat() / w)
 }
 
-/** 30° bins, judged three at a time so a hue family split by a bin edge still counts whole. */
 private const val HUE_BINS = 12
 
 private const val MIN_COLOUR = 0.03f

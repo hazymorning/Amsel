@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -55,7 +56,7 @@ class SeeAllViewModelTest {
     }
 
     private fun viewModel(option: SectionOption, load: suspend (SectionOption) -> SectionItems) =
-        SeeAllViewModel(option, home, load, mapper::media, worker = main)
+        SeeAllViewModel(option, home, load, mapper::media, emptyFlow(), inProgress = false, background = main)
 
     @Test fun asksForItsOptionAndListsWhatComes() {
         val answer = CompletableDeferred<SectionItems>()
@@ -137,13 +138,13 @@ class SeeAllViewModelTest {
             mapper::media,
             progress,
             inProgress,
-            worker = main,
+            background = main,
         )
         val started = page(inProgress = true)
         val other = page(inProgress = false)
         progress.tryEmit(ProgressUpdate(book.uri, fullyPlayed = false, positionMs = 135_000))
-        assertEquals(0.5f, started.state.value.items.first().progress)
-        assertEquals(0.5f, other.state.value.items.first().progress)
+        assertEquals(0.5f, started.state.value.items.first().listened?.share)
+        assertEquals(0.5f, other.state.value.items.first().listened?.share)
         progress.tryEmit(ProgressUpdate(book.uri, fullyPlayed = true, positionMs = 0))
         assertEquals(listOf("Episode"), started.state.value.items.map { it.title })
         assertEquals(listOf(true, false), other.state.value.items.map { it.fullyPlayed })

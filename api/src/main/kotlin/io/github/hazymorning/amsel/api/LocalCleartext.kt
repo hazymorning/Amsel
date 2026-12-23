@@ -16,9 +16,8 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
 /**
- * Plain http ([cleartext] for the connection about to open) reaches only local and VPN addresses:
- * Android allows cleartext to all hosts or none. Checked at socket connect, as WebSockets skip
- * network interceptors. Never proxied: the check would see the proxy's address, the proxy the token.
+ * Android allows cleartext to all hosts or none, so plain http is held to local and VPN addresses here, at socket
+ * connect, as WebSockets skip network interceptors. Never proxied: the proxy would see the token.
  */
 public fun OkHttpClient.localCleartext(cleartext: () -> Boolean = { true }): OkHttpClient {
     val permitted = (socketFactory as? PlainSocketFactory)?.permitted ?: { true }
@@ -28,10 +27,7 @@ public fun OkHttpClient.localCleartext(cleartext: () -> Boolean = { true }): OkH
         .build()
 }
 
-/**
- * Carries the app's rule for plain http: in clients made from this one with [localCleartext] or
- * [forUrl], no plain http connects while [permitted] is false, whatever the address.
- */
+/** The app's rule for plain http: none connects while [permitted] is false, whatever the address. */
 public fun OkHttpClient.plainHttpOnlyWhen(permitted: () -> Boolean): OkHttpClient =
     newBuilder().socketFactory(PlainSocketFactory(permitted)).build()
 
@@ -48,7 +44,6 @@ public fun InetAddress.isLocal(): Boolean = isLoopbackAddress || isLinkLocalAddr
         else -> false
     }
 
-/** Plain sockets without checks; it only carries [permitted] on to the clients derived from this one. */
 private open class PlainSocketFactory(val permitted: () -> Boolean) : SocketFactory() {
     override fun createSocket(): Socket = Socket()
 
@@ -85,7 +80,6 @@ private class LocalCleartextSocketFactory(private val cleartext: () -> Boolean, 
     }
 }
 
-/** Equal for equal [proxies]: OkHttp reuses a pooled connection only for an equal proxy selector. */
 private data class DirectCleartextProxySelector(private val proxies: ProxySelector) : ProxySelector() {
     override fun select(uri: URI): List<Proxy> =
         if (uri.scheme == "http") listOf(Proxy.NO_PROXY) else proxies.select(uri)

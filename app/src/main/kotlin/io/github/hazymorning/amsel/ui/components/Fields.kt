@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,20 +44,10 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlin.math.roundToInt
 
-/** BasicTextField's cursor width, which Compose does not let a field change. */
 private val Caret = 2.dp
 
-/**
- * Puts the first glyph of the text or the placeholder on the keyline. While empty, the cursor sits
- * just before the keyline instead, so it never covers the placeholder's first letter.
- */
 @Composable
-private fun FieldText(
-    value: String,
-    placeholder: String?,
-    field: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun FieldText(value: String, placeholder: String?, field: @Composable () -> Unit, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyLarge
     val bearing = rememberSideBearings(value, style).first
     val density = LocalDensity.current
@@ -106,8 +95,7 @@ fun SearchField(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
     busyLabel: String? = null,
-    onSearch: () -> Unit = {},
-    /** A sheet is already surfaceContainerLow, so a field on one passes a higher tone. */
+    onSearch: () -> Unit,
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -124,16 +112,14 @@ fun SearchField(
         decorationBox = { field ->
             FieldBox(error = false, fill) {
                 Spacer(Modifier.width(Space.Sibling))
-                Box(contentAlignment = Alignment.Center) {
-                    if (busy) {
-                        Spinner(
-                            Modifier.semantics { busyLabel?.let { contentDescription = it } },
-                            size = glyph,
-                            color = colors.onSurfaceVariant,
-                        )
-                    } else {
-                        AlignedGlyph(R.drawable.ic_search, tint = colors.onSurfaceVariant, size = glyph)
-                    }
+                if (busy) {
+                    Spinner(
+                        Modifier.semantics { busyLabel?.let { contentDescription = it } },
+                        size = glyph,
+                        color = colors.onSurfaceVariant,
+                    )
+                } else {
+                    AlignedGlyph(R.drawable.ic_search, tint = colors.onSurfaceVariant, size = glyph)
                 }
                 Spacer(Modifier.width(Space.S3))
                 FieldText(value, placeholder, field, Modifier.weight(1f))
@@ -155,12 +141,11 @@ fun SearchField(
     )
 }
 
-/** A button drawn as an empty [SearchField] (Home's Search section); keep the two in step. */
 @Composable
-fun SearchEntry(placeholder: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SearchEntry(placeholder: String, label: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val glyph = wordGlyph(MaterialTheme.typography.bodyLarge)
-    Box(modifier.fillMaxWidth().padding(horizontal = Keyline.Margin)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = Keyline.Margin)) {
         FieldBox(
             error = false,
             colors.surfaceContainerLow,
@@ -178,7 +163,6 @@ fun SearchEntry(placeholder: String, label: String, onClick: () -> Unit, modifie
     }
 }
 
-/** The label sits inside the decoration box, so TalkBack names the field by it and a tap on it focuses the field. */
 @Composable
 fun LabelledField(
     value: String,
@@ -188,12 +172,11 @@ fun LabelledField(
     helper: String? = null,
     error: String? = null,
     readOnly: Boolean = false,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     fieldModifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
-    /** A sheet is already surfaceContainerLow, so a field on one passes a higher tone. */
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -213,17 +196,11 @@ fun LabelledField(
             keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             decorationBox = { field ->
-                // The shown text (a password's bullets), not the value, sets the keyline shift.
                 val shown = remember(value, visualTransformation) {
                     visualTransformation.filter(AnnotatedString(value)).text.text
                 }
                 Column {
-                    Text(
-                        label,
-                        style = type.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.capToBaseline(type.bodyMedium).trimStartBearing(label, type.bodyMedium),
-                    )
+                    AlignedText(label)
                     Spacer(Modifier.height(Space.Part))
                     FieldBox(error = error != null, fill) {
                         Spacer(Modifier.width(Space.Sibling))
@@ -243,16 +220,12 @@ fun LabelledField(
 }
 
 @Composable
-fun FieldNote(text: String, modifier: Modifier = Modifier, error: Boolean = false) {
-    val style = MaterialTheme.typography.bodyMedium
-    Text(
+fun FieldNote(text: String, modifier: Modifier = Modifier, error: Boolean) {
+    AlignedText(
         text,
-        style = style,
-        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
+        modifier
             .then(if (error) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
-            .padding(top = Space.Part)
-            .capToBaseline(style)
-            .trimStartBearing(text, style),
+            .padding(top = Space.Part),
+        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

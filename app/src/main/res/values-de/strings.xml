@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tab_home">Startseite</string>
-    <string name="tab_search">Suche</string>
+    <string name="search">Suche</string>
 
     <string name="see_all">Alle anzeigen</string>
     <string name="more_options_for">Weitere Optionen für %1$s</string>
@@ -20,7 +20,7 @@
     <string name="open_now_playing">Aktuelle Wiedergabe öffnen</string>
     <string name="speaker_button_description">Lautsprecher: %1$s. Lautsprecher auswählen</string>
     <string name="speaker_button_playing">Lautsprecher: %1$s, spielt. Lautsprecher auswählen</string>
-    <string name="shortcut_speakers">Lautsprecher</string>
+    <string name="speakers">Lautsprecher</string>
     <string name="shortcut_choose_speaker">Lautsprecher auswählen</string>
     <string name="radio">Radio</string>
     <string name="kind_song">Titel</string>
@@ -31,6 +31,17 @@
     <string name="kind_podcast">Podcast</string>
     <string name="kind_episode">Folge</string>
     <string name="this_phone">Dieses Handy</string>
+    <string name="speaker">Lautsprecher</string>
+    <string name="chapter">Kapitel %1$d</string>
+    <string name="time_left">Noch %1$s</string>
+    <string name="now_playing">Läuft gerade</string>
+    <string name="off">Aus</string>
+    <string name="on">An</string>
+    <string name="general">Allgemein</string>
+    <string name="sleep_timer">Sleep-Timer</string>
+    <string name="done">Fertig</string>
+    <string name="sign_in">Anmelden</string>
+    <string name="error_certificate">Das Zertifikat des Servers ist nicht gültig</string>
     <string name="loading">Wird geladen</string>
     <string name="add_music">Musik in Music\u00A0Assistant hinzufügen</string>
     <string name="move_up">Nach oben</string>
@@ -39,7 +50,6 @@
     <string name="no_editable_playlists">Du hast noch keine eigene Playlist. Leg in Music\u00A0Assistant eine an.</string>
     <string name="open_music_assistant">Music\u00A0Assistant öffnen</string>
 
-    <!-- Messages: plain sentences, never a code; one sentence takes no full stop. -->
     <string name="error_move_failed">%1$s hat die Musik nicht übernommen</string>
     <string name="error_select_failed">%1$s konnte nicht ausgewählt werden</string>
     <string name="error_no_browser">Kein Browser gefunden, um Music\u00A0Assistant zu öffnen</string>
@@ -55,7 +65,7 @@
     <string name="hint_unreachable">Nicht erreichbar</string>
     <string name="hint_play_here">Hier hören</string>
     <string name="hint_silent">Stumm</string>
-    <string name="hint_louder">Lauter</string>
+    <string name="louder">Lauter</string>
     <string name="hint_sleep">Sleep-Timer stellen?</string>
     <string name="hint_sleep_minutes">%1$d Min.</string>
     <string name="hint_away">Läuft noch auf %1$s</string>

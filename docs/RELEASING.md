@@ -10,8 +10,7 @@
    a whole sentence they understand at once.
 3. Set `release/VERSION` to the new version, through the pull request, so it reaches `main`.
    Versions count from `v1.0`: each release the next, `v1.1`, `v1.2`; the first number goes up only
-   on purpose. Until 1.0 they followed the calendar (`v2026.11.57`); the update check puts
-   those before every version since.
+   on purpose. Until 1.0 they followed the calendar (`v2026.11.57`).
 4. The Release workflow builds the signed APK (the pull request's CI tested that code) and drafts
    the release here, https://github.com/hazymorning/Amsel, as "Nesting luck • 1.1", with the notes
    as written and the APK as its one file. A name an earlier release already has stops it, and fails

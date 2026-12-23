@@ -6,6 +6,7 @@ import io.github.hazymorning.amsel.api.ImageUrls
 import io.github.hazymorning.amsel.api.LibrarySort
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaConnectionException
+import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.ServerAddress
 import io.github.hazymorning.amsel.api.ServerInfo
@@ -46,7 +47,7 @@ class LibraryViewModelTest {
     private val sources = mutableMapOf<Pair<MediaType, LibrarySort>, Flow<List<LibraryItemEntity>>>()
     private val asked = mutableListOf<Pair<MediaType, LibrarySort>>()
     private val syncing = MutableStateFlow(false)
-    private val failures = MutableStateFlow<Map<MediaType, Exception>>(emptyMap())
+    private val failures = MutableStateFlow<Map<MediaType, MaException>>(emptyMap())
     private val session = MutableStateFlow<SessionState>(SessionState.Ready(ServerInfo("id", "2.11.0", 99), null))
     private val resyncs = mutableListOf<MediaType>()
     private var sync = CompletableDeferred<Unit>()
@@ -106,11 +107,12 @@ class LibraryViewModelTest {
                 }
             },
             messages = messages,
-            work = Dispatchers.Main,
             held = held,
             arranged = arranged,
+            playing = MutableStateFlow(emptySet()),
             downloads = downloads,
             only = only,
+            background = Dispatchers.Main,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         return vm
@@ -227,7 +229,7 @@ class LibraryViewModelTest {
 
     @Test fun aSlowListAnswersTheTapWithLoadingWithin100Ms() = runTest {
         sources[MediaType.Playlist to LibrarySort.RecentlyPlayed] = MutableStateFlow(listOf(entity(1)))
-        sources[MediaType.Album to LibrarySort.RecentlyPlayed] = MutableSharedFlow() // never answers
+        sources[MediaType.Album to LibrarySort.RecentlyPlayed] = MutableSharedFlow()
         val vm = viewModel()
         vm.selectKind(LibraryKind.Albums)
         assertEquals(LibraryKind.Playlists, vm.state.value.kind)
@@ -251,10 +253,8 @@ class LibraryViewModelTest {
     }
 
     @Test fun albumsKnowTheirArtist() = runTest {
-        sources[MediaType.Album to LibrarySort.RecentlyPlayed] =
-            MutableStateFlow(
-                listOf(entity(3, kind = "album", artist = "library://artist/9"), entity(4, kind = "album")),
-            )
+        val albums = listOf(entity(3, kind = "album", artist = "library://artist/9"), entity(4, kind = "album"))
+        sources[MediaType.Album to LibrarySort.RecentlyPlayed] = MutableStateFlow(albums)
         val vm = viewModel(SavedStateHandle(mapOf("kind" to "Albums")))
         val (withArtist, without) = vm.state.value.items
         assertEquals("library://artist/9", withArtist.artistKey)

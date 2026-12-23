@@ -55,22 +55,11 @@ class MediaButtonTest {
         ),
         listOf(book),
     ) { 0L }
-    private val player = RemotePlayer(
-        "kitchen",
-        speaker.snapshots,
-        speaker,
-        { 0L },
-        local = null,
-        onCommandFailed = {},
-        appScope = scope,
-    )
+    private val player = speaker.player(scope)
     private val tree = BrowseTree(
+        app,
         Catalogless,
         scope,
-        app::getString,
-        "Amsel",
-        CarArtwork(app),
-        CarDetector(app.packageManager),
         { true },
         { null },
         { _, _ -> null },

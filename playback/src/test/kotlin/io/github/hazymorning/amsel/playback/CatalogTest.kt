@@ -2,22 +2,13 @@ package io.github.hazymorning.amsel.playback
 
 import android.provider.MediaStore
 import androidx.media3.common.C
-import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.FakeMaServer
-import io.github.hazymorning.amsel.api.MaApi
-import io.github.hazymorning.amsel.api.MaClient
 import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.SearchResults
 import io.github.hazymorning.amsel.api.fixture
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filterIsInstance
+import io.github.hazymorning.amsel.api.withFakeApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -25,7 +16,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,7 +36,6 @@ class CatalogTest {
             val artists = recorded.getValue("result").jsonArray.map { artist ->
                 val obj = artist.jsonObject
                 if (obj.getValue("uri").jsonPrimitive.content != AURORA) return@map artist
-                // The recorded artists all have a picture: this one has none.
                 JsonObject(obj + ("metadata" to JsonObject(obj.getValue("metadata").jsonObject - "images")))
             }
             JsonObject(recorded + ("result" to JsonArray(artists)))
@@ -72,28 +61,14 @@ class CatalogTest {
         else -> FakeMaServer.result(null)
     }
 
-    private fun withCatalog(block: suspend (DataCatalog) -> Unit) = runBlocking {
-        val fake = FakeMaServer(fixture("2.11", "server_info").getValue("response")) { command, _ ->
-            listOf(answer(command))
-        }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope)
-        try {
-            client.start(fake.address, "token", fake.serverId)
-            withTimeout(5_000) {
-                client.state.filterIsInstance<ConnectionState.Connected>().first()
-                val covers = { uris: List<String> ->
-                    askedCovers += uris
-                    mapOf(AURORA to "c0ffee", MIX to "m1x").filterKeys { it in uris }
-                }
-                block(DataCatalog(MaApi(client), wake = {}, indexed = { it == MediaType.Audiobook }, covers = covers))
+    private fun withCatalog(block: suspend (DataCatalog) -> Unit) =
+        withFakeApi("2.11", { command, _ -> listOf(answer(command)) }) { api, _ ->
+            val covers = { uris: List<String> ->
+                askedCovers += uris
+                mapOf(AURORA to "c0ffee", MIX to "m1x").filterKeys { it in uris }
             }
-        } finally {
-            client.stop()
-            scope.cancel()
-            fake.close()
+            block(DataCatalog(api, wake = {}, indexed = { it == MediaType.Audiobook }, covers = covers))
         }
-    }
 
     @Test fun aBookInProgressComesWithHowFarItIs() = withCatalog { catalog ->
         val book = catalog.inProgress(10).single()

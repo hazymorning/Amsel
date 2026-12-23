@@ -34,4 +34,4 @@ class LibraryShots : ScreenshotTest() {
 }
 
 @Composable
-private fun Library(state: LibraryUiState) = LibraryScreen(state, {}, {}, {}, {}, {}, {})
+private fun Library(state: LibraryUiState) = LibraryScreen(state, {}, {}, {}, {}, {}, {}, {})

@@ -57,7 +57,6 @@ class MaClientTest {
     @Test fun `another server at the address gets nothing, and the client stays offline`() =
         withClient(stranger, sameNetwork = false) { client, fake ->
             client.start(fake.address, "token", ourId)
-            // Three tries, 1 s and 2 s apart: none of them sends the token or gives up.
             while (fake.server.requestCount < 3) delay(50)
             assertEquals(ConnectionState.Offline, client.state.value)
             assertTrue(fake.received.toString(), fake.received.isEmpty())
@@ -81,7 +80,6 @@ class MaClientTest {
     @Test fun `a refusal before the server names itself never signs out`() =
         withClient(ours, sameNetwork = true, first = listOf(refusal)) { client, fake ->
             client.start(fake.address, "token", ourId)
-            // Each try ends at the refusal: nothing is sent, and the client does not sign out.
             while (fake.server.requestCount < 2) delay(50)
             assertEquals(ConnectionState.Offline, client.state.value)
             assertTrue(fake.received.toString(), fake.received.isEmpty())

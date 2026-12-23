@@ -14,7 +14,6 @@
     <string name="setup_connect">Verbinden</string>
     <string name="setup_connecting">Wird verbunden</string>
     <string name="setup_error_unreachable">Music\u00A0Assistant ist unter dieser Adresse nicht erreichbar</string>
-    <string name="setup_error_certificate">Das Zertifikat des Servers ist nicht gültig</string>
     <string name="setup_error_https">Music\u00A0Assistant ist über https nicht erreichbar. Für http zu Hause gib die Adresse mit http:// und Port ein.</string>
     <string name="setup_finish_setup">Schließ zuerst die Einrichtung von Music\u00A0Assistant ab</string>
 
@@ -26,7 +25,6 @@
     <string name="setup_hide">Ausblenden</string>
     <string name="setup_show_password">Passwort anzeigen</string>
     <string name="setup_hide_password">Passwort ausblenden</string>
-    <string name="setup_sign_in">Anmelden</string>
     <string name="setup_signing_in">Wird angemeldet</string>
     <string name="setup_error_password">Das Passwort stimmt nicht</string>
     <string name="setup_error_too_many_attempts">Zu viele Versuche. Warte eine Minute und versuch es dann noch einmal.</string>

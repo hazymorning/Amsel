@@ -83,6 +83,7 @@ class LibraryScreenTest {
                     onMore = {},
                     onOpenWebUi = {},
                     onRetry = {},
+                    onRefresh = {},
                 )
             }
         }
@@ -149,7 +150,6 @@ class LibraryScreenTest {
         compose.onNodeWithText("Marlene Vogt").assertIsDisplayed()
     }
 
-    /** Only the scrubber's thumb takes touches, so a row's long press works while the thumb shows. */
     @Test fun aRowsActionsStayInReachWhileTheThumbShows() {
         var more: MediaUi? = null
         compose.mainClock.autoAdvance = false

@@ -14,7 +14,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TipControllerTest {
-    // Settings out of the bar, so the Settings tip applies.
     private val prefs = MutableStateFlow<Prefs?>(Prefs(barPlaces = listOf("home", "search", "-settings")))
     private val inFront = MutableStateFlow(true)
     private var day = 20_000L

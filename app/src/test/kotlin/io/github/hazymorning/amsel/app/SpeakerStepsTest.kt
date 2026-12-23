@@ -13,7 +13,6 @@ class SpeakerStepsTest {
     private val kitchen = SpeakerUi("kitchen", "Kitchen")
     private val office = SpeakerUi("office", "Office")
 
-    // "keep{" and "}" mark the span This phone is kept on the server.
     private class Recorder(private val phoneJoins: String? = "phone-1", private val transferFails: Boolean = false) :
         SpeakerSteps {
         val steps = mutableListOf<String>()
@@ -45,14 +44,14 @@ class SpeakerStepsTest {
 
     @Test fun movingAwayFromThePhoneKeepsItOnTheServerUntilTheTransferIsDone() = runBlocking {
         val r = Recorder()
-        moveMusic(from = phone, to = kitchen, r)
+        moveMusic(from = phone, to = kitchen, r, play = true)
         // Selecting Kitchen stops the phone's Sendspin, and with it the queue the transfer reads.
         assertEquals(listOf("keep{", "select kitchen", "transfer phone-1>kitchen", "}"), r.steps)
     }
 
     @Test fun movingToThePhoneWaitsForItAndReleasesItsHold() = runBlocking {
         val r = Recorder()
-        moveMusic(from = kitchen, to = phone, r)
+        moveMusic(from = kitchen, to = phone, r, play = true)
         assertEquals(listOf("select phone-1", "await phone", "release hold", "transfer kitchen>phone-1"), r.steps)
     }
 
@@ -68,16 +67,17 @@ class SpeakerStepsTest {
 
     @Test fun movingBetweenSpeakersIsOneTransfer() = runBlocking {
         val r = Recorder()
-        moveMusic(from = kitchen, to = office, r)
+        moveMusic(from = kitchen, to = office, r, play = true)
         assertEquals(listOf("select office", "transfer kitchen>office"), r.steps)
     }
 
     @Test fun aPhoneThatDoesNotJoinOrAFailedTransferSaysWhy() = runBlocking {
         val noPhone = Recorder(phoneJoins = null)
-        val notJoined = runCatching { moveMusic(from = kitchen, to = phone, noPhone) }.exceptionOrNull()
+        val notJoined = runCatching { moveMusic(from = kitchen, to = phone, noPhone, play = true) }.exceptionOrNull()
         assertTrue(notJoined is PhoneNotReadyException)
         assertEquals(listOf("select phone-1", "await phone"), noPhone.steps)
-        val refused = runCatching { moveMusic(from = kitchen, to = office, Recorder(transferFails = true)) }
+        val refused =
+            runCatching { moveMusic(from = kitchen, to = office, Recorder(transferFails = true), play = true) }
         assertTrue(refused.exceptionOrNull() is MaCommandException)
     }
 }

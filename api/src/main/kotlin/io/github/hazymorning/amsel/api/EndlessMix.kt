@@ -28,21 +28,20 @@ public val PlayerQueue.endlessMixOf: String?
 private const val MIX_MIN_SONGS = 2
 
 /**
- * A seed without songs answers at once; a slower answer means the server is looking for similar
- * songs, so the mix is started.
+ * A seed without songs answers at once; a slower answer means the server is looking for similar songs, so the mix
+ * starts.
  */
 private val MIX_SAMPLE_TIMEOUT = 5.seconds
 
-public class NothingToMixException : Exception("The server has nothing to mix")
+public class NothingToMixException : MaException("The server has nothing to mix")
 
 /**
- * The mix is sampled first: for a seed without songs `play_media` empties the queue before it fails.
- * Repeat goes off before the play, as a mix locks the mode it starts with. [beforeStart] runs once
- * the mix is known to have songs, before the queue is touched. See docs/API-NOTES.md, "Extras".
+ * Sampled first: for a seed without songs `play_media` empties the queue before it fails. Repeat goes off before the
+ * play, as a mix locks the mode it starts with. [beforeStart] runs once the mix is known to have songs.
  */
 public suspend fun MaApi.playEndlessMix(queueId: String, seedUri: String, beforeStart: suspend () -> Unit = {}) {
     val sample = try {
-        list("music/playlists/playlist_tracks", MediaItem.serializer(), MIX_SAMPLE_TIMEOUT) { ids(seedUri, MIX_PLUGIN) }
+        items("music/playlists/playlist_tracks", MIX_SAMPLE_TIMEOUT) { ids(seedUri, MIX_PLUGIN) }
     } catch (e: MaConnectionException) {
         null
     }

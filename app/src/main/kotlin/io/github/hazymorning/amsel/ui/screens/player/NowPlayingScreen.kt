@@ -47,7 +47,6 @@ import io.github.hazymorning.amsel.ui.model.sourceLine
 import io.github.hazymorning.amsel.ui.navigation.Navigator
 import io.github.hazymorning.amsel.ui.navigation.Route
 import io.github.hazymorning.amsel.ui.rememberPlayerLayerState
-import io.github.hazymorning.amsel.ui.theme.CoverColors
 import io.github.hazymorning.amsel.ui.theme.Elevation
 import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Sizes
@@ -56,35 +55,22 @@ import io.github.hazymorning.amsel.ui.theme.isNight
 import io.github.hazymorning.amsel.ui.theme.rememberCoverColors
 import kotlinx.coroutines.launch
 
-/**
- * [colors] overrides the cover's hue (tests). [onArtist] leads to the song's artist, the book's
- * author or the episode's podcast. Chapters open only from the footer ([onChapters]), never on the
- * page itself, where a stray touch went to another chapter.
- */
+/** Chapters open only from the footer, never on the page itself, where a stray touch went to another chapter. */
 @Composable
 fun NowPlayingScreen(
     state: NowPlayingUi,
+    sleepLeft: String?,
     onControl: (PlayerControl) -> Unit,
     onClose: () -> Unit,
     onMore: () -> Unit,
     onArtist: () -> Unit,
-    onSpeaker: () -> Unit,
+    onLike: (() -> Unit)?,
+    onBookmark: () -> Unit,
     onUpNext: () -> Unit,
-    modifier: Modifier = Modifier,
-    colors: CoverColors? = null,
-    onChapters: () -> Unit = onUpNext,
-    /** Null leaves the heart out (a guest, who cannot change the library). */
-    onLike: (() -> Unit)? = {},
-    sleepLeft: String? = null,
-    onSleep: () -> Unit = {},
-    onBookmark: () -> Unit = {},
-    onVolume: () -> Unit = {},
+    openSheet: (AppSheet) -> Unit,
 ) {
-    val extracted = rememberCoverColors(if (colors == null) state.art else null)
+    val hue = rememberCoverColors(state.art)
     val scheme = MaterialTheme.colorScheme
-    val night = scheme.isNight
-    val hue = colors ?: extracted
-    // A light tint of the cover's hue. The cover casts a shadow by day only, as one is lost at night.
     val wash = animateColorAsState(
         remember(hue, scheme) { hue?.tint(scheme) } ?: scheme.surface,
         Motion.effectsSlow(),
@@ -92,10 +78,9 @@ fun NowPlayingScreen(
     )
     val position = rememberPlaybackPosition(state)
 
-    // No bottom inset padding: the layout places the footer by footRoom(), the gesture handle below it.
     val foot = footRoom()
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .drawBehind { drawRect(wash.value) }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
@@ -109,17 +94,14 @@ fun NowPlayingScreen(
             inset = NowPlayingInset,
             titleInset = if (sleepLeft != null) BarTitleInset + Sizes.TouchTarget else BarTitleInset,
             actions = {
-                // A running sleep timer shows beside the ⋮ it was set from, in the tertiary colour that
-                // marks what runs; the time left shows in its sheet.
                 if (sleepLeft != null) {
                     IconAction(
                         R.drawable.ic_sleep,
                         stringResource(R.string.sleep_timer_running, sleepLeft),
-                        onSleep,
+                        onClick = { openSheet(AppSheet.SleepTimer) },
                         tint = MaterialTheme.colorScheme.tertiary,
                     )
                 }
-                // The ⋮ shows only once the item is known, so it never does nothing.
                 if (state.key != null) MoreButton(state.title, onMore)
             },
         )
@@ -130,14 +112,12 @@ fun NowPlayingScreen(
         NowPlayingLayout(foot, Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             Artwork(
                 state.art,
-                // The cover's shadow moves and fades with the swipe.
                 Modifier.then(swipe.detect).extendForShadow(Elevation.Cover, swipe.follow),
                 kind = if (state.spoken) state.kind else MediaKind.Track,
-                elevated = !night,
+                elevated = !scheme.isNight,
                 name = state.album ?: state.title,
             )
             val chapter = rememberChapter(state, position)
-            // With chapters, the current chapter heads the block and the title goes under it.
             val heading = chapter.value?.let { chapterLine(it) }
             val line = if (heading != null) state.title else state.byline()
             val linked = chapter.value == null &&
@@ -159,37 +139,32 @@ fun NowPlayingScreen(
             )
             SeekBar(state, position, chapter, onSeek = { onControl(PlayerControl.Seek(it)) })
             TransportRow(state, onControl)
-            Footer(
-                state,
-                onSpeaker = onSpeaker,
-                onBookmark = onBookmark,
-                onVolume = onVolume,
-                onUpNext = if (state.spoken) onChapters else onUpNext,
-            )
+            Footer(state, onBookmark, onUpNext, openSheet)
         }
     }
 }
 
 @Composable
-fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifier = Modifier) {
+fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val state by graph.playing.nowPlaying.collectAsStateWithLifecycle()
     val speaker by graph.playing.speaker.collectAsStateWithLifecycle()
     val timers by graph.sleepTimer.timers.collectAsStateWithLifecycle()
-    val permissions by graph.data.permissions.collectAsStateWithLifecycle()
+    val permissions by graph.data.sync.permissions.collectAsStateWithLifecycle()
     val canWrite = permissions.canWriteLibrary
     val upNext = rememberPlayerLayerState()
     val scope = rememberCoroutineScope()
     val np = state ?: return
     val closeUpNext: () -> Unit = { scope.launch { upNext.close() } }
     AnswerUpNext { if (np.spoken) actions.open(AppSheet.Chapters) else upNext.open() }
-    Box(modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         NowPlayingScreen(
             state = np,
+            sleepLeft = sleepLeftText(timers[np.speaker.id]),
             onControl = graph.playback::control,
             onClose = onClose,
-            onMore = { np.moreTarget(yours = graph.playing.isYours(np))?.let(actions::more) },
+            onMore = { np.moreTarget(graph.playing.isYours(np))?.let(actions::more) },
             onArtist = {
                 val parent = np.parentKey
                 when {
@@ -197,28 +172,14 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
                     else -> np.artistKey?.let { navigator.open(Route.Artist(it)) }
                 }
             },
-            onSpeaker = actions::playOn,
-            onUpNext = { scope.launch { upNext.open() } },
-            onChapters = { actions.open(AppSheet.Chapters) },
             onLike = if (canWrite) {
-                {
-                    np.key?.let { key ->
-                        graph.favorites.set(key, !np.favorite)
-                        val song = MediaUi(key, np.kind, np.title, np.artist, np.art)
-                        if (np.favorite) {
-                            graph.hints.unliked(key, np.title)
-                        } else {
-                            graph.hints.liked(song) { actions.open(AppSheet.Playlists(ActionTarget.Media(song))) }
-                        }
-                    }
-                }
+                { np.moreTarget(graph.playing.isYours(np))?.let { actions.like(it.item, liked = !np.favorite) } }
             } else {
                 null
             },
-            sleepLeft = sleepLeftText(timers[np.speaker.id]),
-            onSleep = { actions.open(AppSheet.SleepTimer) },
             onBookmark = graph.bookmarks::addHere,
-            onVolume = { actions.open(AppSheet.Volume) },
+            onUpNext = { scope.launch { upNext.open() } },
+            openSheet = actions::open,
         )
         PlayerLayer(upNext, onClose = closeUpNext) {
             UpNextRoute(speaker.id, onClose = closeUpNext, layer = upNext)
@@ -227,45 +188,37 @@ fun NowPlayingRoute(onClose: () -> Unit, navigator: Navigator, modifier: Modifie
 }
 
 /**
- * Null until the server names the item. A DJ break opens as a song would, for the speaker's rows. A book or episode
- * that is not [yours] leaves its place out, so marks and their Undo keep this user's own.
+ * A DJ break opens as a song would, for the speaker's rows. A book or episode that is not [yours] leaves its place out,
+ * so marks and their Undo keep this user's own.
  */
-fun NowPlayingUi.moreTarget(yours: Boolean = true): ActionTarget? {
+fun NowPlayingUi.moreTarget(yours: Boolean): ActionTarget? {
     val key = key ?: return null
-    return if (kind == MediaKind.Radio) {
-        ActionTarget.Media(
-            MediaUi(key, MediaKind.Radio, title, art = art, favorite = favorite),
-            context = ActionsContext.NowPlaying,
-        )
-    } else if (spoken) {
-        val item = MediaUi(
+    if (!spoken && kind != MediaKind.Radio) {
+        val song = TrackUi(
             key,
-            kind,
             title,
-            artist.ifBlank { null },
+            artist,
+            album,
             art,
-            favorite,
-            resumeMs = positionMs.takeIf { yours },
-            parentKey = parentKey,
-            fullyPlayed = fullyPlayed,
+            favorite = favorite,
+            albumKey = albumKey,
             artistKey = artistKey,
-            downloadable = downloadable,
+            djBreak = djBreak,
         )
-        ActionTarget.Media(item, context = ActionsContext.NowPlaying)
-    } else {
-        ActionTarget.Track(
-            TrackUi(
-                key,
-                title,
-                artist,
-                album,
-                art,
-                favorite = favorite,
-                albumKey = albumKey,
-                artistKey = artistKey,
-                djBreak = djBreak,
-            ),
-            context = ActionsContext.NowPlaying,
-        )
+        return ActionTarget.Track(song, ActionsContext.NowPlaying)
     }
+    val item = MediaUi(
+        key,
+        kind,
+        title,
+        artist.takeIf { spoken && it.isNotBlank() },
+        art,
+        favorite,
+        resumeMs = positionMs.takeIf { spoken && yours },
+        parentKey = parentKey,
+        fullyPlayed = fullyPlayed,
+        artistKey = artistKey,
+        downloadable = downloadable,
+    )
+    return ActionTarget.Media(item, ActionsContext.NowPlaying)
 }

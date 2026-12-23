@@ -35,9 +35,8 @@ import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.readingColumn
 
-/** The ViewModel lives only while Setup is shown, so signing out later starts again at Welcome. */
 @Composable
-fun SetupRoute(modifier: Modifier = Modifier) {
+fun SetupRoute() {
     val context = LocalContext.current
     val graph = context.graph
     val viewModel = viewModel(rememberViewModelStoreOwner()) { setupViewModel(graph, createSavedStateHandle()) }
@@ -45,9 +44,8 @@ fun SetupRoute(modifier: Modifier = Modifier) {
     val snackbar = remember { SnackbarHostState() }
     ShowMessages(graph.messages, snackbar)
 
-    // Android 17 needs the local network permission for the search, a found server and a typed address:
-    // each is gated, so after a denial the next one asks again. Denied, the search finds nothing and the
-    // address field appears; an address outside the local network still works.
+    // Android 17 needs the local network permission for the search, a found server and a typed address. Denied, the
+    // search finds nothing and the address field appears; an address outside the local network still works.
     val findServer = rememberLocalNetworkGate(viewModel::findServer)
     val connect = rememberLocalNetworkGate(viewModel::onConnect)
     var clickedServer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -55,7 +53,7 @@ fun SetupRoute(modifier: Modifier = Modifier) {
         state.server.servers.firstOrNull { it.id == clickedServer }?.let(viewModel::onServerClick)
     }
 
-    Box(modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         val homeAssistantUrl = state.homeAssistantUrl
         if (homeAssistantUrl != null) {
             HomeAssistantSignIn(
@@ -95,19 +93,18 @@ fun SetupRoute(modifier: Modifier = Modifier) {
                             onSignInWithHomeAssistant = viewModel::onSignInWithHomeAssistant,
                             onUsernameChange = viewModel::onUsernameChange,
                             onPasswordChange = viewModel::onPasswordChange,
-                            onPasswordVisibleChange = viewModel::onPasswordVisibleChange,
                             onSignIn = viewModel::onSignIn,
                         )
                     }
                 }
             }
         }
-        // Setup is outside the app shell, so it hosts its own messages, above the keyboard and system bars.
         MessageHost(
             snackbar,
-            Modifier.align(
-                Alignment.BottomCenter,
-            ).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = Space.Sibling),
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(bottom = Space.Sibling),
         )
     }
 }

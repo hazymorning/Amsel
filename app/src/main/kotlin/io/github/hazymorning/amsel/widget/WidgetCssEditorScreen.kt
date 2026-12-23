@@ -106,28 +106,20 @@ internal fun WidgetCssEditorRoute(navigator: Navigator) {
     }
 }
 
-/**
- * The widgets stay in sight while typing, unless the room above the keyboard is too small for them and the sheet.
- * Only Apply changes the widgets on the home screen.
- */
 @Composable
 internal fun WidgetCssEditorScreen(
-    /** Null until read. */
     text: String?,
     state: WidgetCssEditorUiState,
-    /** The page's sheet differs from the widgets'. */
     changed: Boolean,
     resettable: Boolean,
     onEdit: (String) -> Unit,
     onApply: () -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
     val title = stringResource(R.string.widget_css)
-    MaterialScreen(modifier, narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
-        // Apply stands above the dock, or above the keyboard where that covers the dock.
+    MaterialScreen(narrow = true, bar = { PageTopBar(title, onBack) }) { insets ->
         val foot = WindowInsets.ime.union(WindowInsets(bottom = insets.calculateBottomPadding()))
         Column(
             Modifier
@@ -139,9 +131,9 @@ internal fun WidgetCssEditorScreen(
                 val pinned = maxHeight >= PinnedFrom
                 if (!pinned) ScrollEdges(scroll)
                 Column(Modifier.fillMaxSize()) {
-                    if (pinned) Stage(state)
+                    if (pinned) Preview(state)
                     Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = Space.Group)) {
-                        if (!pinned) Stage(state)
+                        if (!pinned) Preview(state)
                         PageHint(stringResource(R.string.widget_css_intro), Modifier.padding(top = Space.Group))
                         if (text != null) {
                             SheetField(text, state.problems, onEdit)
@@ -162,7 +154,6 @@ internal fun WidgetCssEditorScreen(
     }
 }
 
-/** Quiet, as Home's reset: it is seldom wanted, and Undo brings back what it replaced. */
 @Composable
 private fun ResetAction(onReset: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     TextAction(
@@ -174,8 +165,8 @@ private fun ResetAction(onReset: () -> Unit) = Box(Modifier.fillMaxWidth(), cont
 }
 
 @Composable
-private fun Stage(state: WidgetCssEditorUiState) =
-    WidgetStage(state.pictures, WidgetKind.NowPlaying.start, state.wallpaper, Modifier.padding(top = Space.S2))
+private fun Preview(state: WidgetCssEditorUiState) =
+    WidgetOnWallpaper(state.pictures, WidgetKind.NowPlaying.start, state.wallpaper, Modifier.padding(top = Space.S2))
 
 @Composable
 private fun SheetField(text: String, problems: List<CssProblem>, onEdit: (String) -> Unit) {
@@ -230,13 +221,11 @@ private fun CssProblem.said(): String {
     }
 }
 
-/** On one line, and short enough to quote in a sentence. */
 private fun quoted(what: String): String {
     val line = what.split(' ', '\t', '\n', '\r', '\u000c').filter { it.isNotEmpty() }.joinToString(" ")
     return if (line.length <= QUOTED) line else line.take(QUOTED - 1) + "…"
 }
 
-/** The lines a problem is told for, marked in the sheet. */
 private data class ProblemLines(val lines: Set<Int>, val color: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         if (lines.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
@@ -257,5 +246,4 @@ private data class ProblemLines(val lines: Set<Int>, val color: Color) : VisualT
 private const val SHOWN_PROBLEMS = 5
 private const val QUOTED = 40
 
-/** The widgets and about seven lines of the sheet. */
 private val PinnedFrom = 400.dp

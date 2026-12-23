@@ -3,18 +3,11 @@ package io.github.hazymorning.amsel.widget
 import io.github.hazymorning.amsel.api.RepeatMode
 import io.github.hazymorning.amsel.ui.model.next
 
-/**
- * Each change shows at once; a failure throws [io.github.hazymorning.amsel.api.MaException] and the
- * speaker's own state shows again.
- */
 interface WidgetActions {
-    /** The level Louder stops at; 0 for none. */
     fun volumeLimit(): Int
 
-    /** The step the server's volume up and down take from [level], by the setting last read; never blocks. */
     fun volumeStep(level: Int): Int
 
-    /** The server's own volume step up or down; [shown] is the level displayed until the speaker reports. */
     suspend fun nudge(speakerId: String, up: Boolean, shown: Int)
 
     suspend fun volume(speakerId: String, level: Int)
@@ -26,26 +19,6 @@ interface WidgetActions {
     suspend fun repeat(speakerId: String, mode: RepeatMode)
 
     fun favourite(uri: String, on: Boolean)
-
-    companion object {
-        val None = object : WidgetActions {
-            override fun volumeLimit() = 0
-
-            override fun volumeStep(level: Int) = serverStep(level)
-
-            override suspend fun nudge(speakerId: String, up: Boolean, shown: Int) = Unit
-
-            override suspend fun volume(speakerId: String, level: Int) = Unit
-
-            override fun phoneVolume(up: Boolean) = Unit
-
-            override suspend fun shuffle(speakerId: String, on: Boolean) = Unit
-
-            override suspend fun repeat(speakerId: String, mode: RepeatMode) = Unit
-
-            override fun favourite(uri: String, on: Boolean) = Unit
-        }
-    }
 }
 
 /** The server's ladder where its volume_step is 0. See docs/API-NOTES.md, 5.3 "Player commands". */
@@ -76,9 +49,8 @@ internal class StateButtonHandler(private val actions: WidgetActions, private va
     }
 
     /**
-     * The server steps from the level it last set, so taps in a row add up before the speaker reports
-     * (docs/API-NOTES.md, 5.3); `asked` follows that for STEP_ON_MS. Louder past the limit sets the
-     * limit, and at or above it refuses.
+     * The server steps from the level it last set, so taps in a row add up before the speaker reports. Louder past the
+     * limit sets the limit, and at or above it refuses.
      */
     private suspend fun volume(shown: WidgetContent, up: Boolean): Refusal? {
         if (shown.phone) {

@@ -27,7 +27,6 @@ class SetupShots : ScreenshotTest() {
             onSignInWithHomeAssistant = {},
             onUsernameChange = {},
             onPasswordChange = {},
-            onPasswordVisibleChange = {},
             onSignIn = {},
         )
     }

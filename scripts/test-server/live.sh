@@ -13,7 +13,7 @@ finish() {
 }
 trap finish EXIT
 
-URL=$("$HERE/start.sh" "$TAG" | tail -1)
+URL=$("$HERE/start.sh" "$TAG")
 TOKEN=$(python3 "$HERE/setup.py" --url "$URL")
 if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   echo "::add-mask::$TOKEN"
@@ -22,13 +22,12 @@ export MA_URL="$URL" MA_TOKEN="$TOKEN"
 
 logs="$ROOT/build/test-server"
 mkdir -p "$logs"
-python3 "$HERE/fake_player.py" --name Kitchen > "$logs/kitchen.log" 2>&1 &
-speakers+=($!)
-python3 "$HERE/fake_player.py" --name "Living Room" --id amsel-fake-living-room > "$logs/living.log" 2>&1 &
-speakers+=($!)
+for name in Kitchen "Living Room" Bathroom; do
+  python3 "$HERE/fake_player.py" --name "$name" > "$logs/$name.log" 2>&1 &
+  speakers+=($!)
+done
 
-# The server is no Gradle input, so --rerun keeps these from counting as up to date or coming from a cache.
 cd "$ROOT"
-./gradlew :api:test --tests '*LiveServerTest*' --rerun
-./gradlew :playback:testDebugUnitTest --tests '*LiveSeekTest*' --rerun
-./gradlew :app:testDebugUnitTest --tests '*FirstRunJourneyTest*' --rerun
+./gradlew :api:test --tests '*.Live*' --rerun
+./gradlew :playback:testDebugUnitTest --tests '*.Live*' --rerun
+./gradlew :app:testDebugUnitTest --tests '*.Live*' --rerun

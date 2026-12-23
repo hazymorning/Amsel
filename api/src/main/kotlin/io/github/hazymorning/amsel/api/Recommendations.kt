@@ -8,8 +8,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
 /**
- * A row a music service offers, such as a Tidal mix; [provider] is the service's instance id, [serviceName] its name
- * as the user knows it, empty where the server did not say.
+ * A row a music service offers, such as a Tidal mix. [provider] is the service's instance id; [serviceName] is empty
+ * where the server did not say.
  */
 @Serializable
 public data class RecommendationRow(
@@ -22,16 +22,15 @@ public data class RecommendationRow(
 
     /**
      * What the user has started and not finished: Audiobookshelf's Continue listening, which the server names In
-     * progress. See docs/API-NOTES.md, "Music services' rows".
+     * progress.
      */
     val inProgress: Boolean
         get() = itemId == ABS_IN_PROGRESS && provider.substringBefore(INSTANCE_SEPARATOR) == AUDIOBOOKSHELF
 }
 
 /**
- * The music services' rows, interleaved by the server, without items, each with its service's name; one that errs or
- * takes longer than 5 s is left out by the server. The library's rows and the smart playlist plugin's are left out
- * too: Home has options for them.
+ * Without their items. The server leaves out a row that errs or takes longer than 5 s; the library's rows and the smart
+ * playlists are left out here, as Home has options for them.
  */
 public suspend fun MaApi.recommendationRows(): List<RecommendationRow> = coroutineScope {
     val names = async { orNullOnFailure { providers() }.orEmpty().associate { it.instanceId to it.name } }
@@ -43,7 +42,7 @@ public suspend fun MaApi.recommendationRows(): List<RecommendationRow> = corouti
 
 /** `[]` when the service errs or takes longer than the server's 30 s. Folders and genres are left out. */
 public suspend fun MaApi.recommendationItems(provider: String, itemId: String): List<MediaItem> =
-    list("music/recommendations/items", MediaItem.serializer(), ROW_TIMEOUT) {
+    items("music/recommendations/items", ROW_TIMEOUT) {
         put("provider", provider)
         put("item_id", itemId)
     }.filter { item -> MediaType.entries.any { it.api == item.mediaType } }
@@ -60,5 +59,4 @@ private const val ABS_IN_PROGRESS = "continue-listening"
 // more than once.
 private const val INSTANCE_SEPARATOR = "--"
 
-// The server's own limit, plus the way there and back.
 private val ROW_TIMEOUT = 40.seconds

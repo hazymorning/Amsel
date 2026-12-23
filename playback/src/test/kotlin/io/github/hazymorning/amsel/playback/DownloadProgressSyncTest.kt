@@ -34,7 +34,6 @@ class DownloadProgressSyncTest {
 
     private val sentOf = mutableListOf<String>()
 
-    /** Failed sends included. */
     private var sent = 0
 
     private var unreachable = false
@@ -73,7 +72,6 @@ class DownloadProgressSyncTest {
 
     @Test fun `a book let go for another keeps and sends its own place, and nothing of the other at 0 s`() {
         saves.playing(true)
-        // As LocalPlayback.play: save, stop, load the other; Media3's stop event comes after.
         saves.save(send = true)
         saves.stop()
         now = other

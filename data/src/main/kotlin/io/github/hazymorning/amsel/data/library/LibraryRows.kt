@@ -26,8 +26,7 @@ internal fun MediaItem.toEntity(addedRank: Int, playedRank: Int?) = LibraryItemE
     fullyPlayed = fullyPlayed,
     narrators = narratorNames.ifBlank { null },
     altUri = providerMappings.firstOrNull()?.let { ItemUri(it.providerInstance, mediaType, it.itemId).toString() },
-    albumArtists = artists.drop(1).takeIf { mediaType == MediaType.Album.api && it.isNotEmpty() }
-        ?.joinToString("\n") { it.uri },
+    albumArtists = artists.drop(1).map { it.uri }.takeIf { mediaType == MediaType.Album.api && it.isNotEmpty() },
 )
 
 internal fun MediaItem.toEntityOver(existing: LibraryItemEntity?, addedRank: Int): LibraryItemEntity {

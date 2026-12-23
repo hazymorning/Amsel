@@ -17,13 +17,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** 0 is a plain arc, 1 the longest ease into the straight edges. */
 private const val CORNER_SMOOTHING = 0.6f
 
-/**
- * Continuous corners: a shorter circular arc in the middle, eased into the edges by cubic curves. A
- * corner too large for the shape gives up its easing first, so a fully round end stays a half circle.
- */
 @Immutable
 class SmoothShape(
     private val topStart: Dp,
@@ -86,7 +81,6 @@ class SmoothShape(
         return Corner(r, p, 2f * b, b, c, d, arc)
     }
 
-    /** The arc's middle angle, and unit vectors along the incoming (u) and outgoing (v) edge, clockwise. */
     private enum class Quarter(val centreAngle: Float, val ux: Float, val uy: Float, val vx: Float, val vy: Float) {
         TopRight(-45f, 1f, 0f, 0f, 1f),
         BottomRight(45f, 0f, 1f, -1f, 0f),

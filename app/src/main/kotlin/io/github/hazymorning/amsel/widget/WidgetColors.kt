@@ -1,38 +1,26 @@
 package io.github.hazymorning.amsel.widget
 
-import android.app.WallpaperColors
-import android.app.WallpaperManager
-import android.content.ComponentCallbacks
-import android.content.Context
-import android.content.res.Configuration
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
+import androidx.annotation.StringRes
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.ui.theme.ThemeMode
 
 /**
- * Colour: a card in the cover's colour; Fade: the whole cover behind, its colour fading over it from the words;
- * Glow: the cover blurred behind its sharp self; Dots: the cover as dots in one ink, its colour the one accent;
- * Phone: the system's colours; Clear: no background. The first four are light or dark as Amsel's theme.
+ * Colour: a card in the cover's colour; Fade: the whole cover behind, its colour fading over it; Glow: the cover
+ * blurred behind its sharp self; Dots: the cover as dots in one ink; Phone: the system's colours; Clear: no background.
  */
-enum class WidgetStyle(val id: String) {
-    Colour("cover"),
-    Fade("art"),
-    Glow("glow"),
-    Dots("dots"),
-    Phone("plain"),
-    Clear("clear"),
+enum class WidgetStyle(val id: String, @StringRes val label: Int, @StringRes val note: Int) {
+    Colour("cover", R.string.widget_look_colour, R.string.widget_look_colour_note),
+    Fade("art", R.string.widget_look_fade, R.string.widget_look_fade_note),
+    Glow("glow", R.string.widget_look_glow, R.string.widget_look_glow_note),
+    Dots("dots", R.string.widget_look_dots, R.string.widget_look_dots_note),
+    Phone("plain", R.string.widget_look_phone, R.string.widget_look_phone_note),
+    Clear("clear", R.string.widget_look_clear, R.string.widget_look_clear_note),
     ;
 
-    /** The cover fills the widget, so none stands beside the words. */
     val coverBehind: Boolean get() = this == Fade
 
-    /** Ground, words and cells in colours taken from the cover ([WidgetInk]). */
     val coverColours: Boolean get() = this != Phone && this != Clear
 
     companion object {
@@ -45,94 +33,87 @@ enum class WidgetStyle(val id: String) {
     }
 }
 
-/** By resource, not ARGB, so the launcher resolves day and night itself. */
 internal enum class WidgetColors(
     @ColorRes val words: Int,
     @ColorRes val quiet: Int,
     @ColorRes val glyph: Int,
-    /** The glyph on the filled play cell. */
     @ColorRes val onDisc: Int,
     @DrawableRes val cell: Int,
     @DrawableRes val playCell: Int,
-    /** The cell's colour, which also tints an empty cover. */
     @ColorRes val cellColor: Int,
-    /** Transparent but for the cell's shade while pressed. */
     @DrawableRes val bare: Int,
 ) {
-    Light(
-        R.color.widget_words_light,
-        R.color.widget_quiet_light,
-        R.color.widget_glyph_light,
-        R.color.widget_on_disc_light,
-        R.drawable.widget_cell_light,
-        R.drawable.widget_cell_play_light,
-        R.color.widget_cell_light,
-        R.drawable.widget_bare_light,
+    Cover(
+        R.color.widget_words_cover,
+        R.color.widget_quiet_cover,
+        R.color.widget_glyph_cover,
+        R.color.widget_on_disc_cover,
+        R.drawable.widget_cell_cover,
+        R.drawable.widget_cell_play_cover,
+        R.color.widget_cell_cover,
+        R.drawable.widget_bare_cover,
     ),
-    Dark(
-        R.color.widget_words_dark,
-        R.color.widget_quiet_dark,
-        R.color.widget_glyph_dark,
-        R.color.widget_on_disc_dark,
-        R.drawable.widget_cell_dark,
-        R.drawable.widget_cell_play_dark,
-        R.color.widget_cell_dark,
-        R.drawable.widget_bare_dark,
+    CoverDark(
+        R.color.widget_words_cover_dark,
+        R.color.widget_quiet_cover_dark,
+        R.color.widget_glyph_cover_dark,
+        R.color.widget_on_disc_cover_dark,
+        R.drawable.widget_cell_cover_dark,
+        R.drawable.widget_cell_play_cover_dark,
+        R.color.widget_cell_cover_dark,
+        R.drawable.widget_bare_cover_dark,
     ),
-    Plain(
-        R.color.widget_words_plain,
-        R.color.widget_quiet_plain,
-        R.color.widget_glyph_plain,
-        R.color.widget_on_disc_plain,
-        R.drawable.widget_cell_plain,
-        R.drawable.widget_cell_play_plain,
-        R.color.widget_cell_plain,
-        R.drawable.widget_bare_plain,
+    Phone(
+        R.color.widget_words_phone,
+        R.color.widget_quiet_phone,
+        R.color.widget_glyph_phone,
+        R.color.widget_on_disc_phone,
+        R.drawable.widget_cell_phone,
+        R.drawable.widget_cell_play_phone,
+        R.color.widget_cell_phone,
+        R.drawable.widget_bare_phone,
     ),
     ClearInk(
-        R.color.widget_words_ink,
-        R.color.widget_quiet_ink,
-        R.color.widget_glyph_ink,
-        R.color.widget_on_disc_ink,
-        R.drawable.widget_cell_ink,
-        R.drawable.widget_cell_play_ink,
-        R.color.widget_cell_ink,
-        R.drawable.widget_bare_ink,
+        R.color.widget_words_clear_ink,
+        R.color.widget_quiet_clear_ink,
+        R.color.widget_glyph_clear_ink,
+        R.color.widget_on_disc_clear_ink,
+        R.drawable.widget_cell_clear_ink,
+        R.drawable.widget_cell_play_clear_ink,
+        R.color.widget_cell_clear_ink,
+        R.drawable.widget_bare_clear_ink,
     ),
     ClearPaper(
-        R.color.widget_words_paper,
-        R.color.widget_quiet_paper,
-        R.color.widget_glyph_paper,
-        R.color.widget_on_disc_paper,
-        R.drawable.widget_cell_paper,
-        R.drawable.widget_cell_play_paper,
-        R.color.widget_cell_paper,
-        R.drawable.widget_bare_paper,
+        R.color.widget_words_clear_paper,
+        R.color.widget_quiet_clear_paper,
+        R.color.widget_glyph_clear_paper,
+        R.color.widget_on_disc_clear_paper,
+        R.drawable.widget_cell_clear_paper,
+        R.drawable.widget_cell_play_clear_paper,
+        R.color.widget_cell_clear_paper,
+        R.drawable.widget_bare_clear_paper,
     ),
 }
 
 internal class WidgetBackground(
-    val tone: WidgetColors,
-    @DrawableRes val background: Int,
-    /** As [background] with square corners, for the outline the style sheet rounds ([WidgetCss.radius]). */
-    @DrawableRes val square: Int = background,
-    /** The looks in the cover's colours ([WidgetStyle.coverColours]); the others keep their resources. */
+    val colors: WidgetColors,
+    @DrawableRes val rounded: Int,
+    @DrawableRes val square: Int = rounded,
     val ink: WidgetInk? = null,
 ) {
     companion object {
-        /** [clearInk] (dark text on the wallpaper) applies to [WidgetStyle.Clear] only. */
         fun of(
             style: WidgetStyle,
             scheme: CoverScheme?,
             clearInk: Boolean,
             theme: ThemeMode,
-            pick: DayOrNight = DayOrNight(theme, nightNow = false),
-            css: WidgetCss = WidgetCss.None,
+            pick: DayOrNight,
+            css: WidgetCss,
         ): WidgetBackground = when (style) {
             WidgetStyle.Phone -> WidgetBackground(
-                WidgetColors.Plain,
-                R.drawable.widget_background_plain,
-                R.drawable.widget_background_plain_square,
+                WidgetColors.Phone,
+                R.drawable.widget_background_phone,
+                R.drawable.widget_background_phone_square,
             )
 
             WidgetStyle.Clear -> WidgetBackground(
@@ -140,69 +121,16 @@ internal class WidgetBackground(
                 R.drawable.widget_background_clear,
             )
 
-            // The resources only shade a pressed bare cell; ClearInk has no night colours and Dark is light by day.
             else -> WidgetBackground(
                 when (theme) {
-                    ThemeMode.System -> WidgetColors.Light
+                    ThemeMode.System -> WidgetColors.Cover
                     ThemeMode.Light -> WidgetColors.ClearInk
-                    ThemeMode.Dark -> WidgetColors.Dark
+                    ThemeMode.Dark -> WidgetColors.CoverDark
                 },
                 R.drawable.widget_background_cover,
                 R.drawable.widget_background_cover_square,
                 WidgetInk.of(style, scheme, pick, css),
             )
         }
-    }
-}
-
-internal fun wallpaperWantsDarkText(context: Context): Boolean {
-    val colors = wallpaperColors(context) ?: return false
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        return colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
-    }
-    return ColorUtils.calculateLuminance(colors.primaryColor.toArgb()) > LIGHT_WALLPAPER
-}
-
-internal fun wallpaperColor(context: Context): Int? = wallpaperColors(context)?.primaryColor?.toArgb()
-
-private fun wallpaperColors(context: Context): WallpaperColors? = try {
-    WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-} catch (e: RuntimeException) {
-    // No wallpaper service, or it refuses: light text, which suits most wallpapers.
-    null
-}
-
-private const val LIGHT_WALLPAPER = 0.5
-
-internal class WallpaperColorsListener(private val context: Context, changed: () -> Unit) {
-    private val listener = WallpaperManager.OnColorsChangedListener { _, which ->
-        if (which and WallpaperManager.FLAG_SYSTEM != 0) changed()
-    }
-
-    fun listen(on: Boolean) {
-        val wallpapers = WallpaperManager.getInstance(context)
-        try {
-            if (on) {
-                wallpapers.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-            } else {
-                wallpapers.removeOnColorsChangedListener(listener)
-            }
-        } catch (e: RuntimeException) {
-            // No wallpaper service: a Clear widget picks up wallpaper changes at its next draw.
-        }
-    }
-}
-
-/** From Android 12 a new palette, taken from the wallpaper or picked, reaches an app as a configuration change. */
-internal class ConfigurationListener(private val context: Context, changed: () -> Unit) {
-    private val callbacks = object : ComponentCallbacks {
-        override fun onConfigurationChanged(newConfig: Configuration) = changed()
-
-        @Deprecated("Deprecated in Android; there is nothing to free here.")
-        override fun onLowMemory() = Unit
-    }
-
-    fun listen(on: Boolean) {
-        if (on) context.registerComponentCallbacks(callbacks) else context.unregisterComponentCallbacks(callbacks)
     }
 }

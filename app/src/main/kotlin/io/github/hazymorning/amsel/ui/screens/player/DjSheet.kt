@@ -1,14 +1,8 @@
 package io.github.hazymorning.amsel.ui.screens.player
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,38 +10,21 @@ import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.DjHost
 import io.github.hazymorning.amsel.app.ActionTarget
 import io.github.hazymorning.amsel.graph
-import io.github.hazymorning.amsel.ui.components.ChoiceRow
-import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.SheetHeader
+import io.github.hazymorning.amsel.ui.components.ChoiceSheet
 import io.github.hazymorning.amsel.ui.components.label
-import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.ActionsContext
-import io.github.hazymorning.amsel.ui.theme.Space
 
-/** [hosts] in the server's order; [current] is the active host's id, null for none. */
 @Composable
-fun DjSheetContent(
-    speaker: String,
-    hosts: List<DjHost>,
-    current: String?,
-    onPick: (hostId: String?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false)),
-    ) {
-        SheetHeader(stringResource(R.string.dj), name = speaker)
-        Spacer(Modifier.height(Space.HeaderToRows))
-        Column(Modifier.selectableGroup()) {
-            ChoiceRow(stringResource(R.string.sleep_off), selected = current == null, onClick = { onPick(null) })
-            hosts.forEach { host ->
-                ChoiceRow(host.name, selected = host.id == current, onClick = { onPick(host.id) })
-            }
-        }
-    }
+fun DjSheetContent(speaker: String, hosts: List<DjHost>, current: String?, onPick: (hostId: String?) -> Unit) {
+    val names = hosts.associate { it.id to it.name }
+    ChoiceSheet(
+        stringResource(R.string.dj),
+        listOf(null) + names.keys,
+        current,
+        label = { names[it] ?: stringResource(R.string.off) },
+        onPick = onPick,
+        name = speaker,
+    )
 }
 
 @Composable
@@ -67,17 +44,12 @@ fun DjRoute(onClose: () -> Unit) {
     )
 }
 
-// Now Playing's ⋮ sheet reads the hosts and each speaker's DJ again as it opens, as 2.10 sends no
-// event when either changes (docs/API-NOTES.md, "Extras").
+// 2.10 sends no event when the hosts or a speaker's DJ change: read again as the sheet opens.
 @Composable
 internal fun djOffered(target: ActionTarget): Boolean {
     val graph = LocalContext.current.graph
     LaunchedEffect(target) {
-        val context = when (target) {
-            is ActionTarget.Media -> target.context
-            is ActionTarget.Track -> target.context
-        }
-        if (context == ActionsContext.NowPlaying) graph.djs.refresh()
+        if (target.context == ActionsContext.NowPlaying) graph.djs.refresh()
     }
     val offered by graph.data.extras.offered.collectAsStateWithLifecycle()
     return offered.djHosts.isNotEmpty()

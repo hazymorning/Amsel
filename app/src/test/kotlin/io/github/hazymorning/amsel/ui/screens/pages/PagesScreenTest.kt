@@ -34,7 +34,6 @@ class PagesScreenTest {
     private val moreSongs = mutableListOf<TrackUi>()
     private var retries = 0
 
-    // The page's own vertical list, not the shelf inside it.
     private val page = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
 
     private fun artist(state: ArtistUiState) = compose.setContent {
@@ -43,7 +42,6 @@ class PagesScreenTest {
                 state,
                 onBack = {},
                 onPlay = {},
-                onShuffle = {},
                 onPlayTrack = {},
                 onMore = { more += it },
                 onMoreTrack = {},

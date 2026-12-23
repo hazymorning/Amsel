@@ -5,7 +5,5 @@
     <string name="spoken_left_minutes">%1$d\u00A0min left</string>
 
     <!-- %1$d counts from 1, as the chapter list shows it -->
-    <string name="spoken_chapter">Chapter %1$d</string>
     <string name="spoken_chapter_titled">Chapter %1$d · %2$s</string>
-    <string name="spoken_chapter_left">%1$s left</string>
 </resources>

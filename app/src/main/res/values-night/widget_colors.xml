@@ -1,32 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- At night the paper is dark, so _light takes light text too, as Now Playing does. -->
-    <color name="widget_words_light">#FFE6E5DE</color>
-    <color name="widget_quiet_light">#B8E6E5DE</color>
-    <color name="widget_glyph_light">#FFE6E5DE</color>
-    <color name="widget_disc_light">#FFE6E5DE</color>
-    <color name="widget_on_disc_light">#FF131412</color>
-    <color name="widget_press_light">#24E6E5DE</color>
-    <color name="widget_words_dark">#FFE6E5DE</color>
-    <color name="widget_quiet_dark">#B8E6E5DE</color>
-    <color name="widget_glyph_dark">#FFE6E5DE</color>
-    <color name="widget_disc_dark">#FFE6E5DE</color>
-    <color name="widget_on_disc_dark">#FF131412</color>
-    <color name="widget_press_dark">#24E6E5DE</color>
-    <color name="widget_words_plain">#FFE6E5DE</color>
-    <color name="widget_quiet_plain">#B8E6E5DE</color>
-    <color name="widget_glyph_plain">#FFE6E5DE</color>
-    <color name="widget_disc_plain">#FFE6E5DE</color>
-    <color name="widget_on_disc_plain">#FF131412</color>
-    <color name="widget_press_plain">#24E6E5DE</color>
-    <color name="widget_background_plain">#FF1B1C19</color>
+    <color name="widget_words_cover">#FFE6E5DE</color>
+    <color name="widget_quiet_cover">#B8E6E5DE</color>
+    <color name="widget_glyph_cover">#FFE6E5DE</color>
+    <color name="widget_disc_cover">#FFE6E5DE</color>
+    <color name="widget_on_disc_cover">#FF131412</color>
+    <color name="widget_press_cover">#24E6E5DE</color>
+    <color name="widget_words_cover_dark">#FFE6E5DE</color>
+    <color name="widget_quiet_cover_dark">#B8E6E5DE</color>
+    <color name="widget_glyph_cover_dark">#FFE6E5DE</color>
+    <color name="widget_disc_cover_dark">#FFE6E5DE</color>
+    <color name="widget_on_disc_cover_dark">#FF131412</color>
+    <color name="widget_press_cover_dark">#24E6E5DE</color>
+    <color name="widget_words_phone">#FFE6E5DE</color>
+    <color name="widget_quiet_phone">#B8E6E5DE</color>
+    <color name="widget_glyph_phone">#FFE6E5DE</color>
+    <color name="widget_disc_phone">#FFE6E5DE</color>
+    <color name="widget_on_disc_phone">#FF131412</color>
+    <color name="widget_press_phone">#24E6E5DE</color>
+    <color name="widget_background_phone">#FF1B1C19</color>
     <color name="widget_background_cover">#FF131412</color>
-    <!-- Lifts black and lowers white toward the night palette, as Artwork's night tone does. -->
     <color name="widget_night_tone">#36818577</color>
-    <color name="widget_cell_light">#2EE6E5DE</color>
-    <color name="widget_cell_dark">#2EE6E5DE</color>
-    <color name="widget_cell_plain">#2EE6E5DE</color>
-    <color name="widget_press_disc_light">#29131412</color>
-    <color name="widget_press_disc_dark">#29131412</color>
-    <color name="widget_press_disc_plain">#29131412</color>
+    <color name="widget_cell_cover">#2EE6E5DE</color>
+    <color name="widget_cell_cover_dark">#2EE6E5DE</color>
+    <color name="widget_cell_phone">#2EE6E5DE</color>
+    <color name="widget_press_disc_cover">#29131412</color>
+    <color name="widget_press_disc_cover_dark">#29131412</color>
+    <color name="widget_press_disc_phone">#29131412</color>
 </resources>

@@ -40,7 +40,6 @@ class ListRowBandTest {
         }
     }
 
-    /** The merged row node's bounds, which are the band that takes the touch. */
     private fun band(row: String) = compose.onNodeWithText(row).getUnclippedBoundsInRoot()
 
     @Test fun aBandKeepsSixteenFromWordsAndGlyphs() {
@@ -73,5 +72,4 @@ private const val WIDTH = 411f
 private const val MARGIN = 24f
 private const val HALF_A_PIXEL = 1f / 6
 
-/** The first glyph sits on the margin; its text box begins a pixel or two before. */
 private const val A_SIDE_BEARING = 0.7f

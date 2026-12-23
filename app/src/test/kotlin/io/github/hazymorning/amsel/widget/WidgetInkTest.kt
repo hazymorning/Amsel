@@ -40,11 +40,7 @@ class WidgetInkTest {
         }
     }
 
-    /**
-     * Over Fade's toned cover the darkest pixel by day is black lifted, the lightest at night white dimmed: under
-     * the colour's trace at the far corner every glyph keeps 3:1, a shaded cell's too; where the words start, 4.5:1.
-     * Without the cover's colours Fade shows no cover.
-     */
+    /** Over Fade's toned cover every glyph keeps 3:1, a shaded cell's too; where the words start, 4.5:1. */
     @Test fun fadesWordsAndGlyphsReadOverAnyCover() {
         for (ink in schemes.map { WidgetInk.of(WidgetStyle.Fade, it, both) }) {
             for (night in listOf(false, true)) {
@@ -107,11 +103,11 @@ class WidgetInkTest {
     /** Without a sheet, Amsel's own colours as they always were: its ink shaded 12% by day and 18% at night. */
     @Test fun withoutASheetAmselsOwnColoursStayAsTheyWere() {
         val ink = WidgetInk.of(WidgetStyle.Colour, null, both)
-        val ground = DayNightColor(Day.Background.toArgb(), Night.Background.toArgb())
-        val words = DayNightColor(Day.Ink.toArgb(), Night.Ink.toArgb())
+        val ground = DayNightColor(Day.background.toArgb(), Night.background.toArgb())
+        val words = DayNightColor(Day.ink.toArgb(), Night.ink.toArgb())
         assertEquals(ground, ink.ground)
         assertEquals(words, ink.words)
-        assertEquals(DayNightColor(Day.Secondary.toArgb(), Night.Secondary.toArgb()), ink.quiet)
+        assertEquals(DayNightColor(Day.secondary.toArgb(), Night.secondary.toArgb()), ink.quiet)
         assertEquals(words, ink.play)
         assertEquals(words.alpha(INK_PRESSED).over(ground), ink.playPressed)
         assertEquals(ground, ink.onPlay)
@@ -120,7 +116,7 @@ class WidgetInkTest {
         assertEquals(words.alpha(DAY_CELL, NIGHT_CELL), ink.barePressed)
     }
 
-    /** Light or Dark, as Amsel's theme may fix them, look the same whether the launcher is light or dark. */
+    /** Light or Dark, as Amsel's theme may fix them, content the same whether the launcher is light or dark. */
     @Test fun aThemeAmselFixesLooksTheSameEitherWay() {
         val sheet = WidgetCss.parse(
             ".widget { color: #203040 }\n@media (prefers-color-scheme: dark) { .play { color: red } }",
@@ -155,7 +151,6 @@ class WidgetInkTest {
         val Covers = listOf("album_1", "album_3", "album_7", "album_11", "playlist_4", "podcast_2", "artist_3")
         const val WORDS = 4.5
 
-        /** Fade's words start within this share of its diagonal. */
         const val WORDS_START = 0.4f
         const val GLYPH = 3.0
         const val INK_GROUND = 0xFF203040.toInt()
@@ -165,7 +160,6 @@ class WidgetInkTest {
         const val QUIET_WORDS = 0xA3F0E8D8.toInt()
         const val RED = 0xFFFF0000.toInt()
 
-        /** Amsel's own shades of its ink, and Fade's pane of the ground over a cover. */
         const val DAY_CELL = 0.12f
         const val NIGHT_CELL = 0.18f
         const val DAY_PRESSED = 0.2f

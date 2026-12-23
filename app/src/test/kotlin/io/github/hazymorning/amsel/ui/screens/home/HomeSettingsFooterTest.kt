@@ -72,14 +72,7 @@ class HomeSettingsFooterTest {
         compose.setContent {
             AmselTheme {
                 CompositionLocalProvider(LocalDockInset provides dockInset) {
-                    HomeScreen(
-                        home.value,
-                        onOpen = { _, _ -> },
-                        onMore = {},
-                        onSeeAll = {},
-                        onOpenWebUi = {},
-                        onSettings = { open() }.takeUnless { inBar.value },
-                    )
+                    TestHome(home.value, homeActions(settings = { open() }.takeUnless { inBar.value }))
                 }
             }
         }
@@ -114,7 +107,6 @@ class HomeSettingsFooterTest {
         settings.assertDoesNotExist()
     }
 
-    // Home's edge rises from the words, which stay where they will rest.
     @Test fun theWordsWaitWhileHomesEndRisesFromThem() {
         show(HomeSample.home)
         list.performScrollToKey("settings")
@@ -133,7 +125,6 @@ class HomeSettingsFooterTest {
         assertEquals(dockTop, settings.getUnclippedBoundsInRoot().bottom)
     }
 
-    // Whatever room Home leaves above the dock, Settings rest whole at its foot or wait whole past its end.
     @Test fun settingsNeverRestInPart() {
         show(HomeUiState(listOf(HomeSample.home.sections[1])))
         val inPart = (0..200).map { (4 * it).dp }.filter { dock ->
@@ -147,7 +138,6 @@ class HomeSettingsFooterTest {
         assertEquals(emptyList<Dp>(), inPart)
     }
 
-    // Grown past the screen, Home ends 48 above Settings again, keeping no room from when it was shorter.
     @Test fun onceHomeOutgrowsTheScreenSettingsFollowItsEndAgain() {
         show(HomeSample.home)
         dockInset.value = ShortHomeInPart
@@ -161,7 +151,6 @@ class HomeSettingsFooterTest {
         assertEquals(end, compose.onNodeWithText("New in your library").getUnclippedBoundsInRoot().top)
     }
 
-    // Scrolled to its end past a section shorter than the band, as Search's field is, Settings rest whole.
     @Test fun pastASearchFieldSettingsRestWholeAtHomesEnd() {
         val search = SectionUi("search", SectionOption.Search, SectionLayout.Row)
         show(HomeUiState(listOf(search, HomeSample.home.sections[1])))
@@ -170,7 +159,6 @@ class HomeSettingsFooterTest {
             compose.waitForIdle()
             abs((settings.getUnclippedBoundsInRoot().bottom - foot(dock)).value) >= Rounding.value
         }
-        // Past the first dock that leaves the band no room at the foot, Home still fits: Settings wait past its end.
         dockInset.value = dock + 40.dp
         compose.waitForIdle()
         assertTrue(settings.getUnclippedBoundsInRoot().top >= foot(dock + 40.dp) - Rounding)
@@ -179,7 +167,6 @@ class HomeSettingsFooterTest {
         assertEquals(foot(dock + 40.dp).value, settings.getUnclippedBoundsInRoot().bottom.value, Rounding.value)
     }
 
-    // A press lights the whole band to its edges and presses the words in, as every control's does.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun aPressLightsTheWholeBandAndPressesTheWordsIn() {
@@ -208,14 +195,12 @@ class HomeSettingsFooterTest {
         settings.assertIsDisplayed().performClick()
         assertEquals(1, opened)
         assertEquals(dockTop, settings.getUnclippedBoundsInRoot().bottom)
-        // The message keeps its place in the window, with Settings under it or in the bar.
         inBar.value = true
         compose.waitForIdle()
         settings.assertDoesNotExist()
         assertEquals(top, message.getUnclippedBoundsInRoot().top)
     }
 
-    // Held sideways, the message and Settings scroll, Settings a section's gap under the message's button.
     @Config(qualifiers = "w891dp-h411dp-xxhdpi")
     @Test
     fun inAShortWindowNothingToShowScrollsOverSettings() {
@@ -235,8 +220,6 @@ class HomeSettingsFooterTest {
         assertGapAboveSettings()
     }
 
-    // With nothing to show too, whatever room the dock leaves: Settings rest whole at the foot or wait whole past it,
-    // and the message never stands higher than in a list, where it no longer fits.
     @Test fun withNothingToShowSettingsNeverRestInPart() {
         show(HomeSample.offline)
         val message = compose.onNodeWithText(OFFLINE)
@@ -253,8 +236,6 @@ class HomeSettingsFooterTest {
         assertEquals(tops.last().value, tops.min().value, Rounding.value)
     }
 
-    // Sideways at 200 % the message outgrows its room: it starts a group's gap under the top, as in a list, and
-    // Settings wait past the foot until the two scroll.
     @Config(qualifiers = "w891dp-h411dp-xxhdpi", fontScale = 2f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
@@ -270,7 +251,6 @@ class HomeSettingsFooterTest {
         assertGapAboveSettings()
     }
 
-    // Scrolled there, the message goes under the status strip, which then shows, as over Home's sections.
     @Config(qualifiers = "w891dp-h411dp-xxhdpi", fontScale = 2f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
@@ -318,7 +298,6 @@ class HomeSettingsFooterTest {
         val Rounding = 0.5.dp
         const val OFFLINE = "Can’t reach Music\u00A0Assistant"
 
-        // A one-section Home fits over a dock this high, but Settings would only fit in part.
         val ShortHomeInPart = 520.dp
         const val PRESS_MS = 400L
     }

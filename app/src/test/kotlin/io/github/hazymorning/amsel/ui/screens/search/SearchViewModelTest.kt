@@ -10,6 +10,7 @@ import io.github.hazymorning.amsel.api.SearchResults
 import io.github.hazymorning.amsel.playback.R as PlaybackR
 import io.github.hazymorning.amsel.ui.mapping.UiMapper
 import io.github.hazymorning.amsel.ui.model.ArtRef
+import io.github.hazymorning.amsel.ui.model.FoundItem
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 import kotlinx.coroutines.CompletableDeferred
@@ -51,7 +52,6 @@ class SearchViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    /** Collects the last view model's state as the screen does; cancel it to leave Search. */
     private lateinit var screen: Job
 
     private fun track(name: String) = MediaItem("1", "library", name, "library://track/$name", "track")
@@ -79,8 +79,8 @@ class SearchViewModelTest {
         screen = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
     }
 
-    private fun book(progress: Float) =
-        MediaUi("library://audiobook/2", MediaKind.Audiobook, "The Lantern Road", progress = progress)
+    private fun book(resumeMs: Long) =
+        MediaUi("library://audiobook/2", MediaKind.Audiobook, "The Lantern Road", resumeMs = resumeMs)
 
     private fun album(id: Int, title: String) = MediaUi("library://album/$id", MediaKind.Album, title)
 
@@ -195,31 +195,25 @@ class SearchViewModelTest {
 
     @Test fun albumsKnowTheirArtist() = runTest {
         val artist = ItemMapping("Kestrel", "library://artist/9")
-        server =
-            {
-                SearchResults(
-                    albums = listOf(
-                        MediaItem("3", "library", "Blue", "library://album/3", "album", artists = listOf(artist)),
-                    ),
-                )
-            }
+        val blue = MediaItem("3", "library", "Blue", "library://album/3", "album", artists = listOf(artist))
+        server = { SearchResults(albums = listOf(blue)) }
         val vm = viewModel()
         vm.onQueryChange("blue")
         advanceTimeBy(301)
-        val album = (vm.state.value.results?.top as TopResult.Item).item
+        val album = (vm.state.value.results?.top as FoundItem.Other).item
         assertEquals("library://artist/9", album.artistKey)
     }
 
     @Test fun searchLeftBehindReadsNothingWhileABookPlaysOn() = runTest {
         var reads = 0
-        val library = MutableStateFlow(listOf(book(0.1f)))
+        val library = MutableStateFlow(listOf(book(100)))
         viewModel(library = library.onEach { reads++ })
         assertEquals(1, reads)
 
         screen.cancel()
         advanceTimeBy(AWAY_MS)
         // A playing book's progress, which rewrites the index every 30 s.
-        listOf(0.2f, 0.3f, 0.4f).forEach { library.value = listOf(book(it)) }
+        listOf(200L, 300L, 400L).forEach { library.value = listOf(book(it)) }
         assertEquals(1, reads)
     }
 
@@ -241,7 +235,7 @@ class SearchViewModelTest {
         show(vm)
         vm.onQueryChange("motorhed")
         advanceTimeBy(READ_MS + 1)
-        assertEquals("Motörhead Live", (vm.state.value.results?.top as TopResult.Item).item.title)
+        assertEquals("Motörhead Live", (vm.state.value.results?.top as FoundItem.Other).item.title)
     }
 
     @Test fun anArtistTheServerSendsWithoutAPictureWearsTheCoversTheIndexMadeIt() = runTest {
@@ -251,13 +245,12 @@ class SearchViewModelTest {
         val vm = viewModel(library = flowOf(listOf(aurora, album(1, "Aurora Tone Live"))))
         vm.onQueryChange("aurora tone")
         advanceTimeBy(301)
-        assertEquals(covers, (vm.state.value.results?.top as TopResult.Item).item.art)
+        assertEquals(covers, (vm.state.value.results?.top as FoundItem.Other).item.art)
     }
 
-    private fun SearchUiState.topTitle() = (results?.top as? TopResult.Song)?.track?.title
+    private fun SearchUiState.topTitle() = (results?.top as? FoundItem.Song)?.track?.title
 
     private companion object {
-        /** Past the index's 5 s WhileSubscribed timeout. */
         const val AWAY_MS = 60_000L
         const val READ_MS = 1_000L
     }

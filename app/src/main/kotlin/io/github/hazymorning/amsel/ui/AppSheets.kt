@@ -21,11 +21,10 @@ import io.github.hazymorning.amsel.ui.screens.player.TransferRoute
 import io.github.hazymorning.amsel.ui.screens.player.VolumeRoute
 import io.github.hazymorning.amsel.ui.theme.AmselSheet
 
-/** One sheet at a time: a choice that needs another sheet closes its own first. */
 sealed interface AppSheet {
     data class Actions(val target: ActionTarget) : AppSheet
 
-    data class Playlists(val target: ActionTarget) : AppSheet
+    data class Playlists(val uri: String) : AppSheet
 
     data class Bookmarks(val item: MediaUi) : AppSheet
 
@@ -47,7 +46,6 @@ sealed interface AppSheet {
 
     data object Dj : AppSheet
 
-    /** Downloads [then] once signed in to Audiobookshelf. */
     data class AbsSignIn(val then: MediaUi) : AppSheet
 
     data class RemoveDownload(val item: MediaUi) : AppSheet
@@ -63,7 +61,7 @@ internal fun AppSheets(sheet: MutableState<AppSheet?>, navigator: Navigator) {
                     close { sheet.value = next }
                 })
 
-                is AppSheet.Playlists -> PlaylistsRoute(shown.target, navigator, onClose = { close() })
+                is AppSheet.Playlists -> PlaylistsRoute(shown.uri, navigator, onClose = { close() })
 
                 is AppSheet.Bookmarks -> BookmarksRoute(shown.item, onClose = { close() })
 

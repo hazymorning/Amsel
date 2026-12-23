@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,7 +13,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import io.github.hazymorning.amsel.data.downloads.AbsAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,63 +24,6 @@ import kotlinx.coroutines.flow.stateIn
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "amsel",
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-)
-
-fun Prefs.lastAbsAccount(): AbsAccount? = absLastUrl?.let { AbsAccount(it, absLastUser.orEmpty()) }
-
-data class Prefs(
-    val serverUrl: String? = null,
-    val serverId: String? = null,
-    val serverName: String? = null,
-    /** "system", "light" or "dark". */
-    val theme: String = "system",
-    /** Null means This phone. */
-    val speakerId: String? = null,
-    /** Shown until the server lists the speaker again. */
-    val speakerName: String? = null,
-    /** This phone's player id: its Sendspin public key. */
-    val phonePlayerId: String? = null,
-    val sealedToken: String? = null,
-    val sleepMinutes: Int = 30,
-    /** 0 for no fade. */
-    val sleepFadeSec: Int = 30,
-    /** Shaking the phone restarts a running sleep timer. */
-    val sleepShake: Boolean = true,
-    /** Each start of playback sets the sleep timer to [sleepMinutes]. */
-    val sleepOnPlay: Boolean = false,
-    /** Opening the app selects the speaker that plays (a group's leader), else This phone. */
-    val followPlaying: Boolean = false,
-    /** Speakers [followPlaying] leaves out; empty means it follows every one. */
-    val followSkipped: Set<String> = emptySet(),
-    /** Above this level a volume change needs a confirmation; 0 for no limit. */
-    val volumeLimit: Int = 0,
-    /** On Home a station, a song or an episode is first offered in a bar, not played at the first tap. */
-    val askBeforePlaying: Boolean = true,
-    val lookForUpdates: Boolean = false,
-    /** Any unmetered network counts as Wi-Fi. */
-    val downloadOnWifi: Boolean = true,
-    val absUrl: String? = null,
-    val absUser: String? = null,
-    /** Kept after signing out, for the next sign-in. */
-    val absLastUrl: String? = null,
-    val absLastUser: String? = null,
-    val tipsSeen: Set<String> = emptySet(),
-    /** An epoch day on which no further tip is shown. */
-    val tipRestDay: Long? = null,
-    /** Times in a row each kind of hint went untaken; at three it is not shown again. */
-    val hintPasses: Map<String, Int> = emptyMap(),
-    /** The last speaker picked other than This phone, to return to at home. */
-    val homeSpeakerId: String? = null,
-    val lastPlaylistKey: String? = null,
-    /** Epoch ms; the sleep timer is offered once a night. */
-    val sleepOfferedAt: Long? = null,
-    /** Null for the default bar. */
-    val barPlaces: List<String>? = null,
-    /** The mini player's controls in order, left-out ones marked; null for the defaults. */
-    val dockControls: List<String>? = null,
-    /** The Library's chips in order, left-out ones marked; null for the defaults. */
-    val libraryKinds: List<String>? = null,
-    val hintsOff: Set<String> = emptySet(),
 )
 
 class PrefsStore(context: Context, scope: CoroutineScope) {
@@ -112,24 +55,21 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
             absLastUser = p[ABS_LAST_USER],
             tipsSeen = p[TIPS_SEEN].orEmpty(),
             tipRestDay = p[TIP_REST_DAY],
-            hintPasses = p[HINT_PASSES].orEmpty().lines().mapNotNull { line ->
-                val (kind, count) = line.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
-                count.toIntOrNull()?.let { kind to it }
+            hintPasses = p.lines(HINT_PASSES).mapNotNull { line ->
+                line.substringAfter('=').toIntOrNull()?.let { line.substringBefore('=') to it }
             }.toMap(),
             homeSpeakerId = p[HOME_SPEAKER],
             lastPlaylistKey = p[LAST_PLAYLIST],
             sleepOfferedAt = p[SLEEP_OFFERED_AT],
-            barPlaces = p[BAR_PLACES]?.split(',')?.filter { it.isNotBlank() },
-            dockControls = p[DOCK_CONTROLS]?.split(',')?.filter { it.isNotBlank() },
-            libraryKinds = p[LIBRARY_KINDS]?.split(',')?.filter { it.isNotBlank() },
+            barPlaces = p.ids(BAR_PLACES),
+            dockControls = p.ids(DOCK_CONTROLS),
+            libraryKinds = p.ids(LIBRARY_KINDS),
             hintsOff = p[HINTS_OFF].orEmpty(),
         )
     }
 
-    /** Collected from the start, so a screen opens on what is stored; null until the first read. */
     val prefs: StateFlow<Prefs?> = stored.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Includes every finished edit, which [prefs] may not show yet. */
     suspend fun current(): Prefs = stored.first()
 
     suspend fun saveServer(url: String, id: String, name: String?, sealedToken: String) {
@@ -141,73 +81,42 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
             }
             it[SERVER_URL] = url
             it[SERVER_ID] = id
-            if (name != null) it[SERVER_NAME] = name else it.remove(SERVER_NAME)
+            it.put(SERVER_NAME, name)
             it[TOKEN] = sealedToken
         }
     }
 
-    suspend fun saveServerName(name: String?) {
-        store.edit { if (name != null) it[SERVER_NAME] = name else it.remove(SERVER_NAME) }
-    }
+    suspend fun saveServerName(name: String?) = save(SERVER_NAME, name)
 
-    suspend fun saveToken(sealedToken: String) {
-        store.edit { it[TOKEN] = sealedToken }
-    }
+    suspend fun saveToken(sealedToken: String) = save(TOKEN, sealedToken)
 
-    suspend fun clearToken() {
-        store.edit { it.remove(TOKEN) }
-    }
+    suspend fun clearToken() = save(TOKEN, null)
 
-    /** [NetworkKey.text]; kept out of [Prefs], as no screen reads it. */
     suspend fun checkedNetwork(): String? = store.data.first()[CHECKED_NETWORK]
 
-    suspend fun saveCheckedNetwork(text: String?) {
-        store.edit { if (text != null) it[CHECKED_NETWORK] = text else it.remove(CHECKED_NETWORK) }
-    }
+    suspend fun saveCheckedNetwork(text: String?) = save(CHECKED_NETWORK, text)
 
-    suspend fun setTheme(theme: String) {
-        store.edit { it[THEME] = theme }
-    }
+    suspend fun setTheme(theme: String) = save(THEME, theme)
 
-    suspend fun setBarPlaces(ids: List<String>) {
-        store.edit { it[BAR_PLACES] = ids.joinToString(",") }
-    }
+    suspend fun setBarPlaces(ids: List<String>) = save(BAR_PLACES, ids.joinToString(","))
 
-    suspend fun setDockControls(ids: List<String>) {
-        store.edit { it[DOCK_CONTROLS] = ids.joinToString(",") }
-    }
+    suspend fun setDockControls(ids: List<String>) = save(DOCK_CONTROLS, ids.joinToString(","))
 
-    suspend fun setLibraryKinds(ids: List<String>) {
-        store.edit { it[LIBRARY_KINDS] = ids.joinToString(",") }
-    }
+    suspend fun setLibraryKinds(ids: List<String>) = save(LIBRARY_KINDS, ids.joinToString(","))
 
-    suspend fun setHintsOff(kinds: Set<String>) {
-        store.edit { it[HINTS_OFF] = kinds }
-    }
+    suspend fun setHintsOff(kinds: Set<String>) = save(HINTS_OFF, kinds)
 
-    suspend fun setSleepMinutes(minutes: Int) {
-        store.edit { it[SLEEP_MINUTES] = minutes }
-    }
+    suspend fun setSleepMinutes(minutes: Int) = remember { it[SLEEP_MINUTES] = minutes }
 
-    suspend fun setSleepFade(seconds: Int) {
-        store.edit { it[SLEEP_FADE] = seconds }
-    }
+    suspend fun setSleepFade(seconds: Int) = save(SLEEP_FADE, seconds)
 
-    suspend fun setVolumeLimit(level: Int) {
-        store.edit { it[VOLUME_LIMIT] = level }
-    }
+    suspend fun setVolumeLimit(level: Int) = save(VOLUME_LIMIT, level)
 
-    suspend fun setAskBeforePlaying(on: Boolean) {
-        store.edit { it[ASK_BEFORE_PLAYING] = on }
-    }
+    suspend fun setAskBeforePlaying(on: Boolean) = save(ASK_BEFORE_PLAYING, on)
 
-    suspend fun setSleepShake(on: Boolean) {
-        store.edit { it[SLEEP_SHAKE] = on }
-    }
+    suspend fun setSleepShake(on: Boolean) = save(SLEEP_SHAKE, on)
 
-    suspend fun setSleepOnPlay(on: Boolean) {
-        store.edit { it[SLEEP_ON_PLAY] = on }
-    }
+    suspend fun setSleepOnPlay(on: Boolean) = save(SLEEP_ON_PLAY, on)
 
     suspend fun setFollowPlaying(on: Boolean) {
         store.edit {
@@ -216,28 +125,20 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         }
     }
 
-    suspend fun setFollowSkipped(ids: Set<String>) {
-        store.edit { it[FOLLOW_SKIPPED] = ids }
-    }
+    suspend fun setFollowSkipped(ids: Set<String>) = save(FOLLOW_SKIPPED, ids)
 
-    suspend fun setLookForUpdates(on: Boolean) {
-        store.edit { it[LOOK_FOR_UPDATES] = on }
-    }
+    suspend fun setLookForUpdates(on: Boolean) = save(LOOK_FOR_UPDATES, on)
 
     suspend fun setSpeaker(id: String?, name: String? = null) {
         store.edit {
-            if (id == null) it.remove(SPEAKER) else it[SPEAKER] = id
-            if (id == null || name == null) it.remove(SPEAKER_NAME) else it[SPEAKER_NAME] = name
+            it.put(SPEAKER, id)
+            it.put(SPEAKER_NAME, name.takeIf { id != null })
         }
     }
 
-    suspend fun setPhonePlayerId(id: String) {
-        store.edit { it[PHONE_PLAYER] = id }
-    }
+    suspend fun setPhonePlayerId(id: String) = remember { it[PHONE_PLAYER] = id }
 
-    suspend fun setDownloadOnWifi(on: Boolean) {
-        store.edit { it[DOWNLOAD_ON_WIFI] = on }
-    }
+    suspend fun setDownloadOnWifi(on: Boolean) = save(DOWNLOAD_ON_WIFI, on)
 
     /** Sealed; kept out of [Prefs], which screens read. */
     suspend fun absToken(): String? = store.data.first()[ABS_TOKEN]
@@ -252,9 +153,7 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         }
     }
 
-    suspend fun saveAbsToken(sealedToken: String) {
-        store.edit { it[ABS_TOKEN] = sealedToken }
-    }
+    suspend fun saveAbsToken(sealedToken: String) = save(ABS_TOKEN, sealedToken)
 
     suspend fun clearAbs() {
         store.edit {
@@ -264,44 +163,45 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         }
     }
 
-    suspend fun downloadOffered(uri: String): Boolean = uri in store.data.first()[DOWNLOADS_OFFERED].orEmpty().lines()
+    suspend fun downloadOffered(uri: String): Boolean = uri in store.data.first().lines(DOWNLOADS_OFFERED)
 
-    suspend fun setDownloadOffered(uri: String) {
-        store.edit {
-            val before = it[DOWNLOADS_OFFERED].orEmpty().lines().filter { line -> line.isNotEmpty() && line != uri }
-            it[DOWNLOADS_OFFERED] = (before + uri).takeLast(OFFERS_KEPT).joinToString("\n")
-        }
+    suspend fun setDownloadOffered(uri: String) = remember {
+        val offered = it.lines(DOWNLOADS_OFFERED) - uri + uri
+        it[DOWNLOADS_OFFERED] = offered.takeLast(OFFERS_KEPT).joinToString("\n")
     }
 
     /** [passes] in a row; 0 once the hint is taken. */
-    suspend fun setHintPasses(kind: String, passes: Int) {
-        store.edit {
-            val others = it[HINT_PASSES].orEmpty().lines().filterNot { line ->
-                line.isEmpty() || line.startsWith("$kind=")
-            }
-            it[HINT_PASSES] = (others + "$kind=$passes").joinToString("\n")
-        }
+    suspend fun setHintPasses(kind: String, passes: Int) = remember {
+        val others = it.lines(HINT_PASSES).filterNot { line -> line.startsWith("$kind=") }
+        it[HINT_PASSES] = (others + "$kind=$passes").joinToString("\n")
     }
 
-    suspend fun setHomeSpeaker(id: String) {
-        store.edit { it[HOME_SPEAKER] = id }
-    }
+    suspend fun setHomeSpeaker(id: String) = remember { it[HOME_SPEAKER] = id }
 
-    suspend fun setLastPlaylist(key: String) {
-        store.edit { it[LAST_PLAYLIST] = key }
-    }
+    suspend fun setLastPlaylist(key: String) = remember { it[LAST_PLAYLIST] = key }
 
-    suspend fun setSleepOffered(atMs: Long) {
-        store.edit { it[SLEEP_OFFERED_AT] = atMs }
-    }
+    suspend fun setSleepOffered(atMs: Long) = remember { it[SLEEP_OFFERED_AT] = atMs }
 
     /** With a [restDay], no other tip is shown on that day. */
-    suspend fun setTipSeen(id: String, restDay: Long?) {
-        store.edit {
-            it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id
-            if (restDay != null) it[TIP_REST_DAY] = restDay
-        }
+    suspend fun setTipSeen(id: String, restDay: Long?) = remember {
+        it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id
+        if (restDay != null) it[TIP_REST_DAY] = restDay
     }
+
+    private suspend fun <T : Any> save(key: Preferences.Key<T>, value: T?) {
+        store.edit { it.put(key, value) }
+    }
+
+    /** For what nobody asked to be kept. */
+    private suspend fun remember(change: (MutablePreferences) -> Unit) = unlessStorageFull { store.edit(change) }
+
+    private fun <T : Any> MutablePreferences.put(key: Preferences.Key<T>, value: T?) {
+        if (value == null) remove(key) else this[key] = value
+    }
+
+    private fun Preferences.ids(key: Preferences.Key<String>) = this[key]?.split(',')?.filter { it.isNotBlank() }
+
+    private fun Preferences.lines(key: Preferences.Key<String>) = this[key].orEmpty().lines().filter { it.isNotEmpty() }
 
     private companion object {
         // More than any user has in progress; the oldest are dropped.
@@ -343,6 +243,3 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         val SLEEP_OFFERED_AT = longPreferencesKey("sleep_offered_at")
     }
 }
-
-/** In [Prefs.hintsOff], turns every hint off. */
-const val HINTS_ALL = "all"

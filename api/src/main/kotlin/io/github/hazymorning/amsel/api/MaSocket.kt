@@ -18,7 +18,6 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-/** Single use: once [closed] completes, a new MaSocket is needed. */
 internal class MaSocket(
     private val http: OkHttpClient,
     private val address: ServerAddress,
@@ -34,8 +33,8 @@ internal class MaSocket(
     val closed = CompletableDeferred<Unit>()
 
     suspend fun open(): ServerInfo {
-        socket =
-            http.forUrl(address.baseUrl).newWebSocket(Request.Builder().url(address.webSocketUrl).build(), Listener())
+        val request = Request.Builder().url(address.webSocketUrl).build()
+        socket = http.forUrl(address.baseUrl).newWebSocket(request, Listener())
         try {
             return withTimeoutOrNull(OPEN_TIMEOUT) { serverInfo.await() }
                 ?: throw MaConnectionException("Could not reach $address")
@@ -58,7 +57,6 @@ internal class MaSocket(
             }
             val ws = socket ?: throw MaConnectionException("Not connected")
             if (!ws.send(frame.toString())) throw MaConnectionException("Connection closed")
-            // withTimeoutOrNull's null means a timeout, so a null result is carried as JsonNull.
             val answer = withTimeoutOrNull(timeout) { call.result.await() ?: JsonNull }
                 ?: throw MaConnectionException("No answer to $command")
             return answer.takeUnless { it is JsonNull }
@@ -72,7 +70,6 @@ internal class MaSocket(
         end(MaConnectionException("Connection closed"))
     }
 
-    /** [endReason] is set before the waiters fail, so a call made meanwhile sees it. */
     private fun end(reason: Exception) {
         synchronized(this) {
             if (endReason != null) return
@@ -88,7 +85,6 @@ internal class MaSocket(
             val msg = try {
                 parseIncoming(text)
             } catch (e: IllegalArgumentException) {
-                // Not JSON or not a frame; SerializationException is an IllegalArgumentException too.
                 IncomingMessage.Unknown
             }
             when (msg) {
@@ -96,8 +92,8 @@ internal class MaSocket(
 
                 is IncomingMessage.Event -> onEvent(msg.event)
 
-                // Sent after server_info when the server has no users yet. Before server_info nothing
-                // says which server answers, so a refusal then fails this attempt, never the session.
+                // Sent after server_info when the server has no users yet; before server_info nothing says which server
+                // answers.
                 is IncomingMessage.Error -> if (msg.messageId == CONNECTION) {
                     end(
                         if (serverInfo.isCompleted) {

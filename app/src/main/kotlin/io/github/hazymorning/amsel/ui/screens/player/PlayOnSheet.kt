@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -25,7 +24,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.app.GroupCandidate
 import io.github.hazymorning.amsel.app.PlayOnAction
 import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.components.AlignedGlyph
@@ -34,62 +32,54 @@ import io.github.hazymorning.amsel.ui.components.PlayBars
 import io.github.hazymorning.amsel.ui.components.PrimaryButton
 import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SecondaryButton
+import io.github.hazymorning.amsel.ui.components.SheetColumn
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.SheetQuestion
 import io.github.hazymorning.amsel.ui.components.SheetSteps
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.label
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
+import io.github.hazymorning.amsel.ui.model.PlayOnUiState
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.glyph
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlinx.coroutines.launch
 
-/** [onSelect] may ask first ([PlayOnUiState.question]); [onMove] and [onSwitch] are the answers. */
+/** Opens at the group's step when [startGrouping]. A [question] covers either step. */
 @Composable
 fun PlayOnSheetContent(
     state: PlayOnUiState,
+    question: PlayOnQuestion?,
+    startGrouping: Boolean,
     onSelect: (SpeakerUi) -> Unit,
-    modifier: Modifier = Modifier,
-    onGroup: (leaderId: String, add: List<String>, remove: List<String>) -> Unit = { _, _, _ -> },
-    onUngroup: () -> Unit = {},
-    onMove: (SpeakerUi) -> Unit = {},
-    onSwitch: (SpeakerUi) -> Unit = {},
-    onBack: () -> Unit = {},
-    /** Opens at the group step, where there are speakers to group. */
-    startGrouping: Boolean = false,
+    onGroup: (leaderId: String, add: List<String>, remove: List<String>) -> Unit,
+    onUngroup: () -> Unit,
+    onMove: (SpeakerUi) -> Unit,
+    onSwitch: (SpeakerUi) -> Unit,
+    onBack: () -> Unit,
 ) {
     var grouping by rememberSaveable { mutableStateOf(startGrouping) }
-    BackHandler(enabled = state.question != null, onBack = onBack)
-    BackHandler(enabled = grouping && state.question == null) { grouping = false }
+    BackHandler(enabled = question != null, onBack = onBack)
+    BackHandler(enabled = grouping && question == null) { grouping = false }
     val step = when {
-        state.question != null -> PlayOnStep.Question
-
-        grouping && state.group.isNotEmpty() -> PlayOnStep.Group
-
-        // Opened to group while Amsel still connects: it waits for the group step, not the list.
+        question != null -> PlayOnStep.Question
+        grouping && state.choices.isNotEmpty() -> PlayOnStep.Group
         grouping && !state.known -> PlayOnStep.Waiting
-
         else -> PlayOnStep.List
     }
-    SheetSteps(step, label = "play-on", modifier = modifier) { shown ->
+    SheetSteps(step, label = "play-on") { shown ->
         when (shown) {
-            PlayOnStep.List -> SpeakerList(
-                state,
-                onSelect,
-                onGrouping = { grouping = true },
-                onUngroup = onUngroup,
-            )
+            PlayOnStep.List -> SpeakerList(state, onSelect, onGrouping = { grouping = true }, onUngroup)
 
             PlayOnStep.Group -> GroupList(state) { leaderId, add, remove ->
                 grouping = false
                 onGroup(leaderId, add, remove)
             }
 
-            PlayOnStep.Question -> state.question?.let { MoveQuestion(it, onMove, onSwitch) }
+            PlayOnStep.Question -> question?.let { MoveQuestion(it, onMove, onSwitch) }
 
             PlayOnStep.Waiting -> Column(Modifier.fillMaxWidth().padding(bottom = Space.SheetEdge)) {
                 SheetHeader(stringResource(R.string.group))
@@ -117,12 +107,12 @@ private fun MoveQuestion(question: PlayOnQuestion, onMove: (SpeakerUi) -> Unit, 
         question = sentence,
         primary = stringResource(if (busy) R.string.player_play_there else R.string.player_take_along),
         onPrimary = {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.click()
             onMove(target)
         },
         secondary = stringResource(if (busy) R.string.player_show_playing else R.string.player_leave_there),
         onSecondary = {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.click()
             onSwitch(target)
         },
     )
@@ -135,44 +125,38 @@ private fun SpeakerList(
     onGrouping: () -> Unit,
     onUngroup: () -> Unit,
 ) {
-    val members = state.group.count { it.member }.takeIf { state.group.isNotEmpty() }
-    val buttons = members != null || state.grouped
+    val canGroup = state.choices.isNotEmpty()
+    val buttons = canGroup || state.grouped
     val rowsEnd = sheetEnd(RowLead.Glyph, twoLines = true)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = if (buttons) Space.SheetEdge else rowsEnd)
-            .selectableGroup(),
+    val haptics = LocalHapticFeedback.current
+    SheetColumn(
+        stringResource(R.string.player_play_on),
+        end = if (buttons) Space.SheetEdge else rowsEnd,
+        modifier = Modifier.selectableGroup(),
     ) {
-        val haptics = LocalHapticFeedback.current
-        SheetHeader(stringResource(R.string.player_play_on))
-        Spacer(Modifier.height(Space.HeaderToRows))
         // An unavailable speaker cannot be chosen; only the one in use stays, to show it is unavailable.
         state.speakers.filter { it.available || it.id == state.currentId }.forEach { speaker ->
             SpeakerRow(speaker, selected = speaker.id == state.currentId, onClick = { onSelect(speaker) })
         }
-        if (!buttons) return@Column
-        // Group is the one primary button, Ungroup a secondary one under it, so the sheet keeps one
-        // focal point.
+        if (!buttons) return@SheetColumn
         Spacer(Modifier.height((Space.BeforeList - rowGlyphBottom(RowLead.Glyph, twoLines = true)).coerceAtLeast(0.dp)))
         val wide = Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth()
-        if (members != null) {
+        if (canGroup) {
             PrimaryButton(
-                // With a group, the button changes it: plain words, not a count.
-                stringResource(if (members > 0) R.string.group_change else R.string.group),
+                stringResource(if (state.members.isEmpty()) R.string.group else R.string.group_change),
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    haptics.click()
                     onGrouping()
                 },
                 modifier = wide,
             )
         }
         if (state.grouped) {
-            if (members != null) Spacer(Modifier.height(Space.S2))
+            if (canGroup) Spacer(Modifier.height(Space.S2))
             SecondaryButton(
                 stringResource(R.string.ungroup_all),
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    haptics.click()
                     onUngroup()
                 },
                 modifier = wide,
@@ -182,11 +166,8 @@ private fun SpeakerList(
 }
 
 @Composable
-fun TransferSheetContent(speakers: List<SpeakerUi>, onTransfer: (SpeakerUi) -> Unit, modifier: Modifier = Modifier) {
-    val end = sheetEnd(RowLead.Glyph, twoLines = true)
-    Column(modifier.fillMaxWidth().sheetScroll(end = end)) {
-        SheetHeader(stringResource(R.string.player_transfer))
-        Spacer(Modifier.height(Space.HeaderToRows))
+fun TransferSheetContent(speakers: List<SpeakerUi>, onTransfer: (SpeakerUi) -> Unit) {
+    SheetColumn(stringResource(R.string.player_transfer), sheetEnd(RowLead.Glyph, twoLines = true)) {
         speakers.forEach { speaker ->
             SpeakerRow(speaker, selected = false, role = Role.Button, onClick = { onTransfer(speaker) })
         }
@@ -223,38 +204,17 @@ private fun SpeakerRow(speaker: SpeakerUi, selected: Boolean, onClick: () -> Uni
         textMaxWidth = SpeakerTextMax,
         role = role,
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            haptics.click()
             onClick()
         },
         leading = {
-            AlignedGlyph(
-                speaker.glyph,
-                tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
-            )
+            AlignedGlyph(speaker.glyph, tint = if (selected) colors.onSurface else colors.onSurfaceVariant)
         },
     )
 }
 
-// Speaker names are short, so lines stay narrow and the check stays close after them.
 internal val SpeakerTextMax = 240.dp
 
-/** [speakers] in Playing's order, This phone first. */
-@Immutable
-data class PlayOnUiState(
-    val speakers: List<SpeakerUi> = emptyList(),
-    val currentId: String? = null,
-    /** Whom the group step is for: the leader of the group that exists, else the speaker in use. */
-    val leader: SpeakerUi? = null,
-    /** Who can play along with [leader]; empty when it cannot lead a group. */
-    val group: List<GroupCandidate> = emptyList(),
-    /** Any speaker is grouped, the one in use or not; Ungroup releases them all. */
-    val grouped: Boolean = false,
-    val question: PlayOnQuestion? = null,
-    /** False while Amsel has not read the server's speakers yet. */
-    val known: Boolean = true,
-)
-
-/** Whether [title], which plays on [from], goes to [target] or stays. */
 @Immutable
 data class PlayOnQuestion(val target: SpeakerUi, val title: String, val from: SpeakerUi)
 
@@ -263,19 +223,13 @@ fun PlayOnRoute(onDone: () -> Unit, grouping: Boolean = false) {
     val graph = LocalContext.current.graph
     val scope = rememberCoroutineScope()
     val current by graph.playing.speaker.collectAsStateWithLifecycle()
-    val groups by remember(current.id) { graph.groups.playOn(current.id) }
+    val state by remember(current.id) { graph.groups.playOn(current.id) }
         .collectAsStateWithLifecycle(remember(current.id) { graph.groups.playOnNow(current.id) })
     var question by remember { mutableStateOf<PlayOnQuestion?>(null) }
     PlayOnSheetContent(
-        state = PlayOnUiState(
-            groups.speakers,
-            current.id,
-            groups.leader,
-            groups.choices,
-            groups.grouped,
-            question,
-            groups.known,
-        ),
+        state,
+        question,
+        startGrouping = grouping,
         onSelect = { target ->
             scope.launch {
                 if (graph.playOn.choose(target) == PlayOnAction.Ask) {
@@ -298,11 +252,9 @@ fun PlayOnRoute(onDone: () -> Unit, grouping: Boolean = false) {
             }
         },
         onBack = { question = null },
-        startGrouping = grouping,
     )
 }
 
-// The move runs in the app's scope ([PlayOnController.moveTo]), so the sheet closes at once.
 @Composable
 fun TransferRoute(onDone: () -> Unit) {
     val graph = LocalContext.current.graph

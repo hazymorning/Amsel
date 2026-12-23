@@ -16,16 +16,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Measures drawn pixels on the Plain style's flat background, every cell shaded so each shows. Each form
- * is also drawn at sizes around the one it was laid out for, as a launcher may draw a widget a little
- * larger or smaller than it reported.
- */
-@RunWith(org.robolectric.RobolectricTestRunner::class)
+@RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class WidgetInsetsTest {
@@ -43,7 +39,6 @@ class WidgetInsetsTest {
             return Color.alpha(pixel) == 255 && distance(pixel, ground) >= INKED
         }
 
-        /** In dp, from each edge to the outermost drawn pixels: start, top, end, bottom. */
         fun frame(): List<Float> {
             var left = width
             var top = height
@@ -61,7 +56,6 @@ class WidgetInsetsTest {
             return listOf(left, top, width - 1 - right, height - 1 - bottom).map { it / density }
         }
 
-        /** Runs of drawn pixels along the row [y] dp down, as (start, end) in dp. */
         fun cells(y: Float): List<Pair<Float, Float>> {
             val row = (y * density).roundToInt()
             val runs = mutableListOf<Pair<Float, Float>>()
@@ -80,7 +74,7 @@ class WidgetInsetsTest {
 
     private fun draw(
         slots: List<WidgetSlot>,
-        look: WidgetContent,
+        content: WidgetContent,
         planned: SizeF,
         actual: SizeF = planned,
         cells: WidgetCells = WidgetCells.All,
@@ -89,20 +83,20 @@ class WidgetInsetsTest {
         kind: WidgetKind = WidgetKind.NowPlaying,
     ): Drawn {
         val setup = WidgetSetup(WidgetStyle.Phone, slots = slots, cells = cells, words = words, showsWords = showsWords)
-        val view = laidOut(setup, look, planned, actual, kind)
+        val view = laidOut(setup, content, planned, actual, kind)
         val bitmap = createBitmap(view.width, view.height)
         view.draw(Canvas(bitmap))
-        return Drawn(bitmap, context.getColor(R.color.widget_background_plain), density)
+        return Drawn(bitmap, context.getColor(R.color.widget_background_phone), density)
     }
 
     private fun laidOut(
         setup: WidgetSetup,
-        look: WidgetContent,
+        content: WidgetContent,
         planned: SizeF,
         actual: SizeF = planned,
         kind: WidgetKind = WidgetKind.NowPlaying,
     ): View {
-        val view = WidgetSample.plain(context, setup, look, planned, kind).apply(context, FrameLayout(context))
+        val view = WidgetSample.plain(context, setup, content, planned, kind).apply(context, FrameLayout(context))
         val width = (actual.width * density).roundToInt()
         val height = (actual.height * density).roundToInt()
         view.measure(
@@ -115,7 +109,6 @@ class WidgetInsetsTest {
 
     private fun assertFrame(expected: Float, drawn: Drawn, name: String) {
         val (start, top, end, bottom) = drawn.frame()
-        println("$name: start $start top $top end $end bottom $bottom")
         assertEquals("$name start", expected, start, TOLERANCE)
         assertEquals("$name top", expected, top, TOLERANCE)
         assertEquals("$name end", expected, end, TOLERANCE)
@@ -124,14 +117,12 @@ class WidgetInsetsTest {
 
     private fun assertCells(drawn: Drawn, y: Float, count: Int, name: String) {
         val cells = drawn.cells(y)
-        println("$name cells: $cells")
         assertEquals("$name cells", count, cells.size)
         val widths = cells.map { it.second - it.first }
         assertTrue("$name widths $widths", widths.max() - widths.min() <= TOLERANCE)
         cells.zipWithNext { a, b -> assertEquals("$name gap", WidgetSizes.GAP, b.first - a.second, TOLERANCE) }
     }
 
-    /** Joins runs closer than GLYPH_PARTS_APART into one glyph (a skip glyph's bar and triangle). */
     private fun glyphs(runs: List<Pair<Float, Float>>): List<Pair<Float, Float>> =
         runs.fold(mutableListOf()) { joined, run ->
             val last = joined.lastOrNull()
@@ -177,7 +168,6 @@ class WidgetInsetsTest {
             val drawn =
                 draw(DefaultSlots.take(3), music, WidgetSample.row, actual, WidgetCells.None, kind = WidgetKind.Buttons)
             val middles = glyphs(drawn.cells(actual.height / 2)).map { (it.first + it.second) / 2 }
-            println("bare row at $actual: $middles")
             assertEquals("bare row at $actual", 3, middles.size)
             val pitch = (actual.width - 2 * WidgetSizes.REACH) / 3
             middles.forEachIndexed { i, middle ->
@@ -187,11 +177,10 @@ class WidgetInsetsTest {
     }
 
     @Test fun wordsAfterTheButtonsKeepTheFrame() {
-        // No descenders: they would hang below the baseline that meets the frame.
-        val look = music.copy(subtitle = "Ana Holm", durationMs = 0)
+        val content = music.copy(subtitle = "Ana Holm", durationMs = 0)
         for (actual in around(WidgetSample.card)) {
             val name = "card, words after, at $actual"
-            val drawn = draw(DefaultSlots, look, WidgetSample.card, actual, words = WidgetWordsPosition.After)
+            val drawn = draw(DefaultSlots, content, WidgetSample.card, actual, words = WidgetWordsPosition.After)
             assertFrame(WidgetSizes.PADDING, drawn, name)
             assertCells(drawn, WidgetSizes.PADDING + WidgetSizes.CELL_HEIGHT / 2, 3, name)
         }
@@ -199,8 +188,9 @@ class WidgetInsetsTest {
 
     @Test fun aPadKeepsItsFrameAndGaps() {
         val four = DefaultSlots.take(4)
-        val pad = widgetFit(WidgetSample.card.width, WidgetSample.card.height, 4, words = false)
-        // Two rows: each row's centre is half a row pitch from the widget's.
+        val setup = WidgetSetup(slots = four, showsWords = false)
+        val card = WidgetSample.card
+        val pad = WidgetViews(context).fit(card.width, card.height, WidgetKind.NowPlaying, setup)
         val half = (pad.cell + WidgetSizes.GAP) / 2
         for (actual in around(WidgetSample.card)) {
             val name = "pad at $actual"
@@ -219,7 +209,6 @@ class WidgetInsetsTest {
         for (size in listOf(WidgetSample.strip, SizeF(156f, 72f))) {
             val setup = WidgetSetup(WidgetStyle.Phone, slots = DefaultSlots.take(3), cells = WidgetCells.All)
             val targets = laidOut(setup, music, size, kind = WidgetKind.Buttons).cells().map { it.height / density }
-            println("low row at $size: targets $targets")
             assertTrue("$size: $targets", targets.isNotEmpty())
             assertTrue("$size: $targets", targets.all { it >= WidgetSizes.CELL_MIN - TOLERANCE })
             val drawn = draw(DefaultSlots.take(3), music, size, kind = WidgetKind.Buttons)
@@ -310,10 +299,9 @@ class WidgetInsetsTest {
     }
 
     @Test fun aRowsWordsStandInItsMiddle() {
-        // No descenders: the text is centred by its cap top and last baseline.
-        val look = music.copy(subtitle = "Ana Holm")
+        val content = music.copy(subtitle = "Ana Holm")
         for (actual in around(WidgetSample.row)) {
-            val (start, top, _, bottom) = draw(emptyList(), look, WidgetSample.row, actual).frame()
+            val (start, top, _, bottom) = draw(emptyList(), content, WidgetSample.row, actual).frame()
             assertEquals("row words at $actual", WidgetSizes.PADDING, start, TOLERANCE)
             assertTrue("row words at $actual: $top, $bottom", abs(top - bottom) <= 2f)
         }
@@ -326,13 +314,10 @@ class WidgetInsetsTest {
     }
 
     private companion object {
-        /** The summed RGB distance from the background above which a pixel counts as drawn. */
         const val INKED = 24
 
-        /** Two pixels at xxhdpi, for antialiased edges. */
         const val TOLERANCE = 0.67f
 
-        /** In dp; separate glyphs stand at least twice this apart. */
         const val GLYPH_PARTS_APART = 10f
 
         fun distance(a: Int, b: Int) =

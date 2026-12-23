@@ -24,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Scrolling Home while it refreshes: the room for the disc is the top of the page, never over it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -37,9 +36,7 @@ class HomeRefreshScrollTest {
     private fun scrollAway() =
         home.list.performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.6f, durationMillis = 600) }
 
-    // Scrolled while it refreshes, Home first closes the room under the finger and only then scrolls itself. The
-    // disc goes with the room, whole and still spinning, and slides under the status bar, which shows as soon as
-    // the room goes under it: shrinking would say the refresh is done. Nothing of Home ever passes under the disc.
+    // Scrolled while it refreshes, Home first closes the room under the finger and only then scrolls itself.
     @Test fun scrollingWhileItRefreshesTakesTheDiscAwayWithTheRoom() {
         home.show(home.long)
         home.statusBar()
@@ -68,7 +65,6 @@ class HomeRefreshScrollTest {
         home.list.performTouchInput { up() }
     }
 
-    // Once Home has scrolled, the end of a refresh moves nothing and shows nothing of the disc, frame by frame.
     @Test fun aRefreshEndingAwayFromTheTopMovesNothing() {
         home.show(home.long.copy(refreshing = true))
         home.statusBar()
@@ -84,8 +80,6 @@ class HomeRefreshScrollTest {
         }
     }
 
-    // Scrolled shut and back at the top, the room stays shut, and the end of the refresh shows nothing of the disc,
-    // frame by frame: it went under the status bar with the room and does not come back to shrink away.
     @Test fun aRefreshEndingWithItsRoomShutShowsNoDisc() {
         home.show(home.long)
         home.statusBar()
@@ -104,7 +98,6 @@ class HomeRefreshScrollTest {
         }
     }
 
-    // The disc goes under the status bar, never over it, even in the frame before the strip there has shown.
     @Test fun theDiscNeverShowsOverTheStatusBar() {
         home.show(home.long)
         home.statusBar()
@@ -118,7 +111,6 @@ class HomeRefreshScrollTest {
         }
         compose.mainClock.advanceTimeByFrame()
         val pixels = home.screen()
-        // 44 of the room's 64 gone, the disc's top 20 has gone under the status bar and its foot 20 shows.
         val disc = pixels.inkSpan(x = pixels.width / 2, rows = home.bar until line + (20 * px).roundToInt(), home.paper)
         assertEquals(20f, (disc?.count() ?: 0) / px, 1f)
         assertNull(pixels.inkSpan(x = pixels.width / 2, rows = 0 until home.bar - 2, home.paper))
@@ -126,7 +118,6 @@ class HomeRefreshScrollTest {
         home.list.performTouchInput { up() }
     }
 
-    // The status strip shows once anything of Home has gone under it: the room while it refreshes as the page.
     @Test fun theStatusStripShowsOnceHomeHasGoneUnderIt() {
         home.show(home.long)
         home.statusBar()
@@ -145,7 +136,6 @@ class HomeRefreshScrollTest {
         }
         compose.waitForIdle()
         assertTrue(home.stripShown())
-        // Let go a little way in, the room settles open again, and nothing is under the strip.
         home.list.performTouchInput {
             advanceEventTime(500)
             up()
@@ -156,7 +146,6 @@ class HomeRefreshScrollTest {
         assertFalse(home.stripShown())
     }
 
-    // A refresh begun away from the top, as from TalkBack's action on an item, opens no room and moves nothing.
     @Test fun aRefreshStartedAwayFromTheTopMovesNothing() {
         home.show(home.long)
         home.statusBar()
@@ -170,7 +159,6 @@ class HomeRefreshScrollTest {
         assertTrue(before.sameAs(home.screen()))
     }
 
-    // A refresh begun away from the top waits there shut: back at the top Home follows the finger and never jumps.
     @Test fun aRoomBegunAwayOpensOnlyUnderTheFinger() {
         home.show(home.long)
         val rest = home.headingTop()
@@ -182,12 +170,9 @@ class HomeRefreshScrollTest {
         home.list.performTouchInput { up() }
     }
 
-    // A jump away while it refreshes, as TalkBack's, leaves the room behind: away from its top Home does not stand
-    // down, and back at the top it opens the room under the finger again, never at once.
     @Test fun aJumpAwayLeavesTheRoomBehind() {
         home.show(home.long)
         val rest = home.headingTop()
-        // The second Recently played, the first of the sample's sections again.
         val second = HomeSample.home.visible.size
         home.list.performScrollToIndex(second)
         val jumped = home.headingTop()
@@ -195,7 +180,6 @@ class HomeRefreshScrollTest {
         home.refreshing(true)
         home.list.performScrollToIndex(second)
         assertEquals(jumped, home.headingTop(), 0.5f * px)
-        // Two strokes: the way back is longer than the screen.
         home.dragDownSteadily(steps = 100)
         home.list.performTouchInput {
             advanceEventTime(500)
@@ -206,7 +190,6 @@ class HomeRefreshScrollTest {
         home.list.performTouchInput { up() }
     }
 
-    // A jump away while it refreshes takes the disc away with the room: Home shows as after the jump without one.
     @Test fun aJumpAwayWhileItRefreshesShowsNoDisc() {
         home.show(home.long)
         home.statusBar()
@@ -219,7 +202,6 @@ class HomeRefreshScrollTest {
         assertTrue(without.sameAs(home.screen()))
     }
 
-    // Back at its top while it still refreshes, Home stands down again as the finger pulls on.
     @Test fun backAtTheTopTheRoomOpensAgain() {
         home.show(home.long)
         home.statusBar()
@@ -233,7 +215,6 @@ class HomeRefreshScrollTest {
         assertEquals(64f, (home.headingTop() - rest) / px, 0.5f)
     }
 
-    // Scrolled away and jumped back to the top, Home still makes room for a refresh begun there.
     @Test fun afterAJumpBackARefreshOpensTheRoom() {
         home.show(home.long)
         val rest = home.headingTop()
@@ -243,23 +224,16 @@ class HomeRefreshScrollTest {
         assertEquals(64f, (home.headingTop() - rest) / px, 0.5f)
     }
 
-    // Scrolled away and jumped back to the top, Home still follows a pull.
     @Test fun afterAJumpBackAPullOpensTheRoom() {
         home.show(home.long)
         val rest = home.headingTop()
         scrollAway()
         home.list.performScrollToIndex(0)
-        home.list.performTouchInput {
-            down(Offset(centerX, top + 1f))
-            moveBy(Offset(0f, viewConfiguration.touchSlop))
-            moveBy(Offset(0f, 64.dp.toPx()))
-        }
-        compose.waitForIdle()
+        home.pullHalfway()
         assertEquals(32f, (home.headingTop() - rest) / px, 1f)
         home.list.performTouchInput { up() }
     }
 
-    // Let go part way, the room settles open or closed, whichever is nearer, rather than resting half open.
     @Test fun aRoomLeftPartOpenSettles() {
         home.show(HomeSample.home)
         val rest = home.headingTop()
@@ -272,7 +246,6 @@ class HomeRefreshScrollTest {
             }
             compose.waitForIdle()
             val left = (home.headingTop() - rest) / px
-            // The finger rests before it lifts, so no fling carries the room on.
             home.list.performTouchInput {
                 advanceEventTime(500)
                 up()
@@ -288,7 +261,6 @@ class HomeRefreshScrollTest {
     }
 
     private companion object {
-        // Longer than the end of a refresh: the pull state's own animation and the disc's crossfade.
         const val FRAMES = 40
     }
 }

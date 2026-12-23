@@ -4,6 +4,7 @@ import androidx.room.Room
 import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaJson
+import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.RecommendationRow
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.fixture
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +45,7 @@ class ServerSectionLoaderTest {
         speaker: String? = null,
         block: suspend (ServerSectionLoader, FakeMaServer) -> Unit,
     ) = withRecordedServer("2.11", overrides) { api: MaApi, fake ->
-        val library = LibraryRepository(db.dao(), api)
+        val library = LibraryRepository(db.dao(), api) { null }
         library.syncIfNeeded(info)
         block(ServerSectionLoader(api, { library }, { speaker }), fake)
     }
@@ -267,8 +269,8 @@ class ServerSectionLoaderTest {
         assertEquals(listOf("Episode 3: Tides", "Episode 2: Tides"), sources.names(SectionOption.NewEpisodes))
         assertEquals(setOf("The Lantern Road", "Single File Tale"), sources.names(SectionOption.NewAudiobooks).toSet())
         assertEquals(listOf("Harbour Talk"), sources.names(SectionOption.YourPodcasts))
-        assertFalse(SectionOption.ContinueListening.readsIndex)
-        assertTrue(SectionOption.NewAudiobooks.readsIndex)
+        assertNull(SectionOption.ContinueListening.indexed)
+        assertEquals(MediaType.Audiobook, SectionOption.NewAudiobooks.indexed)
     }
 
     private fun pluginPlaylist(id: String, name: String) = buildJsonObject {
@@ -358,7 +360,6 @@ class ServerSectionLoaderTest {
                 val artists = recorded.getValue("result").jsonArray.map { artist ->
                     val aurora = artist.jsonObject
                     if (aurora.getValue("uri").jsonPrimitive.content != AURORA) return@map artist
-                    // The recorded artists all have a picture: this one is a favourite without one.
                     val metadata = JsonObject(aurora.getValue("metadata").jsonObject - "images")
                     JsonObject(aurora + ("metadata" to metadata) + ("favorite" to JsonPrimitive(true)))
                 }
@@ -366,7 +367,7 @@ class ServerSectionLoaderTest {
             }
         },
     ) { sources, _ ->
-        val covers = db.dao().get(AURORA)?.albumCovers?.lines().orEmpty()
+        val covers = db.dao().get(AURORA)?.albumCovers.orEmpty()
         assertEquals(2, covers.size)
         // From the index, and the server's lists, whose items take the index's row.
         for (option in listOf(SectionOption.FavoriteArtists, SectionOption.TopArtists, SectionOption.RecentArtists)) {

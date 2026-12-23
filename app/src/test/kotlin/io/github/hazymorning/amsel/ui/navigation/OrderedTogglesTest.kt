@@ -7,13 +7,12 @@ import org.junit.Test
 class OrderedTogglesTest {
     @Test fun theOrderKeepsWhatIsLeftOutWhereItStands() {
         val bar = BarItem.arrangement(null).with(BarItem.Search, on = false)
-        val tokens = bar.tokens(BarItem::id)
         assertEquals(
             listOf("home", "speaker", "-search", "library", "settings") +
                 listOf("playlists", "albums", "artists", "radio", "audiobooks", "podcasts").map { "-$it" },
-            tokens,
+            bar.tokens,
         )
-        assertEquals(bar, BarItem.arrangement(tokens))
+        assertEquals(bar, BarItem.arrangement(bar.tokens))
     }
 
     @Test fun anEarlierBarStoredOnlyWhatItShowedTheRestFollowsLeftOut() {
@@ -36,13 +35,13 @@ class OrderedTogglesTest {
         assertEquals(listOf(LibraryKind.Downloads), none.visible)
         val stored = LibraryKind.arrangement(listOf("radio", "-albums", "artists"))
         assertEquals(listOf(LibraryKind.Radio, LibraryKind.Artists), stored.visible)
-        assertEquals(stored, LibraryKind.arrangement(stored.tokens(LibraryKind::id)))
+        assertEquals(stored, LibraryKind.arrangement(stored.tokens))
     }
 
     @Test fun theMiniPlayerStartsWithPlayAndNext() {
         assertEquals(listOf(DockControl.PlayPause, DockControl.Next), DockControl.arrangement(null).visible)
         val moved = DockControl.arrangement(null).moved(1, 0)
         assertEquals(listOf(DockControl.Next, DockControl.PlayPause), moved.visible)
-        assertEquals(moved, DockControl.arrangement(moved.tokens(DockControl::id)))
+        assertEquals(moved, DockControl.arrangement(moved.tokens))
     }
 }

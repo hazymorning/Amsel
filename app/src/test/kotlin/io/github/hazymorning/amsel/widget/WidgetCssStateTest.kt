@@ -5,7 +5,6 @@ import android.widget.RemoteViews
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.app.MessageAction
 import io.github.hazymorning.amsel.app.MessageController
 import java.io.File
 import java.nio.file.Files
@@ -31,7 +30,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The store runs on Dispatchers.IO, outside the test scheduler, so its results are waited for. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class WidgetCssStateTest {
@@ -128,7 +126,7 @@ class WidgetCssStateTest {
         assertFalse(page.resettable)
         val told = messages.pending.value.last()
         assertEquals(R.string.widget_css_reset_done, told.text)
-        (told.action as MessageAction.Undo).run.invoke()
+        checkNotNull(told.action).also { assertEquals(R.string.undo, it.label) }.run()
         assertEquals(".widget { color: blue }", page.text)
         assertEquals(".widget { color: red }", widgets.css.current().text)
         assertTrue(page.changed)
@@ -147,7 +145,6 @@ class WidgetCssStateTest {
         page.edit(".widget { color: red }")
         settle { drawn.size == 2 }
         page.edit(".widget { color: #f00 } /* the same red */")
-        // Time enough to draw, were it drawn.
         settle(SETTLE_TRIES / 4) { drawn.size > 2 }
         assertEquals(2, drawn.size)
     }
@@ -159,13 +156,12 @@ class WidgetCssStateTest {
             store,
             ImageLoader(context),
             backgroundScope,
-            hands = { error("No taps here") },
-            lastStarted = { null },
-            source = { error("No widget follows here") },
+            FakeWidgetSource(),
+            NoWidgetActions,
+            Plans(),
         )
     }
 
-    /** runCurrent, unlike advanceUntilIdle, also runs what waits in backgroundScope. */
     private suspend fun TestScope.settle(tries: Int = SETTLE_TRIES, done: suspend () -> Boolean) {
         repeat(tries) {
             testScheduler.runCurrent()

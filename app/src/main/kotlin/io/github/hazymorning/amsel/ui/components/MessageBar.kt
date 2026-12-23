@@ -1,7 +1,6 @@
 package io.github.hazymorning.amsel.ui.components
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -16,13 +15,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.dismiss
@@ -38,37 +37,17 @@ import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.groupAfter
 import kotlinx.coroutines.delay
 
-/** Long enough to read a sentence; longer when it offers Retry. */
 private const val SHORT_MS = 4_000L
 private const val LONG_MS = 10_000L
 
-/**
- * The action goes beside the sentence or under it ([actionBeside]), so a long action label or large
- * type never squeezes the sentence into a narrow column of broken words.
- */
 @Composable
-fun MessageBar(message: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+fun MessageBar(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge
-    Surface(
-        modifier
-            .windowInsetsPadding(
-                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
-            )
-            .padding(horizontal = Keyline.Margin)
-            .fillMaxWidth(),
-        shape = Shapes.Tile,
-        color = colors.surfaceContainerHigh,
-        contentColor = colors.onSurface,
-    ) {
+    FloatingBar(modifier) {
         Layout(
             content = {
-                Text(
-                    message,
-                    style = style,
-                    color = colors.onSurface,
-                    modifier = Modifier.capToBaseline(style).trimStartBearing(message, style),
-                )
+                AlignedText(message, style = style, color = colors.onSurface)
                 if (action != null) TextAction(action, onAction, color = colors.onSurface)
             },
             modifier = Modifier.heightIn(min = Sizes.FieldHeight).padding(Space.Sibling),
@@ -92,7 +71,6 @@ fun MessageBar(message: String, modifier: Modifier = Modifier, action: String? =
                 linesUnder = sentence.minIntrinsicHeight(width) + gap + cap,
             )
             val text = sentence.measure(Constraints(maxWidth = if (beside) room else width))
-            // The action's layout is a full line box; align it by its cap top, as the sentence is.
             val capTop = button[FirstBaseline].takeIf { it != AlignmentLine.Unspecified }?.minus(cap)
                 ?: ((button.height - cap) / 2)
             if (beside) {
@@ -111,10 +89,26 @@ fun MessageBar(message: String, modifier: Modifier = Modifier, action: String? =
     }
 }
 
-/**
- * Beside, if the sentence keeps at least half the [bar], no word has to break, and it is no taller
- * there ([linesBeside]) than at full width with the action on its own row below ([linesUnder]).
- */
+@Composable
+internal fun FloatingBar(modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier
+            .windowInsetsPadding(
+                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+            )
+            .padding(horizontal = Keyline.Margin)
+            .fillMaxWidth(),
+        shape = Shapes.Tile,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+        content = content,
+    )
+}
+
+internal fun AccessibilityManager?.shownFor(ms: Long, controls: Boolean): Long =
+    this?.calculateRecommendedTimeoutMillis(ms, containsText = true, containsControls = controls) ?: ms
+
 internal fun actionBeside(bar: Int, room: Int, longestWord: Int, linesBeside: Int, linesUnder: Int): Boolean =
     room * 2 >= bar && longestWord <= room && linesBeside <= linesUnder
 
@@ -129,29 +123,16 @@ fun MessageHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
             SnackbarDuration.Long -> LONG_MS
             SnackbarDuration.Short -> SHORT_MS
         }
-        val hasAction = data.visuals.actionLabel != null
-        val shown = accessibility?.calculateRecommendedTimeoutMillis(
-            base,
-            containsText = true,
-            containsControls = hasAction,
-        ) ?: base
-        delay(shown)
+        delay(accessibility.shownFor(base, controls = data.visuals.actionLabel != null))
         data.dismiss()
     }
     Crossfade(current, modifier, animationSpec = Motion.effects(), label = "message") { data ->
         if (data == null) return@Crossfade
-        Box(
-            Modifier
-                .swipeAway(data::dismiss)
-                .semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    dismiss {
-                        data.dismiss()
-                        true
-                    }
-                },
-        ) {
-            MessageBar(data.visuals.message, action = data.visuals.actionLabel, onAction = data::performAction)
-        }
+        MessageBar(
+            data.visuals.message,
+            data.visuals.actionLabel,
+            data::performAction,
+            Modifier.swipeAway(data::dismiss).semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }

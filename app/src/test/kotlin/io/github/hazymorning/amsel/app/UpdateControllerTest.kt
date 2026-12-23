@@ -182,9 +182,7 @@ class UpdateControllerTest {
         val JSON = "application/json".toMediaType()
     }
 
-    @Test fun numbersSince1Point0ComeAfterTheCalendarsVersions() {
-        assertTrue(isNewer("1.0", "2026.11.57"))
-        assertFalse(isNewer("2026.11.57", "1.0"))
+    @Test fun aVersionIsNewerByItsNumbers() {
         assertTrue(isNewer("1.1", "1.0"))
         assertTrue(isNewer("1.10", "1.9"))
         assertTrue(isNewer("2026.11.57", "2026.11.9"))

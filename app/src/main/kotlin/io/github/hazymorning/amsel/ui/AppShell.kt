@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -23,19 +24,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +41,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
-import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Offer
 import io.github.hazymorning.amsel.ui.components.Dock
+import io.github.hazymorning.amsel.ui.components.DockActions
 import io.github.hazymorning.amsel.ui.components.EdgeShadow
 import io.github.hazymorning.amsel.ui.components.LocalDockInset
 import io.github.hazymorning.amsel.ui.components.MessageHost
@@ -70,9 +66,37 @@ import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.hasRail
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+
+@Immutable
+data class ShellUiState(
+    val nowPlaying: NowPlayingUi?,
+    val speaker: SpeakerUi,
+    val bar: List<BarItem>,
+    val dock: List<DockControl> = DockControl.Default.visible,
+    val offer: Offer? = null,
+    val opening: DeepLink? = null,
+)
+
+interface ShellActions {
+    fun playOn()
+
+    fun group()
+
+    fun volume()
+
+    fun sleepTimer()
+
+    fun toggleFavorite()
+
+    fun control(control: PlayerControl)
+
+    fun take(offer: Offer)
+
+    fun dismiss(offer: Offer)
+
+    fun opened()
+}
 
 class ShellSlots(
     val screen: @Composable (route: Route, navigator: Navigator) -> Unit,
@@ -80,226 +104,154 @@ class ShellSlots(
     val sheets: @Composable (navigator: Navigator) -> Unit,
 )
 
-/**
- * A message's bottom edge above the system bar while Now Playing is open. Now Playing's footer ends
- * 16 dp above the bar, so the message covers it with its straight sides, clear of its rounded corners.
- */
-private val OverFooter = Space.S1
-
 @Composable
 fun AppShell(
-    nowPlaying: NowPlayingUi?,
-    speaker: SpeakerUi,
-    onSpeaker: () -> Unit,
+    state: ShellUiState,
+    actions: ShellActions,
     slots: ShellSlots,
-    modifier: Modifier = Modifier,
-    onGroup: () -> Unit = onSpeaker,
-    onControl: (PlayerControl) -> Unit = {},
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    messages: SnackbarHostState,
     layer: PlayerLayerState = rememberPlayerLayerState(),
-    opening: DeepLink? = null,
-    onOpened: () -> Unit = {},
-    offer: Offer? = null,
-    onTakeOffer: (Offer) -> Unit = {},
-    onDismissOffer: (Offer) -> Unit = {},
-    bar: List<BarItem> = BarItem.Default,
-    dock: List<DockControl> = DockControl.Default.visible,
-    /** Favorite, Volume, Sleep and Speaker; the dock's other controls go to [onControl]. */
-    onDockControl: (DockControl) -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val scope = rememberCoroutineScope()
-    val closePlayer: () -> Unit = { scope.launch { layer.close() } }
-    val tabs = rememberTabStacks(closePlayer, slots)
-    var newSearch by rememberSaveable { mutableIntStateOf(0) }
-    val upNext = remember { mutableStateOf(false) }
-    val playing by rememberUpdatedState(nowPlaying)
-    LaunchedEffect(opening) {
-        val asked = opening ?: return@LaunchedEffect
-        when (asked) {
-            DeepLink.Search -> {
-                tabs.popToRoot(Tab.Search)
-                tab = Tab.Search
-                newSearch++
-                layer.close()
-            }
-
-            // Opened cold, the speaker reports shortly after the app shows; if nothing plays within the
-            // wait, Home stays rather than Now Playing opening later unasked.
-            DeepLink.NowPlaying, DeepLink.UpNext -> withTimeoutOrNull(NOW_PLAYING_WAIT_MS) {
-                snapshotFlow { playing }.first { it != null }
-                layer.open()
-                if (asked == DeepLink.UpNext) upNext.value = true
-            }
-
-            DeepLink.Speakers -> onSpeaker()
-
-            DeepLink.Group -> onGroup()
-        }
-        onOpened()
-    }
-    val dockHeight = remember { mutableIntStateOf(0) }
-    val stack = tabs.stack(tab)
-    // A tab removed from the bar keeps its open pages; back at its root, which nothing reaches any more,
-    // the user is taken Home. Search is exempt: Home's field opens it.
-    val stranded = tab != Tab.Home && tab != Tab.Search && bar.none { it.tab == tab }
-    val goHome = {
-        tabs.reset(Tab.Home)
-        tab = Tab.Home
-    }
-    LaunchedEffect(stranded, stack.size) { if (stranded && stack.size == 1) goHome() }
-    // PlayerLayer leaves composition when nothing plays; close its state too, or it stays open.
-    val nothingPlays = nowPlaying == null
-    LaunchedEffect(nothingPlays) { if (nothingPlays) layer.close() }
-    val density = LocalDensity.current
-    val dockInset = remember(density) { derivedStateOf { with(density) { dockHeight.intValue.toDp() } } }
-
     val openPlayer: () -> Unit = { scope.launch { layer.open() } }
-    val startSearch: () -> Unit = {
-        tabs.popToRoot(Tab.Search)
-        tab = Tab.Search
-        newSearch++
-    }
-    val arrange = stringResource(R.string.bar_arrange)
-    val onArrange = { tabs.navigator(tab).open(Route.Bar) }
-    // The bar's places, or the rail's: [place] is the room each takes.
-    val places: @Composable (place: Modifier, rail: Boolean) -> Unit = { place, rail ->
-        bar.forEach { item ->
-            val t = item.tab
-            if (t == null) {
-                NavBarSpeaker(speaker, nowPlaying?.isPlaying == true, onSpeaker, place, rail, onArrange, arrange)
-            } else {
-                NavBarItem(
-                    selected = t == tab,
-                    onClick = {
-                        // Leaving a tab, or tapping it again, closes its pages, so none keeps running;
-                        // the tab opened starts at its top.
-                        tabs.popToRoot(tab)
-                        tabs.reset(t)
-                        tab = t
-                    },
-                    label = stringResource(t.label),
-                    icon = t.icon,
-                    selectedIcon = t.selectedIcon,
-                    modifier = place,
-                    rail = rail,
-                    onLongClick = onArrange,
-                    longClickLabel = arrange,
-                )
-            }
-        }
+    val closePlayer: () -> Unit = { scope.launch { layer.close() } }
+    val tabs = rememberTabStacks(closePlayer)
+    val upNextAsked = remember { mutableStateOf(false) }
+    OpenDeepLink(state, actions, tabs, layer, upNextAsked)
+    val nowPlaying = state.nowPlaying
+    LaunchedEffect(nowPlaying == null) { if (nowPlaying == null) layer.close() }
+    // A tab removed from the bar keeps its open pages; back at its root, which nothing reaches any more, the user is
+    // taken Home. Search is exempt: Home's field opens it.
+    val stranded = tabs.tab != Tab.Search && state.bar.none { it.tab == tabs.tab }
+    LaunchedEffect(stranded, tabs.atRoot) { if (stranded && tabs.atRoot) tabs.open(Tab.Home) }
+
+    val dockActions = remember(actions, tabs, openPlayer) {
+        DockActions(
+            open = openPlayer,
+            arrange = { tabs.navigator.open(Route.Dock) },
+            playOn = actions::playOn,
+            volume = actions::volume,
+            sleepTimer = actions::sleepTimer,
+            toggleFavorite = actions::toggleFavorite,
+            control = actions::control,
+        )
     }
     val rail = hasRail()
     val railEdge = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
-    val window = LocalWindowInfo.current.containerDpSize.width
+    val dockHeight = remember { mutableIntStateOf(0) }
     CompositionLocalProvider(
         LocalOpenNowPlaying provides openPlayer,
-        LocalNewSearch provides newSearch,
-        LocalStartSearch provides startSearch,
-        LocalUpNextAsked provides upNext,
+        LocalNewSearch provides tabs.searches,
+        LocalStartSearch provides tabs::openSearch,
+        LocalUpNextAsked provides upNextAsked,
     ) {
-        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxSize()) {
-                if (rail) NavRail { places(Modifier, true) }
-                // Beside the rail, which takes the start side's inset, the pages and the dock leave it out.
+                if (rail) NavRail { Places(state, actions, tabs, rail = true) }
                 val besideRail = if (rail) Modifier.consumeWindowInsets(railEdge) else Modifier
                 Box(Modifier.weight(1f).fillMaxHeight().then(besideRail)) {
+                    val density = LocalDensity.current
+                    val dockInset = remember(density) {
+                        derivedStateOf { with(density) { dockHeight.intValue.toDp() } }
+                    }
+                    val window = LocalWindowInfo.current.containerDpSize.width
                     CompositionLocalProvider(
                         LocalDockInset provides dockInset,
                         LocalPageWidth provides if (rail) window - Sizes.Rail else window,
-                    ) {
-                        TabPages(tabs, tab, Modifier.fillMaxSize())
-                    }
+                    ) { TabPages(tabs, slots.screen) }
                     EdgeShadow(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -dockHeight.intValue) })
                     Dock(
-                        nowPlaying = nowPlaying,
-                        speaker = speaker,
-                        onOpen = openPlayer,
-                        onControl = onControl,
-                        onSpeaker = onSpeaker,
-                        controls = dock,
-                        onDockControl = onDockControl,
-                        onArrange = { tabs.navigator(tab).open(Route.Dock) },
+                        nowPlaying,
+                        state.speaker,
+                        state.dock,
+                        dockActions,
+                        covered = layer.isOpen,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .onSizeChanged { dockHeight.intValue = it.height },
-                        openDrag = Modifier.layerDrag(layer),
-                        covered = layer.isOpen,
-                        tabs = if (rail) null else ({ places(Modifier.weight(1f), false) }),
+                            .onSizeChanged { dockHeight.intValue = it.height }
+                            .then(if (nowPlaying != null) Modifier.layerDrag(layer) else Modifier),
+                        tabs = if (rail) null else ({ Places(state, actions, tabs, Modifier.weight(1f)) }),
                     )
                 }
             }
-            // NavDisplay cannot pop a one-entry stack, so back from another tab's root goes Home here.
-            BackHandler(enabled = !layer.isOpen && stack.size == 1 && tab != Tab.Home, onBack = goHome)
-
+            BackHandler(enabled = !layer.isOpen && tabs.atRoot && tabs.tab != Tab.Home) { tabs.open(Tab.Home) }
             if (nowPlaying != null) {
                 PlayerLayer(layer, onClose = closePlayer) {
                     Surface(Modifier.fillMaxSize().layerDrag(layer), color = MaterialTheme.colorScheme.surface) {
-                        slots.nowPlaying(closePlayer, tabs.navigator(tab))
+                        slots.nowPlaying(closePlayer, tabs.navigator)
                     }
                 }
                 PreloadCover(nowPlaying.art)
             }
-            slots.sheets(tabs.navigator(tab))
-            // Over Now Playing too, where most failing actions are tapped. They follow the layer from
-            // above the dock (or the keyboard covering it) to over Now Playing's footer, and stand
-            // beside the rail.
-            val systemBars = WindowInsets.safeDrawing
-            val keyboard = WindowInsets.ime
-            val overDock: Density.() -> Int = {
-                val closed = maxOf(dockHeight.intValue, keyboard.getBottom(this)) + Space.Sibling.roundToPx()
-                val open = systemBars.getBottom(this) + OverFooter.roundToPx()
-                (closed + (open - closed) * layer.fraction).roundToInt()
-            }
+            slots.sheets(tabs.navigator)
             val clearOfRail = if (rail) Modifier.windowInsetsPadding(railEdge).padding(start = Sizes.Rail) else Modifier
-            val offerHeight = remember { mutableIntStateOf(0) }
-            OfferHost(
-                offer,
-                speaker,
-                onTake = onTakeOffer,
-                onDismiss = onDismissOffer,
-                onSpeaker = onSpeaker,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .then(clearOfRail)
-                    .offset { IntOffset(0, -overDock()) }
-                    .onSizeChanged { offerHeight.intValue = it.height },
-            )
-            MessageHost(
-                snackbarHostState,
-                Modifier.align(Alignment.BottomCenter).then(clearOfRail).offset {
-                    val offerRoom = offerHeight.intValue.let { if (it > 0) it + Space.S2.roundToPx() else 0 }
-                    IntOffset(0, -(overDock() + offerRoom))
-                },
-            )
+            val safeDrawing = WindowInsets.safeDrawing
+            val keyboard = WindowInsets.ime
+            FloatingBars(state, actions, messages, clearOfRail) {
+                val overDock = maxOf(dockHeight.intValue, keyboard.getBottom(this)) + Space.Sibling.roundToPx()
+                val overFooter = safeDrawing.getBottom(this) + OverFooter.roundToPx()
+                (overDock + (overFooter - overDock) * layer.fraction).roundToInt()
+            }
         }
     }
 }
 
-val LocalOpenNowPlaying = staticCompositionLocalOf<() -> Unit> { {} }
-
-/** Bumped for each fresh search asked for; every change empties Search and brings up the keyboard. */
-val LocalNewSearch = compositionLocalOf { 0 }
-
-val LocalStartSearch = staticCompositionLocalOf<() -> Unit> { {} }
-
-/** Set once an Up next link has opened Now Playing; [AnswerUpNext] answers and clears it. */
-val LocalUpNextAsked = staticCompositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
-
-/**
- * Runs [open] once per Up next link, in the screen's own scope: clearing the ask restarts the effect,
- * which would cancel [open] midway and leave Up next closed.
- */
 @Composable
-fun AnswerUpNext(open: suspend () -> Unit) {
-    val asked = LocalUpNextAsked.current
-    val scope = rememberCoroutineScope()
-    val answer by rememberUpdatedState(open)
-    LaunchedEffect(asked.value) {
-        if (!asked.value) return@LaunchedEffect
-        asked.value = false
-        scope.launch { answer() }
+private fun Places(
+    state: ShellUiState,
+    actions: ShellActions,
+    tabs: TabStacks,
+    modifier: Modifier = Modifier,
+    rail: Boolean = false,
+) {
+    val arrange = { tabs.navigator.open(Route.Bar) }
+    for (item in state.bar) {
+        val tab = item.tab
+        if (tab == null) {
+            val playing = state.nowPlaying?.isPlaying == true
+            NavBarSpeaker(state.speaker, playing, actions::playOn, arrange, rail, modifier)
+        } else {
+            val icon = if (tab == tabs.tab) tab.selectedIcon else tab.icon
+            NavBarItem(stringResource(tab.label), icon, tab == tabs.tab, { tabs.open(tab) }, arrange, modifier, rail)
+        }
     }
 }
 
-private const val NOW_PLAYING_WAIT_MS = 5_000L
+/** A message stands over an offer, and both over what is at the foot of the screen. */
+@Composable
+private fun BoxScope.FloatingBars(
+    state: ShellUiState,
+    actions: ShellActions,
+    messages: SnackbarHostState,
+    modifier: Modifier,
+    foot: Density.() -> Int,
+) {
+    val offerHeight = remember { mutableIntStateOf(0) }
+    OfferHost(
+        state.offer,
+        state.speaker,
+        onTake = actions::take,
+        onDismiss = actions::dismiss,
+        onSpeaker = actions::playOn,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .then(modifier)
+            .offset { IntOffset(0, -foot()) }
+            .onSizeChanged { offerHeight.intValue = it.height },
+    )
+    MessageHost(
+        messages,
+        Modifier.align(Alignment.BottomCenter).then(modifier).offset {
+            val offer = offerHeight.intValue
+            IntOffset(0, -(foot() + if (offer > 0) offer + Space.S2.roundToPx() else 0))
+        },
+    )
+}
+
+private val OverFooter = Space.S1
+
+val LocalOpenNowPlaying = staticCompositionLocalOf<() -> Unit> { {} }
+
+val LocalNewSearch = compositionLocalOf { 0 }
+
+val LocalStartSearch = staticCompositionLocalOf<() -> Unit> { {} }

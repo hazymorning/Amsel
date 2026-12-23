@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.playback
 
 import io.github.hazymorning.amsel.api.RepeatMode
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -51,7 +52,6 @@ class FakeSpeaker(
         if (s.elapsedSeconds >= 5) jumpTo(index()) else jumpTo((index() - 1).coerceAtLeast(0))
     }
 
-    /** As the real one: the place shows at once, standing still while the speaker plays. */
     override fun seek(playerId: String, positionSeconds: Int, step: Boolean) {
         calls += "seek:$positionSeconds"
         state.update {
@@ -94,5 +94,10 @@ class FakeSpeaker(
         state.update { it?.copy(playActionInProgress = true) }
     }
 
+    override fun starting(playerId: String) = Unit
+
     fun push(transform: (SpeakerSnapshot) -> SpeakerSnapshot) = state.update { it?.let(transform) }
+
+    fun player(scope: CoroutineScope, commands: SpeakerCommands = this, limit: Int = 0) =
+        RemotePlayer("kitchen", snapshots, commands, elapsedRealtime, null, {}, scope, { limit })
 }

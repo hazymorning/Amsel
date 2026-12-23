@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -38,13 +37,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.ui.components.overhang
+import io.github.hazymorning.amsel.ui.components.tick
 import io.github.hazymorning.amsel.ui.theme.Motion
 import io.github.hazymorning.amsel.ui.theme.Sizes
 
 /**
- * Lays out as the line; the 48 dp touch band overhangs it. Only a tap or a sideways drag moves it:
- * vertical swipes and long presses, taken as moves, once sent a book back to its chapter's start.
- * [fraction] is read only while drawing; a TalkBack adjustment calls [onChange], then [onChangeFinished].
+ * Only a tap or a sideways drag moves it: vertical swipes and long presses, taken as moves, once sent a book back to
+ * its chapter's start.
  */
 @Composable
 internal fun LineSlider(
@@ -61,7 +60,6 @@ internal fun LineSlider(
     onChangeCancelled: () -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
-    // Composition follows only whether the thumb is held; each move is drawn, not composed.
     val held by remember { derivedStateOf { dragging != null } }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val change by rememberUpdatedState(onChange)
@@ -85,7 +83,7 @@ internal fun LineSlider(
                         up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
                         (up.position - down.position).getDistance() < viewConfiguration.touchSlop
                     if (tap) {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        haptics.tick()
                         fractionAt(down.position.x, size.width, rtl).let {
                             change(it)
                             finished(it)
@@ -93,9 +91,8 @@ internal fun LineSlider(
                     }
                     return@awaitEachGesture
                 }
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                haptics.tick()
                 dragging = fractionAt(sideways.position.x, size.width, rtl).also(change)
-                // A drag taken over by another gesture, or lost midway, is cancelled, not finished.
                 var done = false
                 try {
                     val lifted = horizontalDrag(sideways.id) { move ->
@@ -121,7 +118,6 @@ internal fun LineSlider(
             .height(Sizes.TouchTarget)
             .sliderSemantics(label, stateDescription, semanticValue, enabled, change, finished)
             .then(gestures)
-            // Its own layer, as a playing line redraws every frame.
             .graphicsLayer()
             .drawWithCache {
                 val y = size.height / 2f
@@ -129,7 +125,6 @@ internal fun LineSlider(
                 val left = stroke / 2f
                 val right = size.width - stroke / 2f
                 val rest = ink.copy(alpha = REST_ALPHA)
-                // A resting thumb stays whole at 0% and 100%; without one the line runs to its ends.
                 val inset = if (restingThumb) Sizes.Thumb.toPx() / 2f else left
                 onDrawBehind {
                     if (!enabled) {
@@ -141,7 +136,6 @@ internal fun LineSlider(
                     withTransform({ if (rtl) scale(-1f, 1f) }) {
                         drawLine(rest, Offset(left, y), Offset(right, y), stroke, StrokeCap.Round)
                         if (along > left) {
-                            // While held, the value is the finger's: full strength, even while pending.
                             val tone = if (dragging != null) ink else ink.copy(alpha = played.value)
                             drawLine(tone, Offset(left, y), Offset(along, y), stroke, StrokeCap.Round)
                         }
@@ -183,5 +177,4 @@ private fun Modifier.sliderSemantics(
 
 private const val REST_ALPHA = 0.12f
 
-// The played part while the speaker has not reached the value yet.
 private const val PENDING_ALPHA = 0.45f

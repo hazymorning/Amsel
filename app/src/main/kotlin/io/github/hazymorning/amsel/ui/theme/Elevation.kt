@@ -20,10 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.core.graphics.withTranslation
 
-/** As CSS box-shadow writes it: `0 drop blur spread color`. */
 class ShadowLayer(val drop: Dp, val blur: Dp, val spread: Dp, val color: Color)
 
-/** Values from docs/DESIGN.md, "Shadows". */
 enum class Elevation(vararg val shades: ShadowLayer) {
     Cover(
         ShadowLayer(drop = 1.dp, blur = 2.dp, spread = 0.dp, color = Umber.copy(alpha = 0.05f)),
@@ -32,17 +30,11 @@ enum class Elevation(vararg val shades: ShadowLayer) {
     Button(ShadowLayer(drop = 6.dp, blur = 16.dp, spread = (-8).dp, color = Color(0xFF1E1D19).copy(alpha = 0.4f))),
     ;
 
-    /** How far past the bounds the shades show: a blur fades out over 1.5 times its length. */
     val overflow: Dp get() = shades.maxOf { it.spread + it.drop + it.blur * BLUR_OVERFLOW }
 }
 
-/** A warm brown in the page's hue rather than black. */
 private val Umber = Color(0xFF3C3018)
 
-/**
- * A blurred path, not Compose's drop shadow: that one stops a blur's length out, where its shade still
- * shows as an edge.
- */
 fun Modifier.elevationShadow(shape: Shape, elevation: Elevation): Modifier = drawWithCache {
     val layers = elevation.shades.map { shade ->
         val grow = shade.spread.toPx()
@@ -50,7 +42,6 @@ fun Modifier.elevationShadow(shape: Shape, elevation: Elevation): Modifier = dra
         val path = Path().apply { addOutline(outline) }.asAndroidPath()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = shade.color.toArgb()
-            // CSS blurs by a Gaussian of half its radius; Android's radius r blurs by 0.57735 r + 0.5.
             val sigma = shade.blur.toPx() / 2
             if (sigma > 0.5f) maskFilter = BlurMaskFilter((sigma - 0.5f) / BLUR_SIGMA, BlurMaskFilter.Blur.NORMAL)
         }
@@ -65,10 +56,6 @@ fun Modifier.elevationShadow(shape: Shape, elevation: Elevation): Modifier = dra
     }
 }
 
-/**
- * Grows [layers] by [Elevation.overflow] on every side without moving what follows: a layer that fades
- * is drawn offscreen and clipped to its bounds, which would otherwise cut off the shade.
- */
 fun Modifier.extendForShadow(elevation: Elevation, layers: Modifier): Modifier = layout { measurable, constraints ->
     val overflow = elevation.overflow.roundToPx()
     val placeable = measurable.measure(constraints.offset(2 * overflow, 2 * overflow))

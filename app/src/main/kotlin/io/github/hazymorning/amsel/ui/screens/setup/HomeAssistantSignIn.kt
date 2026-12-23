@@ -41,15 +41,15 @@ import androidx.core.net.toUri
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.HA_RETURN_URL
 import io.github.hazymorning.amsel.api.isLanHost
-import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.PageTopBar
 import io.github.hazymorning.amsel.ui.components.WaitingState
 
 enum class HomeAssistantPageState { Opening, Shown, Unreachable }
 
 /**
- * JavaScript and DOM storage are on because Music Assistant's callback page needs them. The return URL
- * never loads: its `code` is the session token (docs/API-NOTES.md, "Sign in with Home Assistant").
+ * JavaScript and DOM storage are on because Music Assistant's callback page needs them. The return URL never loads: its
+ * `code` is the session token.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -58,9 +58,7 @@ fun HomeAssistantSignIn(
     onCode: (String) -> Unit,
     onFailed: () -> Unit,
     onClose: () -> Unit,
-    /** Whether plain http may leave the phone now: not on mobile data without a VPN. */
     plainHttp: () -> Boolean,
-    modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onClose)
     val context = LocalContext.current
@@ -77,7 +75,6 @@ fun HomeAssistantSignIn(
             page = HomeAssistantPageState.Opening
             retained.web.loadUrl(url)
         },
-        modifier = modifier,
     ) {
         AndroidView(
             factory = { context ->
@@ -86,7 +83,6 @@ fun HomeAssistantSignIn(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.allowContentAccess = false
-                    // Set on every attach, so the callbacks reach the current activity's composition.
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val target = request.url.toString()
@@ -96,8 +92,7 @@ fun HomeAssistantSignIn(
                             return true
                         }
 
-                        // Plain http only to a host that is local by its form (isLanHost), as the app's client
-                        // allows: a hostile network's DNS can map any name to a private address.
+                        // A hostile network's DNS can map any name to a private address.
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest,
@@ -133,10 +128,6 @@ fun HomeAssistantSignIn(
     }
 }
 
-/**
- * Outlives activity recreation for as long as the step lasts. Between activities the WebView's context is
- * the application, so no destroyed activity leaks; when the step ends it is wiped and destroyed.
- */
 private class RetainedPage(context: Context, url: String) : RetainObserver {
     private val host = MutableContextWrapper(context)
     val web = WebView(host).apply { loadUrl(url) }
@@ -161,24 +152,21 @@ private class RetainedPage(context: Context, url: String) : RetainObserver {
     override fun onEnteredComposition() = Unit
 
     private fun end() {
-        // Music Assistant's callback page leaves the session token in localStorage
-        // (docs/API-NOTES.md, "Sign in with Home Assistant").
+        // Music Assistant's callback page leaves the session token in localStorage.
         WebStorage.getInstance().deleteAllData()
         CookieManager.getInstance().removeAllCookies(null)
         web.destroy()
     }
 }
 
-/** [web] stays composed under the waiting and error states, hidden, so it keeps loading and never flashes blank. */
 @Composable
 fun HomeAssistantFrame(
     page: HomeAssistantPageState,
     onClose: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
     web: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         PageTopBar(
             stringResource(R.string.setup_home_assistant),
             onBack = onClose,
@@ -201,13 +189,8 @@ fun HomeAssistantFrame(
                     Modifier.fillMaxSize(),
                 )
 
-                HomeAssistantPageState.Unreachable -> EmptyState(
-                    R.drawable.ic_offline,
-                    stringResource(R.string.setup_error_home_assistant_page),
-                    Modifier.fillMaxSize(),
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = onRetry,
-                )
+                HomeAssistantPageState.Unreachable ->
+                    FailedState(R.string.setup_error_home_assistant_page, onRetry, Modifier.fillMaxSize())
 
                 HomeAssistantPageState.Shown -> Unit
             }

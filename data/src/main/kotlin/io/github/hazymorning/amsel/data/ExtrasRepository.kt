@@ -29,21 +29,32 @@ class ExtrasRepository(private val api: MaApi) {
 
     private val _djs = MutableStateFlow<Map<String, QueueDj>>(emptyMap())
 
-    /** By queue id. */
     val djs: StateFlow<Map<String, QueueDj>> = _djs.asStateFlow()
 
     suspend fun load() {
         val loaded = api.providers().filter { it.available }
         val similarSongs = loaded.any { SIMILAR_SONGS in it.supportedFeatures }
         val hosts = if (loaded.any { it.domain == DJ_PLUGIN && it.isLoadedPlugin }) hosts() else emptyList()
-        _offered.value = ServerExtras(
-            // As in Music Assistant's own app: a mix needs a provider of similar songs.
-            mix = similarSongs && loaded.any { it.domain == MIX_PLUGIN && it.isLoadedPlugin },
-            similarSongs = similarSongs,
-            similarArtists = loaded.any { SIMILAR_ARTISTS in it.supportedFeatures },
-            djHosts = hosts,
+        offer(
+            ServerExtras(
+                // As in Music Assistant's own app: a mix needs a provider of similar songs.
+                mix = similarSongs && loaded.any { it.domain == MIX_PLUGIN && it.isLoadedPlugin },
+                similarSongs = similarSongs,
+                similarArtists = loaded.any { SIMILAR_ARTISTS in it.supportedFeatures },
+                djHosts = hosts,
+            ),
         )
-        _djs.value = if (hosts.isEmpty()) emptyMap() else api.queueDjs()
+    }
+
+    /** 2.10 sends no event when a host or a speaker's DJ changes. */
+    suspend fun refreshDj() {
+        val extras = _offered.value
+        if (extras.djHosts.isNotEmpty()) offer(extras.copy(djHosts = hosts()))
+    }
+
+    private suspend fun offer(extras: ServerExtras) {
+        _offered.value = extras
+        _djs.value = if (extras.djHosts.isEmpty()) emptyMap() else api.queueDjs()
     }
 
     private suspend fun hosts(): List<DjHost> = try {
@@ -51,17 +62,6 @@ class ExtrasRepository(private val api: MaApi) {
     } catch (e: MaCommandException) {
         // A guest may not read the plugin's settings, where its hosts are kept.
         emptyList()
-    }
-
-    /**
-     * Call before showing the DJ: 2.10 sends no event when a host or a speaker's DJ changes.
-     * See docs/API-NOTES.md, "DJ changes".
-     */
-    suspend fun refreshDj() {
-        if (_offered.value.djHosts.isEmpty()) return
-        val hosts = hosts()
-        _offered.value = _offered.value.copy(djHosts = hosts)
-        _djs.value = if (hosts.isEmpty()) emptyMap() else api.queueDjs()
     }
 
     suspend fun setDj(queueId: String, hostId: String?) {

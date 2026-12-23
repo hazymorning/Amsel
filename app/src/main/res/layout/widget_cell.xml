@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A touch target sharing its row's width; the cell drawables are inset half a gap at the sides, so
-     cells and gaps stay even at any size. WidgetCellsViews pads it vertically where the target is
-     taller than the cell. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_cell"
@@ -9,12 +6,11 @@
     android:layout_height="match_parent"
     android:layout_weight="1">
 
-    <!-- Separate from the target, whose padding insets the cell (hence UselessParent is ignored). -->
     <FrameLayout
         android:id="@+id/widget_cell_shape"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/widget_bare_light"
+        android:background="@drawable/widget_bare_cover"
         android:duplicateParentState="true"
         tools:ignore="UselessParent">
 
@@ -24,7 +20,7 @@
             android:layout_height="24dp"
             android:layout_gravity="center"
             android:importantForAccessibility="no"
-            android:tint="@color/widget_glyph_light"
+            android:tint="@color/widget_glyph_cover"
             android:tintMode="src_in" />
 
         <ImageView

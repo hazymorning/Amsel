@@ -23,11 +23,9 @@
     <string name="abs_intro">Books and podcasts from Audiobookshelf can be downloaded to listen without a connection. Sign in once with your Audiobookshelf account.</string>
     <string name="abs_address">Audiobookshelf address</string>
     <string name="abs_address_example">For example books.example.com or 192.168.1.20:13378</string>
-    <string name="abs_sign_in">Sign in</string>
     <string name="abs_sign_in_download">Sign in and download</string>
     <string name="abs_error_address">That doesn’t look like an address</string>
     <string name="abs_error_unreachable">Couldn’t reach Audiobookshelf at that address</string>
-    <string name="abs_error_certificate">The server’s certificate isn’t valid</string>
     <string name="abs_error_https">Couldn’t reach Audiobookshelf over https. For plain http at home, type http:// in front.</string>
     <string name="abs_error_away">Plain http works only at home, where Music\u00A0Assistant also answers over plain http</string>
     <string name="abs_error_login">That username or password didn’t work</string>

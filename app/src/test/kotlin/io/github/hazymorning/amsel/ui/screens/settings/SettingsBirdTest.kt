@@ -120,7 +120,6 @@ class SettingsBirdTest {
         return scroll
     }
 
-    /** The page's bottom edge on the centre line, where the front crown is drawn. */
     private fun footPixel(): Color {
         compose.waitForIdle()
         val pixels = compose.onNodeWithTag(PAGE).captureToImage().toPixelMap()
@@ -130,7 +129,6 @@ class SettingsBirdTest {
     private fun px(dp: Dp) = (dp.value * compose.density.density).roundToInt()
 }
 
-/** The header `scripts/design/readme-header.py` draws, in its order: the disc, two crowns, the bird, a crown. */
 private class HeaderSvg(mode: String) {
     private val svg = File("../docs/design/readme/header-$mode.svg").readText()
     val height = checkNotNull(VIEW_BOX.find(svg)).groupValues[1].toFloat()

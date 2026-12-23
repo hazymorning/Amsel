@@ -18,6 +18,8 @@ PASSWORD = "amsel-test-pw"
 DISPLAY_NAME = "Amsel Test"
 DEVICE_NAME = "amsel-test-setup"
 MEDIA_PATH = "/media"
+TIMEOUT = 300
+LIBRARY_TRACKS = 12  # as make-library.sh writes them
 FINISHED = {"success", "partial_success", "failed", "cancelled", "idle"}
 TEST_KINDS = ("artists", "albums", "tracks", "podcasts", "audiobooks")
 TEST_HOLDS_NOTHING: dict[str, Any] = {f"num_{kind}": 0 for kind in TEST_KINDS} | {
@@ -25,8 +27,8 @@ TEST_HOLDS_NOTHING: dict[str, Any] = {f"num_{kind}": 0 for kind in TEST_KINDS} |
 }
 
 
-def wait_running(url: str, timeout: float) -> dict[str, Any]:
-    deadline = time.monotonic() + timeout
+def wait_running(url: str) -> dict[str, Any]:
+    deadline = time.monotonic() + TIMEOUT
     while True:
         try:
             info = http_json(f"{url}/info", timeout=5)
@@ -35,12 +37,11 @@ def wait_running(url: str, timeout: float) -> dict[str, Any]:
         except (OSError, HttpError, ValueError):
             pass
         if time.monotonic() > deadline:
-            raise SystemExit(f"server at {url} not running after {timeout}s")
+            raise SystemExit(f"server at {url} not running after {TIMEOUT}s")
         time.sleep(1)
 
 
 def session_token(url: str) -> str:
-    """Creates the first admin, or logs in once one exists."""
     try:
         res = http_json(
             f"{url}/setup",
@@ -98,17 +99,16 @@ def ensure_filesystem_provider(url: str, token: str) -> str:
                 raise SystemExit(f"provider setup form rejected: {step['errors']}")
             step = rpc(url, token, "config/flows/submit", flow_id=step["flow_id"], values=values)
             continue
-        # progress or other non-terminal steps: re-read the current step
         time.sleep(1)
         step = rpc(url, token, "config/flows/get", flow_id=step["flow_id"])
     raise SystemExit(f"provider setup did not finish: {step}")
 
 
-def sync_library(url: str, token: str, instance_id: str, timeout: float) -> None:
+def sync_library(url: str, token: str, instance_id: str) -> None:
     tasks = rpc(url, token, "music/sync", providers=[instance_id])
     ids = [t["id"] for t in tasks]
     log(f"started {len(ids)} sync task(s): {', '.join(t['name'] for t in tasks)}")
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + TIMEOUT
     while ids:
         pending = []
         for task_id in ids:
@@ -159,29 +159,22 @@ def library_count(url: str, token: str, media: str) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8095")
-    parser.add_argument("--timeout", type=float, default=300)
-    parser.add_argument("--expect-tracks", type=int, default=12)
-    parser.add_argument("--token-file", help="also write the token to this file")
-    args = parser.parse_args()
-    url = args.url.rstrip("/")
+    url = parser.parse_args().url.rstrip("/")
 
-    info = wait_running(url, args.timeout)
+    info = wait_running(url)
     log(f"server {info['server_version']} schema {info['schema_version']} onboard_done={info['onboard_done']}")
     token = rpc(url, session_token(url), "auth/token/create", name="amsel-test")
     instance_id = ensure_filesystem_provider(url, token)
-    sync_library(url, token, instance_id, args.timeout)
+    sync_library(url, token, instance_id)
     # Sync tasks report done slightly before the last library writes land.
     deadline = time.monotonic() + 60
-    while (tracks := library_count(url, token, "tracks")) < args.expect_tracks:
+    while (tracks := library_count(url, token, "tracks")) < LIBRARY_TRACKS:
         if time.monotonic() > deadline:
-            raise SystemExit(f"library has {tracks} tracks, expected {args.expect_tracks}")
+            raise SystemExit(f"library has {tracks} tracks, expected {LIBRARY_TRACKS}")
         time.sleep(1)
     ensure_test_provider(url, token)
     counts = {m: library_count(url, token, m) for m in ("artists", "albums", "tracks", "playlists")}
     log(f"library ready: {counts}")
-    if args.token_file:
-        with open(args.token_file, "w", encoding="utf-8") as fh:
-            fh.write(token + "\n")
     print(token)
 
 

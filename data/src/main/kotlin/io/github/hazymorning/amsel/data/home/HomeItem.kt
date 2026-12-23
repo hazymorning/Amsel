@@ -31,9 +31,8 @@ data class HomeItem(
 )
 
 /**
- * [fallback]: nothing has been played yet, so Recently played shows the library's albums ("Your albums").
- * [speaker]: whose plays Played here shows; null when it shows the whole history, as nothing played there.
- * [rows]: Recommendations' items, by [RecommendationRow.key]; it lists nothing in [items].
+ * [fallback]: nothing has been played yet, so the library's albums show. [speaker]: whose plays show; null for the
+ * whole history. [rows]: Recommendations' items by [RecommendationRow.key].
  */
 @Serializable
 data class SectionItems(
@@ -44,10 +43,7 @@ data class SectionItems(
 )
 
 interface SectionLoader {
-    /**
-     * [pinned]: what Pinned loads, each section's pins already cut to what it shows ([HomeLayout.pins]); [rows]: what
-     * Recommendations loads ([HomeLayout.rows]).
-     */
+    /** [pinned]: each section's pins, cut to what it shows. [rows]: what Recommendations loads. */
     suspend fun load(
         option: SectionOption,
         limit: Int,
@@ -60,7 +56,7 @@ interface SectionLoader {
     suspend fun rows(): List<RecommendationRow>
 }
 
-internal fun LibraryItemEntity.toHomeItem() = HomeItem(
+fun LibraryItemEntity.toHomeItem() = HomeItem(
     uri = uri,
     mediaType = mediaType,
     name = name,
@@ -73,10 +69,10 @@ internal fun LibraryItemEntity.toHomeItem() = HomeItem(
     fullyPlayed = fullyPlayed == true,
     smart = isSmart,
     dynamic = isDynamic,
-    covers = albumCovers?.lines().orEmpty(),
+    covers = albumCovers.orEmpty(),
 )
 
-internal fun MediaItem.toHomeItem() = HomeItem(
+fun MediaItem.toHomeItem() = HomeItem(
     uri = uri,
     mediaType = mediaType,
     name = name,
@@ -93,8 +89,8 @@ internal fun MediaItem.toHomeItem() = HomeItem(
 )
 
 /**
- * [update] wherever its item is listed. Once finished, the item leaves what lists only what is in progress: Continue
- * listening, and each row whose key is in [inProgressRows].
+ * Once finished, an item leaves what lists only what is in progress: Continue listening, and each row whose key is in
+ * [inProgressRows].
  */
 internal fun Map<SectionOption, SectionItems>.withProgress(
     update: ProgressUpdate,
@@ -106,7 +102,6 @@ internal fun Map<SectionOption, SectionItems>.withProgress(
     return if (next.all { (option, held) -> held === getValue(option) }) this else next
 }
 
-/** [inProgress]: [SectionItems.items] holds only what is in progress, as Continue listening does. */
 internal fun SectionItems.withProgress(
     update: ProgressUpdate,
     inProgress: Boolean,
@@ -118,7 +113,7 @@ internal fun SectionItems.withProgress(
     return copy(items = shown, rows = listed)
 }
 
-/** [update] on its item, which leaves once finished where [inProgress]: the list holds only what is in progress. */
+/** A finished item leaves a list of what is in progress. */
 fun List<HomeItem>.withProgress(update: ProgressUpdate, inProgress: Boolean): List<HomeItem> {
     val changes = any {
         it.uri == update.uri && (it.resumeMs != update.positionMs || it.fullyPlayed != update.fullyPlayed)

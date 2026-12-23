@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -52,6 +54,25 @@ class AppShellTest {
 
     private val bar = mutableStateOf(BarItem.Default)
 
+    private val actions = object : NoShellActions() {
+        override fun playOn() {
+            speakerTaps++
+        }
+
+        override fun group() {
+            groupTaps++
+        }
+
+        override fun control(control: PlayerControl) {
+            controls += control
+        }
+
+        override fun opened() {
+            opened++
+            opening.value = null
+        }
+    }
+
     private fun shell(nowPlaying: NowPlayingUi? = null) = shell(mutableStateOf(nowPlaying))
 
     private fun shell(nowPlaying: State<NowPlayingUi?>) = compose.setContent { Shell(nowPlaying) }
@@ -59,18 +80,11 @@ class AppShellTest {
     @Composable
     private fun Shell(nowPlaying: State<NowPlayingUi?>) {
         AmselTheme {
+            val speaker = nowPlaying.value?.speaker ?: SampleData.speakers[0]
             AppShell(
-                nowPlaying = nowPlaying.value,
-                speaker = nowPlaying.value?.speaker ?: SampleData.speakers[0],
-                onSpeaker = { speakerTaps++ },
-                onGroup = { groupTaps++ },
-                onControl = { controls += it },
-                opening = opening.value,
-                bar = bar.value,
-                onOpened = {
-                    opened++
-                    opening.value = null
-                },
+                ShellUiState(nowPlaying.value, speaker, bar.value, opening = opening.value),
+                actions,
+                messages = remember { SnackbarHostState() },
                 slots = ShellSlots(
                     screen = { route, navigator ->
                         Column {
@@ -85,7 +99,6 @@ class AppShellTest {
                         }
                     },
                     nowPlaying = { _, _ ->
-                        // As Now Playing does: a layer of its own for Up next, which the answer opens in full.
                         val upNext = rememberPlayerLayerState()
                         AnswerUpNext { upNext.open() }
                         Column {
@@ -134,13 +147,8 @@ class AppShellTest {
 
     @Test fun aSwipeUpAnywhereOnTheDockOpensNowPlaying() {
         shell(SampleData.nowPlaying)
-        // From a tab, well under the player row: the whole dock is the handle.
         compose.onNodeWithContentDescription("Search").performTouchInput {
-            swipeUp(
-                startY = centerY,
-                endY =
-                    centerY - 400f,
-            )
+            swipeUp(startY = centerY, endY = centerY - 400f)
         }
         compose.waitForIdle()
         compose.onNodeWithText("now playing layer").assertExists()
@@ -196,7 +204,6 @@ class AppShellTest {
         compose.onNodeWithText("page Library").assertExists()
     }
 
-    /** Its scroll positions with it: a tab shown again starts over. */
     @Test fun aTabShownAgainStartsOver() {
         shell()
         compose.onNodeWithContentDescription("Library").performClick()

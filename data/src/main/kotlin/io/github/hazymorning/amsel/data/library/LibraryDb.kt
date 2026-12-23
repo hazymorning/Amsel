@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
@@ -54,54 +56,77 @@ data class LibraryItemEntity(
     /** The uri on its first music service, which a progress event can name instead of the library uri. */
     val altUri: String? = null,
     /**
-     * For an item without a picture: up to [ALBUM_COVERS] proxy ids, one per line. An artist's are its own albums'
-     * covers, then those it shares as a later artist, each newest first and compilations last; an album's, its
-     * first artist's picture; a playlist's, its first songs' album covers.
+     * For an item without a picture, up to [ALBUM_COVERS] proxy ids: an artist's own albums' covers, then those it
+     * shares as a later artist, each newest first and compilations last; an album's first artist's picture; a
+     * playlist's first songs' album covers.
      */
-    val albumCovers: String? = null,
-    /** An album's artists after the first ([artistUri]), one uri per line. */
-    val albumArtists: String? = null,
-)
+    val albumCovers: List<String>? = null,
+    /** The uris of an album's artists after the first ([artistUri]). */
+    val albumArtists: List<String>? = null,
+) {
+    /** Whose fallback covers change with this row: an artist's own, or an album's artists'. */
+    internal val coveredArtists: List<String>
+        get() = when (mediaType) {
+            "artist" -> listOf(uri)
+            "album" -> listOfNotNull(artistUri) + albumArtists.orEmpty()
+            else -> emptyList()
+        }
+}
 
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(@PrimaryKey val mediaType: String, val serverId: String, val schema: Int)
 
+interface LibraryQueries {
+    @Query("SELECT * FROM items WHERE uri = :uri")
+    suspend fun get(uri: String): LibraryItemEntity?
+
+    @Query("SELECT * FROM items")
+    fun everything(): Flow<List<LibraryItemEntity>>
+
+    @Query("SELECT NOT EXISTS (SELECT 1 FROM items)")
+    fun isEmpty(): Flow<Boolean>
+
+    /** Every playlist that is not smart: the user's and the music services'. */
+    @Query(
+        "SELECT * FROM items WHERE mediaType = 'playlist' AND isSmart = 0 " +
+            "ORDER BY playedRank IS NULL, playedRank, sortName LIMIT :limit",
+    )
+    suspend fun ownPlaylists(limit: Int): List<LibraryItemEntity>
+
+    @Query("SELECT * FROM items WHERE mediaType = 'playlist' AND isEditable = 1 ORDER BY sortName, name")
+    suspend fun editablePlaylists(): List<LibraryItemEntity>
+
+    @Query("SELECT * FROM items WHERE mediaType = 'album' AND artistUri = :artistUri")
+    suspend fun albumsBy(artistUri: String): List<LibraryItemEntity>
+
+    @Query("SELECT * FROM items WHERE uri IN (:uris)")
+    suspend fun rowsIn(uris: List<String>): List<LibraryItemEntity>
+
+    suspend fun rows(uris: Collection<String>): Map<String, LibraryItemEntity> =
+        uris.distinct().chunked(URIS_PER_QUERY).flatMap { rowsIn(it) }.associateBy { it.uri }
+
+    @Query("SELECT uri, albumCovers FROM items WHERE uri IN (:uris) AND albumCovers IS NOT NULL")
+    suspend fun coversIn(uris: List<String>): List<IndexedAlbumCovers>
+
+    suspend fun coversOf(uris: Collection<String>): Map<String, List<String>> =
+        uris.distinct().chunked(URIS_PER_QUERY).flatMap { coversIn(it) }.associate { it.uri to it.albumCovers }
+}
+
 @Dao
-interface LibraryDao {
-    @Query("SELECT * FROM items WHERE mediaType = :mediaType ORDER BY sortName, name")
-    fun byName(mediaType: String): Flow<List<LibraryItemEntity>>
+interface LibraryDao : LibraryQueries {
+    @Query("SELECT * FROM items WHERE mediaType = :mediaType ORDER BY sortName, name LIMIT :limit")
+    fun byName(mediaType: String, limit: Int): Flow<List<LibraryItemEntity>>
 
-    @Query(
-        "SELECT * FROM items WHERE mediaType = :mediaType ORDER BY addedRank, sortName",
-    )
-    fun byAdded(mediaType: String): Flow<List<LibraryItemEntity>>
-
-    @Query(
-        "SELECT * FROM items WHERE mediaType = :mediaType ORDER BY playedRank IS NULL, playedRank, sortName",
-    )
-    fun byPlayed(mediaType: String): Flow<List<LibraryItemEntity>>
-
-    @Query(
-        "SELECT * FROM items WHERE mediaType = :mediaType ORDER BY sortName, name LIMIT :limit",
-    )
-    suspend fun firstByName(mediaType: String, limit: Int): List<LibraryItemEntity>
-
-    @Query(
-        "SELECT * FROM items WHERE mediaType = :mediaType " +
-            "ORDER BY addedRank, sortName LIMIT :limit",
-    )
-    suspend fun firstByAdded(mediaType: String, limit: Int): List<LibraryItemEntity>
+    @Query("SELECT * FROM items WHERE mediaType = :mediaType ORDER BY addedRank, sortName LIMIT :limit")
+    fun byAdded(mediaType: String, limit: Int): Flow<List<LibraryItemEntity>>
 
     @Query(
         "SELECT * FROM items WHERE mediaType = :mediaType " +
             "ORDER BY playedRank IS NULL, playedRank, sortName LIMIT :limit",
     )
-    suspend fun firstByPlayed(mediaType: String, limit: Int): List<LibraryItemEntity>
+    fun byPlayed(mediaType: String, limit: Int): Flow<List<LibraryItemEntity>>
 
-    @Query(
-        "SELECT * FROM items WHERE mediaType = :mediaType AND favorite = 1 " +
-            "ORDER BY sortName, name LIMIT :limit",
-    )
+    @Query("SELECT * FROM items WHERE mediaType = :mediaType AND favorite = 1 ORDER BY sortName, name LIMIT :limit")
     suspend fun favorites(mediaType: String, limit: Int): List<LibraryItemEntity>
 
     @Query("SELECT * FROM items WHERE mediaType = :mediaType ORDER BY RANDOM() LIMIT :limit")
@@ -113,23 +138,8 @@ interface LibraryDao {
     )
     suspend fun smartPlaylists(pluginOnly: Boolean, limit: Int): List<LibraryItemEntity>
 
-    @Query(
-        "SELECT * FROM items WHERE mediaType = 'playlist' AND isSmart = 0 " +
-            "ORDER BY playedRank IS NULL, playedRank, sortName LIMIT :limit",
-    )
-    suspend fun ownPlaylists(limit: Int): List<LibraryItemEntity>
-
-    @Query(
-        "SELECT * FROM items WHERE mediaType = 'playlist' AND isEditable = 1 " +
-            "ORDER BY sortName, name",
-    )
-    suspend fun editablePlaylists(): List<LibraryItemEntity>
-
     @Query("SELECT * FROM items WHERE uri = :uri")
-    suspend fun get(uri: String): LibraryItemEntity?
-
-    @Query("SELECT * FROM items")
-    fun observeAll(): Flow<List<LibraryItemEntity>>
+    fun observeRow(uri: String): Flow<LibraryItemEntity?>
 
     @Query(
         "SELECT artistUri, albumArtists, imageProxyId FROM items WHERE mediaType = 'album' " +
@@ -139,20 +149,22 @@ interface LibraryDao {
     suspend fun albumCovers(): List<AlbumCover>
 
     @Query("UPDATE items SET albumCovers = :covers WHERE uri = :uri AND albumCovers IS NOT :covers")
-    suspend fun setAlbumCovers(uri: String, covers: String?)
+    suspend fun setAlbumCovers(uri: String, covers: List<String>?)
 
     @Query("SELECT uri FROM items WHERE mediaType = 'artist' AND imageProxyId IS NULL")
     suspend fun artistsWithoutPicture(): List<String>
 
     @Transaction
-    suspend fun coverArtists() {
+    suspend fun coverArtists(only: Set<String>?) {
+        val artists = artistsWithoutPicture().filter { only == null || it in only }
+        if (artists.isEmpty()) return
         val albums = albumCovers()
         val own = albums.groupBy({ it.artistUri }, { it.imageProxyId })
-        val shared = albums.flatMap { album -> album.albumArtists?.lines().orEmpty().map { it to album.imageProxyId } }
+        val shared = albums.flatMap { album -> album.albumArtists.orEmpty().map { it to album.imageProxyId } }
             .groupBy({ it.first }, { it.second })
-        for (artist in artistsWithoutPicture()) {
+        for (artist in artists) {
             val covers = (own[artist].orEmpty() + shared[artist].orEmpty()).distinct().take(ALBUM_COVERS)
-            setAlbumCovers(artist, covers.joinToString("\n").ifEmpty { null })
+            setAlbumCovers(artist, covers.ifEmpty { null })
         }
     }
 
@@ -160,34 +172,15 @@ interface LibraryDao {
     @Query(COVER_ALBUMS)
     suspend fun coverAlbums()
 
-    // Artists wear their albums' covers, albums their artist's picture: a change to either kind changes both.
+    /** Artists wear their albums' covers, albums their artist's picture. */
     @Transaction
-    suspend fun coverArtistsAndAlbums() {
-        coverArtists()
+    suspend fun coverArtistsAndAlbums(onlyArtists: Set<String>? = null) {
+        coverArtists(onlyArtists)
         coverAlbums()
     }
 
     @Query("SELECT uri FROM items WHERE mediaType = 'playlist' AND imageProxyId IS NULL AND albumCovers IS NULL")
     suspend fun playlistsWithoutCovers(): List<String>
-
-    @Query("SELECT * FROM items WHERE uri IN (:uris)")
-    suspend fun rowsIn(uris: List<String>): List<LibraryItemEntity>
-
-    suspend fun rowsOf(uris: Collection<String>): Map<String, LibraryItemEntity> = uris.distinct()
-        .chunked(URIS_PER_QUERY)
-        .flatMap { rowsIn(it) }
-        .associateBy { it.uri }
-
-    @Query("SELECT uri, albumCovers FROM items WHERE uri IN (:uris) AND albumCovers IS NOT NULL")
-    suspend fun heldCovers(uris: List<String>): List<IndexedAlbumCovers>
-
-    suspend fun coversOf(uris: Collection<String>): Map<String, List<String>> = uris.distinct()
-        .chunked(URIS_PER_QUERY)
-        .flatMap { heldCovers(it) }
-        .associate { it.uri to it.albumCovers.lines() }
-
-    @Query("SELECT * FROM items WHERE mediaType = 'album' AND artistUri = :artistUri")
-    suspend fun albumsBy(artistUri: String): List<LibraryItemEntity>
 
     @Query("SELECT MIN(addedRank) FROM items WHERE mediaType = :mediaType")
     suspend fun minAddedRank(mediaType: String): Int?
@@ -195,14 +188,11 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM items WHERE mediaType = :mediaType")
     suspend fun count(mediaType: String): Int
 
-    @Query("SELECT DISTINCT mediaType FROM items")
-    fun mediaTypes(): Flow<List<String>>
-
     @Query("SELECT COUNT(*) FROM items WHERE mediaType = :mediaType AND favorite = 1")
     suspend fun favoriteCount(mediaType: String): Int
 
-    @Query("SELECT NOT EXISTS (SELECT 1 FROM items)")
-    fun isEmpty(): Flow<Boolean>
+    @Query("SELECT DISTINCT mediaType FROM items")
+    fun mediaTypes(): Flow<List<String>>
 
     @Upsert
     suspend fun upsert(items: List<LibraryItemEntity>)
@@ -217,16 +207,12 @@ interface LibraryDao {
     )
     suspend fun setProgress(uri: String, resumeMs: Long?, fullyPlayed: Boolean?): Int
 
-    @Query("SELECT * FROM items WHERE uri = :uri")
-    fun observeRow(uri: String): Flow<LibraryItemEntity?>
-
     @Query("DELETE FROM items WHERE uri = :uri")
-    suspend fun delete(uri: String): Int
+    suspend fun delete(uri: String)
 
     @Query("DELETE FROM items WHERE mediaType = :mediaType")
     suspend fun clearType(mediaType: String)
 
-    // Covers are set in the same transaction, so no reader, such as Home loading, sees the items without.
     @Transaction
     suspend fun replaceType(mediaType: String, items: List<LibraryItemEntity>) {
         clearType(mediaType)
@@ -247,24 +233,29 @@ interface LibraryDao {
     suspend fun clearSyncState()
 }
 
-data class AlbumCover(val artistUri: String, val albumArtists: String?, val imageProxyId: String)
+data class AlbumCover(val artistUri: String, val albumArtists: List<String>?, val imageProxyId: String)
 
-data class IndexedAlbumCovers(val uri: String, val albumCovers: String)
+data class IndexedAlbumCovers(val uri: String, val albumCovers: List<String>)
 
-/** Fallback covers are drawn two by two. */
+/** A list in one column, an entry per line. */
+internal class LinesConverter {
+    @TypeConverter fun toLines(entries: List<String>?): String? = entries?.joinToString("\n")
+
+    @TypeConverter fun fromLines(lines: String?): List<String>? = lines?.lines()
+}
+
 const val ALBUM_COVERS = 4
 
-/** Uris in one `IN`: SQLite on older Android takes at most 999 variables a statement. */
 private const val URIS_PER_QUERY = 500
 
 private const val ARTIST_PICTURE =
     "(SELECT artist.imageProxyId FROM items AS artist WHERE artist.uri = items.artistUri)"
 
-// Writes only a change: each write would refresh every list.
 private const val COVER_ALBUMS = "UPDATE items SET albumCovers = $ARTIST_PICTURE " +
     "WHERE mediaType = 'album' AND imageProxyId IS NULL AND albumCovers IS NOT $ARTIST_PICTURE"
 
 @Database(entities = [LibraryItemEntity::class, SyncStateEntity::class], version = 12, exportSchema = false)
+@TypeConverters(LinesConverter::class)
 abstract class LibraryDb : RoomDatabase() {
     abstract fun dao(): LibraryDao
 }
@@ -283,7 +274,7 @@ internal val MIGRATION_10_11 = Migration(10, 11) { db ->
     db.execSQL("DELETE FROM sync_state WHERE mediaType = 'album'")
 }
 
-// Albums get their covers at once; playlists sync again, after which DataGraph asks for theirs.
+// Albums get their covers at once; playlists sync again, after which SyncController asks for theirs.
 internal val MIGRATION_11_12 = Migration(11, 12) { db ->
     db.execSQL(COVER_ALBUMS)
     db.execSQL("DELETE FROM sync_state WHERE mediaType = 'playlist'")

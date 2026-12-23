@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.api
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,7 @@ class EndlessMixTest {
         version: String,
         songs: Int,
         answers: (command: String, asked: Int) -> JsonObject? = { _, _ -> null },
-        block: suspend (MaApi, FakeMaServer) -> Unit,
+        block: suspend CoroutineScope.(MaApi, FakeMaServer) -> Unit,
     ) {
         val asked = mutableMapOf<String, Int>()
         withFakeApi(
@@ -34,7 +35,7 @@ class EndlessMixTest {
                 val sampled = sample(version, songs).takeIf { command == SAMPLE }
                 listOf(answers(command, nth) ?: sampled ?: FakeMaServer.result(null))
             },
-            block,
+            block = block,
         )
     }
 

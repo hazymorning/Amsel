@@ -6,12 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/**
- * Skipped unless MA_URL is set and the plugin is loaded, which takes an AI and a speech engine; CI's
- * stock server has neither, so CI does not run it.
- */
+/** Skipped unless the plugin is loaded, which takes an AI and a speech engine: CI's server has neither. */
 class LiveDjTest {
-    private fun withDj(block: suspend (MaApi) -> Unit) = live { api, _ ->
+    private fun withDj(block: suspend (MaApi) -> Unit) = withLiveApi { api, _ ->
         assumeTrue("AI Radio is not loaded", api.providers().any { it.domain == DJ_PLUGIN && it.isLoadedPlugin })
         block(api)
     }
@@ -23,7 +20,7 @@ class LiveDjTest {
     }
 
     @Test fun `a host goes on a speaker's queue and off again`() = withDj { api ->
-        val kitchen = waitForSpeakers(api).first { it.shownName == "Kitchen" }.playerId
+        val kitchen = api.fakeSpeakers().getValue("Kitchen")
         val host = api.djHosts().first()
         try {
             assertEquals(QueueDj(host.id), api.setQueueDj(kitchen, host.id)[kitchen])

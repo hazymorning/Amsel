@@ -21,13 +21,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import io.github.hazymorning.amsel.ui.theme.Sizes
 
-/** One slow turn; a spinner says "still working", not "hurry". */
 private const val TURN_MS = 1_400
 
-/** The waiting arc's sweep, in degrees. */
 private const val WAITING_SWEEP = 100f
 
-/** With [progress] the arc stands still and fills (pull to refresh while pulled); without, it turns. */
 @Composable
 fun Spinner(
     modifier: Modifier = Modifier,
@@ -46,17 +43,14 @@ fun Spinner(
     } else {
         null
     }
-    // Redrawn every frame while it turns; drawWithCache builds what depends only on the size once.
     Spacer(
         modifier.size(size).drawWithCache {
             val width = Sizes.SpinnerStroke.toPx()
             val stroke = Stroke(width, cap = StrokeCap.Round)
             val arcSize = Size(this.size.width - width, this.size.height - width)
             val topLeft = Offset(width / 2f, width / 2f)
-            // The round caps reach half the line past each end, so the arc leaves room for them until it is whole.
             val caps = Math.toDegrees(width / (arcSize.width / 2.0)).toFloat()
             onDrawBehind {
-                // Smaller than its own line, as the pull's disc is when it starts to grow, a ring has no hole to draw.
                 if (arcSize.width <= width) return@onDrawBehind
                 if (progress != null) {
                     val filled = progress().coerceIn(0f, 1f)

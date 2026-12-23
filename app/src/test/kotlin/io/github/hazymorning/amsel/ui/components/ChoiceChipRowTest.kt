@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -34,10 +33,9 @@ class ChoiceChipRowTest {
 
     @Test fun aChoiceMadeElsewhereComesIntoView() {
         compose.setContent {
-            AmselTheme { ChoiceChipRow(kinds, chosen, { chosen = it }, { it }, Role.Tab) }
+            AmselTheme { ChoiceChipRow(kinds, chosen, { chosen = it }, { it }) }
         }
         assertTrue(inView("Playlists"))
-        // Set directly, as a swipe between the library's kinds does, not by a tap on the chip.
         chosen = "Downloads"
         compose.waitForIdle()
         assertTrue("Downloads is chosen and out of sight", inView("Downloads"))
@@ -52,8 +50,7 @@ class ChoiceChipRowTest {
         compose.setContent {
             AmselTheme {
                 state = rememberChipRowState()
-                // A new row for each page, as each of the library's lists has its own header.
-                key(page) { ChoiceChipRow(kinds, chosen, { chosen = it }, { it }, Role.Tab, state = state) }
+                key(page) { ChoiceChipRow(kinds, chosen, { chosen = it }, { it }, state = state) }
             }
         }
         chosen = "Podcasts"

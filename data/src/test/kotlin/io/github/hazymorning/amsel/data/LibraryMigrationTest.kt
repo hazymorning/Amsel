@@ -21,7 +21,7 @@ class LibraryMigrationTest {
             old.execSQL(
                 "INSERT INTO items (uri, mediaType, name, sortName, imageProxyId, favorite, addedRank, isEditable, " +
                     "artistUri, isSmart, smartPlugin, isDynamic, compilation, albumCovers) VALUES " +
-                    "('$AURORA', 'artist', 'Aurora Tone', 'aurora tone', NULL, 1, 0, 0, NULL, 0, 0, 0, 0, 'wind'), " +
+                    "('$AURORA', 'artist', 'Aurora Tone', 'aurora tone', NULL, 1, 0, 0, NULL, 0, 0, 0, 0, 'w1\nw2'), " +
                     "('$SECOND_WIND', 'album', 'Second Wind', 'second wind', 'wind', 0, 0, 0, '$AURORA', 0, 0, 0, 0, NULL)",
             )
             old.execSQL("INSERT INTO sync_state VALUES ('album', 'server', 99), ('artist', 'server', 99)")
@@ -33,13 +33,13 @@ class LibraryMigrationTest {
             val artist = dao.get(AURORA)
             assertEquals("Aurora Tone", artist?.name)
             assertEquals(true, artist?.favorite)
-            assertEquals("wind", artist?.albumCovers)
+            assertEquals(listOf("w1", "w2"), artist?.albumCovers)
             assertNull(dao.get(SECOND_WIND)?.albumArtists)
             assertNull(dao.syncState("album"))
             assertEquals(SyncStateEntity("artist", "server", 99), dao.syncState("artist"))
             val album = dao.get(SECOND_WIND) ?: error("album gone")
-            dao.upsert(listOf(album.copy(albumArtists = CIRRUS)))
-            assertEquals(CIRRUS, dao.get(SECOND_WIND)?.albumArtists)
+            dao.upsert(listOf(album.copy(albumArtists = listOf(CIRRUS))))
+            assertEquals(listOf(CIRRUS), dao.get(SECOND_WIND)?.albumArtists)
         } finally {
             db.close()
         }
@@ -61,7 +61,7 @@ class LibraryMigrationTest {
         val db = openLibraryDb(context)
         try {
             val dao = db.dao()
-            assertEquals("aurora", dao.get(SECOND_WIND)?.albumCovers)
+            assertEquals(listOf("aurora"), dao.get(SECOND_WIND)?.albumCovers)
             assertNull(dao.syncState("playlist"))
             assertEquals(SyncStateEntity("album", "server", 99), dao.syncState("album"))
         } finally {
@@ -74,7 +74,6 @@ class LibraryMigrationTest {
         const val AURORA = "library://artist/3"
         const val SECOND_WIND = "library://album/3"
 
-        /** Version 10 as Room 2.8 wrote it. */
         val VERSION_10 = listOf(
             "CREATE TABLE IF NOT EXISTS `items` (`uri` TEXT NOT NULL, `mediaType` TEXT NOT NULL, " +
                 "`name` TEXT NOT NULL COLLATE NOCASE, `sortName` TEXT NOT NULL COLLATE NOCASE, `subtitle` TEXT, " +

@@ -11,6 +11,9 @@ class FollowTest {
 
     private fun of(vararg players: Player) = players.associateBy { it.playerId }
 
+    private fun speakerToFollow(players: Map<String, Player>, phoneId: String?, phoneAudible: Boolean) =
+        speakerToFollow(players, phoneId, phoneAudible, skipped = emptySet())
+
     @Test fun `the speaker that plays is followed, a group's leader before a lone one`() {
         val players = of(
             speaker("kitchen", playing = true),

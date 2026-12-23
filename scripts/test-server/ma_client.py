@@ -6,6 +6,7 @@ The WebSocket offers no permessage-deflate, so the server sends uncompressed fra
 from __future__ import annotations
 
 import base64
+import enum
 import json
 import os
 import socket
@@ -14,13 +15,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
 
 def log(*args: Any) -> None:
-    """Print progress to stderr so stdout stays machine-readable."""
     print(*args, file=sys.stderr, flush=True)
 
 
@@ -31,15 +30,9 @@ class HttpError(Exception):
         self.body = body
 
 
-def http_json(
-    url: str,
-    payload: Any | None = None,
-    token: str | None = None,
-    method: str | None = None,
-    timeout: float = 120,
-) -> Any:
+def http_json(url: str, payload: Any | None = None, token: str | None = None, timeout: float = 120) -> Any:
     data = None if payload is None else json.dumps(payload).encode()
-    req = urllib.request.Request(url, data=data, method=method or ("GET" if data is None else "POST"))
+    req = urllib.request.Request(url, data=data)
     req.add_header("Accept", "application/json")
     req.add_header("User-Agent", "amsel-test-server/1")
     if data is not None:
@@ -60,6 +53,14 @@ def rpc(base_url: str, token: str, command: str, **args: Any) -> Any:
         {"message_id": f"rpc-{time.monotonic_ns()}", "command": command, "args": args},
         token=token,
     )
+
+
+class Opcode(enum.IntEnum):
+    CONTINUATION = 0x0
+    TEXT = 0x1
+    CLOSE = 0x8
+    PING = 0x9
+    PONG = 0xA
 
 
 class WebSocket:
@@ -108,26 +109,22 @@ class WebSocket:
         length = len(payload)
         if length < 126:
             header += bytes([0x80 | length])
-        elif length < 65536:
-            header += bytes([0x80 | 126]) + struct.pack("!H", length)
         else:
-            header += bytes([0x80 | 127]) + struct.pack("!Q", length)
+            header += bytes([0x80 | 126]) + struct.pack("!H", length)
         mask = os.urandom(4)
         masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
         self.sock.sendall(header + mask + masked)
 
     def send_json(self, obj: Any) -> None:
-        self._send_frame(0x1, json.dumps(obj).encode())
+        self._send_frame(Opcode.TEXT, json.dumps(obj).encode())
 
     def recv_json(self, timeout: float | None = None) -> Any:
-        """The next text message as JSON; binary messages are skipped."""
         while True:
             opcode, data = self.recv(timeout)
-            if opcode == 0x1:
+            if opcode == Opcode.TEXT:
                 return json.loads(data)
 
     def recv(self, timeout: float | None = None) -> tuple[int, bytes]:
-        """The next whole message as (opcode, payload): 0x1 text or 0x2 binary."""
         self.sock.settimeout(timeout)
         message = b""
         first_opcode = 0
@@ -139,19 +136,15 @@ class WebSocket:
                 (length,) = struct.unpack("!H", self._read_exact(2))
             elif length == 127:
                 (length,) = struct.unpack("!Q", self._read_exact(8))
-            if b2 & 0x80:  # servers never mask, but be tolerant
-                mask = self._read_exact(4)
-                data = bytes(b ^ mask[i % 4] for i, b in enumerate(self._read_exact(length)))
-            else:
-                data = self._read_exact(length)
-            if opcode == 0x9:  # ping
-                self._send_frame(0xA, data)
+            data = self._read_exact(length)
+            if opcode == Opcode.PING:
+                self._send_frame(Opcode.PONG, data)
                 continue
-            if opcode == 0xA:  # pong
+            if opcode == Opcode.PONG:
                 continue
-            if opcode == 0x8:  # close
+            if opcode == Opcode.CLOSE:
                 raise ConnectionError(f"server closed the WebSocket: {data[2:].decode(errors='replace')}")
-            if opcode != 0x0:  # first frame of a message; 0x0 is a continuation
+            if opcode != Opcode.CONTINUATION:
                 first_opcode = opcode
             message += data
             if fin:
@@ -159,7 +152,7 @@ class WebSocket:
 
     def close(self) -> None:
         try:
-            self._send_frame(0x8, struct.pack("!H", 1000))
+            self._send_frame(Opcode.CLOSE, struct.pack("!H", 1000))
         except OSError:
             pass
         self.sock.close()
@@ -173,19 +166,10 @@ class MassSocket:
         self._next_id = 1
 
     def command(
-        self,
-        command: str,
-        args: dict[str, Any] | None = None,
-        timeout: float = 120,
-        message_id: str | None = None,
+        self, command: str, args: dict[str, Any] | None = None, timeout: float = 120
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        """Returns (request, frames), the answer's frames in order: partial ones first, then the final one.
-
-        Events that arrive meanwhile go to self.events.
-        """
-        if message_id is None:
-            message_id = str(self._next_id)
-            self._next_id += 1
+        message_id = str(self._next_id)
+        self._next_id += 1
         request: dict[str, Any] = {"message_id": message_id, "command": command}
         if args is not None:
             request["args"] = args
@@ -206,24 +190,15 @@ class MassSocket:
             if not msg.get("partial"):
                 return request, frames
 
-    def wait_for_event(
-        self, predicate: Callable[[dict[str, Any]], bool], timeout: float = 30
-    ) -> dict[str, Any] | None:
-        """The first event the predicate accepts, buffered ones included; None after the timeout."""
-        for evt in self.events:
-            if predicate(evt):
-                return evt
-        deadline = time.monotonic() + timeout
+    def collect_events(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
         while (remaining := deadline - time.monotonic()) > 0:
             try:
                 msg = self.ws.recv_json(remaining)
             except TimeoutError:
-                return None
+                return
             if "event" in msg:
                 self.events.append(msg)
-                if predicate(msg):
-                    return msg
-        return None
 
     def close(self) -> None:
         self.ws.close()

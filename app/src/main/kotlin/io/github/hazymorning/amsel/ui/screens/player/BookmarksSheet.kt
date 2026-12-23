@@ -29,26 +29,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.Bookmark
+import io.github.hazymorning.amsel.data.wholeSeconds
+import io.github.hazymorning.amsel.graph
+import io.github.hazymorning.amsel.ui.components.AlignedText
 import io.github.hazymorning.amsel.ui.components.LabelledField
 import io.github.hazymorning.amsel.ui.components.ListRow
 import io.github.hazymorning.amsel.ui.components.SheetHeader
 import io.github.hazymorning.amsel.ui.components.TextAction
-import io.github.hazymorning.amsel.ui.components.capToBaseline
+import io.github.hazymorning.amsel.ui.components.accessibilityAction
 import io.github.hazymorning.amsel.ui.components.dateText
 import io.github.hazymorning.amsel.ui.components.formatDuration
 import io.github.hazymorning.amsel.ui.components.sheetEdges
-import io.github.hazymorning.amsel.ui.components.trimStartBearing
 import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
+import io.github.hazymorning.amsel.ui.model.MediaKind
+import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
@@ -56,31 +61,24 @@ import io.github.hazymorning.amsel.ui.theme.lineHeight
 import java.time.Instant
 import java.time.ZoneId
 
-/** [titles] adds each bookmark's item title, for a list that spans several items (a podcast's episodes). */
 @Composable
 fun BookmarksSheetContent(
     bookmarks: List<Bookmark>,
     onJump: (Bookmark) -> Unit,
     onDelete: (Bookmark) -> Unit,
     onNote: (Bookmark, String) -> Unit,
-    modifier: Modifier = Modifier,
-    titles: Boolean = false,
+    titles: Boolean,
 ) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     val end = if (bookmarks.isEmpty()) Space.SheetEdge else bookmarkEnd()
-    Column(modifier.fillMaxWidth().padding(bottom = end)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = end)) {
         SheetHeader(stringResource(R.string.bookmarks))
         Spacer(Modifier.height(if (bookmarks.isEmpty()) Space.HeaderToContent else Space.HeaderToRows))
         if (bookmarks.isEmpty()) {
-            val body = MaterialTheme.typography.bodyLarge
-            val sentence = stringResource(R.string.bookmarks_empty)
-            Text(
-                sentence,
-                style = body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(
-                    horizontal = Keyline.Margin,
-                ).capToBaseline(body).trimStartBearing(sentence, body),
+            AlignedText(
+                stringResource(R.string.bookmarks_empty),
+                Modifier.padding(horizontal = Keyline.Margin),
+                MaterialTheme.typography.bodyLarge,
             )
             return@Column
         }
@@ -108,8 +106,8 @@ private fun BookmarkRow(
 ) {
     val where = listOfNotNull(
         bookmark.itemTitle.takeIf { titles },
-        bookmark.chapter?.let { stringResource(R.string.bookmark_chapter, it) },
-        formatDuration((bookmark.positionMs / 1000).toInt()),
+        bookmark.chapter?.let { stringResource(R.string.chapter, it) },
+        formatDuration(bookmark.positionMs.wholeSeconds()),
     ).joinToString(DOT_SEPARATOR)
     val date = dateText(
         remember(bookmark.createdAtMs) {
@@ -142,12 +140,7 @@ private fun BookmarkRow(
             Modifier
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(delete) {
-                            onDelete(bookmark)
-                            true
-                        },
-                    )
+                    customActions = listOf(accessibilityAction(delete) { onDelete(bookmark) })
                 },
         ) {
             ListRow(
@@ -168,8 +161,6 @@ private fun BookmarkRow(
     }
 }
 
-// Puts the last note's baseline [Space.SheetEdge] above the sheet's edge, less the note's own bottom
-// padding and the space under its baseline.
 @Composable
 private fun bookmarkEnd(): Dp {
     val style = MaterialTheme.typography.bodyMedium
@@ -177,7 +168,6 @@ private fun bookmarkEnd(): Dp {
     return (Space.SheetEdge - Space.S3 - below).coerceAtLeast(0.dp)
 }
 
-// Saves the note however the field goes: Done, editing another note, or the sheet closing.
 @Composable
 private fun NoteField(bookmark: Bookmark, onSave: (String) -> Unit, onFinish: () -> Unit) {
     var text by rememberSaveable(bookmark.id) { mutableStateOf(bookmark.note) }
@@ -191,5 +181,25 @@ private fun NoteField(bookmark: Bookmark, onSave: (String) -> Unit, onFinish: ()
         Modifier.padding(horizontal = Keyline.Margin, vertical = Space.S2),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onFinish() }),
+    )
+}
+
+@Composable
+fun BookmarksRoute(item: MediaUi, onClose: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val all by graph.bookmarks.all.collectAsStateWithLifecycle()
+    val podcast = item.kind == MediaKind.Podcast
+    val shown = remember(all, item.key) {
+        all.filter { (if (podcast) it.parentKey else it.itemKey) == item.key }
+    }
+    BookmarksSheetContent(
+        shown,
+        onJump = {
+            graph.bookmarks.play(it)
+            onClose()
+        },
+        onDelete = graph.bookmarks::delete,
+        onNote = { bookmark, note -> graph.bookmarks.setNote(bookmark.id, note) },
+        titles = podcast,
     )
 }

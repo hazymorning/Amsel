@@ -44,7 +44,6 @@ class PageTopBarTest {
 
     private fun room(): DpRect = compose.onNodeWithText(TITLE).getUnclippedBoundsInRoot()
 
-    /** TextAction's layout is its visible text, so these are its letters' bounds. */
     private fun done(): DpRect = compose.onNodeWithTag(DONE).getUnclippedBoundsInRoot()
 
     @Test fun theTitleStandsInTheBarsMiddleWhileItFitsThere() {

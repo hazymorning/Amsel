@@ -25,7 +25,6 @@ class JsonListStoreTest {
         try {
             val store = JsonListStore(file, String.serializer(), scope)
             val onDisk = CompletableDeferred<String>()
-            // Unconfined: the file is read the moment the change shows, before the writer goes on.
             scope.launch(Dispatchers.Unconfined) {
                 store.items.first { it.isNotEmpty() }
                 onDisk.complete(if (file.exists()) file.readText() else "")

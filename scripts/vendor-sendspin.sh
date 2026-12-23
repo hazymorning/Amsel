@@ -64,7 +64,6 @@ for file in "${MODULE_FILES[@]}"; do
     rm -f "$dest/$file"
     if [[ -f "$module/$file" ]]; then cp "$module/$file" "$dest/$file"; fi
 done
-# A module-level licence file, if upstream adds one, replaces the repository's.
 for file in "${LEGAL_FILES[@]}"; do
     rm -f "$dest/$file"
     if [[ -f "$work/$file" ]]; then cp "$work/$file" "$dest/$file"; fi
@@ -113,7 +112,6 @@ if [[ -n "$previous_build_sha" && "$previous_build_sha" != "$build_sha" ]]; then
 fi
 amsel_catalog="$repo_root/gradle/libs.versions.toml"
 if [[ -f "$amsel_catalog" ]]; then
-    # upstream catalog key:Amsel catalog key
     for pair in ktor:ktor kermit:kermit kotlinx-atomicfu:atomicfu cryptographyKotlin:cryptographyKotlin \
         bouncycastle:bouncycastle concentus:concentus; do
         up="$(version_of "${pair%%:*}" "$upstream_catalog")"

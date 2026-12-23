@@ -1,42 +1,45 @@
 package io.github.hazymorning.amsel.ui.model
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.isEndlessMix
 import io.github.hazymorning.amsel.data.ServerExtras
 import io.github.hazymorning.amsel.data.downloads.DownloadState
 
-enum class ItemAction {
-    Play,
-    Shuffle,
-    PlayNext,
-    AddToUpNext,
-    EndlessMix,
-    AddToFavorites,
-    RemoveFromFavorites,
-    AddToPlaylist,
-    GoToArtist,
-    GoToAlbum,
-    SimilarSongs,
-    RemoveFromUpNext,
-    RemoveFromPlaylist,
-    PinToHome,
-    UnpinFromHome,
-    MarkFinished,
-    MarkUnfinished,
-    MarkPlayed,
-    MarkUnplayed,
-    GoToAuthor,
-    GoToAudiobook,
-    GoToPodcast,
-    Bookmarks,
-    Download,
-    CancelDownload,
-    RemoveDownload,
-    SleepTimer,
-    TransferPlayback,
-    Dj,
+enum class ItemAction(@StringRes val label: Int, @DrawableRes val icon: Int) {
+    Play(R.string.play, R.drawable.ic_play),
+    Shuffle(R.string.shuffle, R.drawable.ic_shuffle),
+    PlayNext(R.string.player_action_play_next, R.drawable.ic_play_next),
+    AddToUpNext(R.string.player_action_add_to_up_next, R.drawable.ic_queue),
+    EndlessMix(R.string.endless_mix, R.drawable.ic_mix),
+    AddToFavorites(R.string.player_action_add_favorite, R.drawable.ic_favorite),
+    RemoveFromFavorites(R.string.player_action_remove_favorite, R.drawable.ic_favorite),
+    AddToPlaylist(R.string.add_to_playlist, R.drawable.ic_playlist_add),
+    GoToArtist(R.string.player_action_go_to_artist, R.drawable.ic_artist),
+    GoToAlbum(R.string.player_action_go_to_album, R.drawable.ic_album),
+    SimilarSongs(R.string.player_action_similar_songs, R.drawable.ic_similar),
+    RemoveFromUpNext(R.string.player_action_remove_from_up_next, R.drawable.ic_remove),
+    RemoveFromPlaylist(R.string.player_action_remove_from_playlist, R.drawable.ic_remove),
+    PinToHome(R.string.home_action_pin, R.drawable.ic_pin),
+    UnpinFromHome(R.string.home_action_unpin, R.drawable.ic_unpin),
+    MarkFinished(R.string.player_action_mark_finished, R.drawable.ic_played),
+    MarkUnfinished(R.string.player_action_mark_unfinished, R.drawable.ic_unplayed),
+    MarkPlayed(R.string.player_action_mark_played, R.drawable.ic_played),
+    MarkUnplayed(R.string.player_action_mark_unplayed, R.drawable.ic_unplayed),
+    GoToAuthor(R.string.player_action_go_to_author, R.drawable.ic_artist),
+    GoToAudiobook(R.string.player_action_go_to_audiobook, R.drawable.ic_audiobook),
+    GoToPodcast(R.string.player_action_go_to_podcast, R.drawable.ic_podcast),
+    Bookmarks(R.string.bookmarks, R.drawable.ic_bookmark),
+    Download(R.string.download, R.drawable.ic_download),
+    CancelDownload(R.string.download_cancel, R.drawable.ic_download_stop),
+    RemoveDownload(R.string.download_remove, R.drawable.ic_remove),
+    SleepTimer(R.string.sleep_timer, R.drawable.ic_sleep),
+    TransferPlayback(R.string.player_transfer, R.drawable.ic_speaker),
+    Dj(R.string.dj, R.drawable.ic_dj),
 }
 
 enum class ActionsContext { Library, UpNext, EditablePlaylist, NowPlaying, Page }
@@ -54,16 +57,15 @@ data class ItemActionsUiState(
 ) {
     companion object {
         /**
-         * In Up next, Remove from Up next replaces Add to Up next, which would repeat the row. [dj]: the
-         * playing speaker has DJ hosts to choose from. A DJ break is no song: it keeps only Up next's
-         * removal and Now Playing's speaker rows.
+         * In Up next, Remove replaces Add. A DJ break is no song: it keeps only Up next's removal and Now Playing's
+         * speaker rows.
          */
         fun forTrack(
             track: TrackUi,
-            context: ActionsContext = ActionsContext.Library,
-            extras: ServerExtras = ServerExtras(),
-            dynamicQueue: Boolean = false,
-            dj: Boolean = false,
+            context: ActionsContext,
+            extras: ServerExtras,
+            dynamicQueue: Boolean,
+            dj: Boolean,
         ) = ItemActionsUiState(
             title = track.title,
             subtitle = listOfNotNull(track.artist, track.album).joinToString(DOT_SEPARATOR),
@@ -93,14 +95,13 @@ data class ItemActionsUiState(
             },
         )
 
-        /** [pinned] null leaves out both Pin to Home and Unpin from Home. */
         fun forMedia(
             item: MediaUi,
-            pinned: Boolean? = null,
-            context: ActionsContext = ActionsContext.Library,
-            download: DownloadState? = null,
-            extras: ServerExtras = ServerExtras(),
-            dynamicQueue: Boolean = false,
+            pinned: Boolean?,
+            context: ActionsContext,
+            download: DownloadState?,
+            extras: ServerExtras,
+            dynamicQueue: Boolean,
         ) = ItemActionsUiState(
             title = item.title,
             subtitle = item.subtitle,
@@ -122,9 +123,8 @@ data class ItemActionsUiState(
                     MediaKind.Audiobook ->
                         add(if (item.fullyPlayed) ItemAction.MarkUnfinished else ItemAction.MarkFinished)
 
-                    MediaKind.Episode -> add(
-                        if (item.fullyPlayed) ItemAction.MarkUnplayed else ItemAction.MarkPlayed,
-                    )
+                    MediaKind.Episode ->
+                        add(if (item.fullyPlayed) ItemAction.MarkUnplayed else ItemAction.MarkPlayed)
 
                     else -> Unit
                 }
@@ -157,8 +157,7 @@ private fun downloadActions(item: MediaUi, download: DownloadState?): List<ItemA
 }
 
 /**
- * A mix the server keeps filling ([dynamicQueue]) inserts only a song as Play next; anything else
- * becomes one more source of the mix. See docs/API-NOTES.md, "Play next and Add to Up next in a mix".
+ * A mix the server keeps filling inserts only a song as Play next; anything else becomes one more source of the mix.
  */
 private fun queueActions(key: String, dynamicQueue: Boolean): List<ItemAction> = when {
     !dynamicQueue -> listOf(ItemAction.PlayNext, ItemAction.AddToUpNext)
@@ -166,10 +165,7 @@ private fun queueActions(key: String, dynamicQueue: Boolean): List<ItemAction> =
     else -> emptyList()
 }
 
-/**
- * By the uri's type, not [MediaKind], which shows unlisted types (a stream, a DJ break) as Track; an
- * Up next row without a server item has a queue item id, not a uri.
- */
+/** By the uri's type, not [MediaKind], which shows unlisted types (a stream, a DJ break) as Track. */
 internal fun isSong(key: String): Boolean = ItemUri.parse(key)?.mediaType == MediaType.Track.api
 
 /** A mix's own uri names a playlist, but a mix seeds no mix of its own. */
@@ -181,5 +177,4 @@ private val PLAYBACK = listOf(ItemAction.SleepTimer, ItemAction.TransferPlayback
 
 private val SPOKEN = setOf(MediaKind.Audiobook, MediaKind.Episode, MediaKind.Podcast)
 
-/** Played as a whole and shuffled; a song or a station plays at a tap. */
 private val STARTED_WHOLE = setOf(MediaKind.Album, MediaKind.Playlist, MediaKind.Artist)

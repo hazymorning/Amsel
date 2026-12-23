@@ -3,17 +3,14 @@ package io.github.hazymorning.amsel.ui.screens.pages
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -30,6 +27,7 @@ import io.github.hazymorning.amsel.ui.components.RowLead
 import io.github.hazymorning.amsel.ui.components.SectionHeader
 import io.github.hazymorning.amsel.ui.components.SectionHeaderPlaceholder
 import io.github.hazymorning.amsel.ui.components.TrackRow
+import io.github.hazymorning.amsel.ui.components.click
 import io.github.hazymorning.amsel.ui.components.headerToRow
 import io.github.hazymorning.amsel.ui.components.rowGlyphBottom
 import io.github.hazymorning.amsel.ui.components.tileColumns
@@ -48,70 +46,50 @@ import kotlinx.coroutines.flow.map
 fun ArtistScreen(
     state: ArtistUiState,
     onBack: () -> Unit,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
+    onPlay: (shuffle: Boolean) -> Unit,
     onPlayTrack: (TrackUi) -> Unit,
     onMore: (MediaUi) -> Unit,
     onMoreTrack: (TrackUi) -> Unit,
     onOpen: (MediaUi) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     if (state.showUnavailable) {
-        PageUnavailable(
-            R.drawable.ic_artist,
-            stringResource(R.string.pages_artist_unavailable),
-            onBack,
-            onRetry,
-            modifier,
-        )
-    } else {
-        val artist = state.artist
-        val listState = rememberLazyListState()
-        // Columns follow the list's width, as the page's title does.
-        val columns = tileColumns(listWidth())
-        val rows = remember(state.albums, columns) { state.albums.chunked(columns) }
-        val similarTitle = stringResource(R.string.pages_similar_artists)
-        val shelfAbove = when {
-            rows.isNotEmpty() || state.contentLoading -> Space.TileRows
-            state.popular.isNotEmpty() || state.popularPending -> rowGlyphBottom(RowLead.Cover, true)
-            else -> Space.HeaderToList
+        PageUnavailable(MediaKind.Artist, R.string.pages_artist_unavailable, onBack, onRetry)
+        return
+    }
+    val artist = state.artist
+    val columns = tileColumns(listWidth())
+    val rows = remember(state.albums, columns) { state.albums.chunked(columns) }
+    val similarTitle = stringResource(R.string.pages_similar_artists)
+    val shelfAbove = when {
+        rows.isNotEmpty() || state.contentLoading -> Space.TileRows
+        state.popular.isNotEmpty() || state.popularPending -> rowGlyphBottom(RowLead.Cover, true)
+        else -> Space.HeaderToList
+    }
+    val bottom = if (state.similar.isEmpty()) Space.ListEnd - Space.TileRows else Space.ListEnd
+    PageScaffold(artist, onBack, bottom) {
+        item(key = "title") { PageTitle(artist, hasLine = false) }
+        item(key = "actions") {
+            PageActions(
+                playing = false,
+                onPlay = { onPlay(false) },
+                start = shuffleGlyph { onPlay(true) },
+                end = artist?.let { moreGlyph(it.title) { onMore(it) } },
+            )
         }
-        // An album row keeps Space.TileRows under its captions; a shelf tile's caption ends at its glyphs.
-        val bottom = if (state.similar.isEmpty()) Space.ListEnd - Space.TileRows else Space.ListEnd
-        PageScaffold(
-            artist?.title,
-            listState,
-            onBack,
-            MediaKind.Artist,
-            modifier.fillMaxSize(),
-            bottom = bottom,
-            art = artist?.art,
-        ) {
-            item(key = "title", contentType = PageSlot.Title) { PageTitle(artist?.title) }
-            item(key = "actions", contentType = PageSlot.Actions) {
-                PageActions(
-                    playing = false,
-                    onPlay = onPlay,
-                    start = shuffleGlyph(onShuffle),
-                    end = artist?.let { moreGlyph(it.title) { onMore(it) } },
-                )
-            }
-            if (state.contentLoading) {
-                popularBlocks()
-                albumBlocks(columns)
-            } else if (state.popularPending) {
-                // Popular songs answer last (docs/API-NOTES.md, "The artist page"): placeholders hold
-                // their place so the albums do not move.
-                popularHeader()
-                trackRowBlocks(RowLead.Cover, withSubtitle = true, count = POPULAR_TRACKS)
-                albumGrid(rows, columns, afterSongs = true, onOpen, onMore)
-            } else {
-                popular(state, onPlayTrack, onMoreTrack)
-                albumGrid(rows, columns, afterSongs = state.popular.isNotEmpty(), onOpen, onMore)
-            }
-            pageShelf(similarTitle, state.similar, shelfAbove, onOpen, onMore, twoLines = false)
+        if (state.contentLoading) {
+            popularBlocks()
+            albumBlocks(columns)
+        } else if (state.popularPending) {
+            // Popular songs answer last: placeholders hold their place so the albums do not move.
+            popularHeader()
+            trackRowBlocks(RowLead.Cover, withSubtitle = true, count = POPULAR_TRACKS)
+            albumGrid(rows, columns, afterSongs = true, onOpen, onMore)
+        } else {
+            popular(state, onPlayTrack, onMoreTrack)
+            albumGrid(rows, columns, afterSongs = state.popular.isNotEmpty(), onOpen, onMore)
         }
+        pageShelf(similarTitle, state.similar, shelfAbove, onOpen, onMore, twoLines = false)
     }
 }
 
@@ -135,7 +113,7 @@ private fun LazyListScope.popular(
 }
 
 private fun LazyListScope.popularHeader() {
-    item(key = "popular_header", contentType = PageSlot.Header) {
+    item(key = "popular_header") {
         SectionHeader(
             stringResource(R.string.pages_popular),
             above = Space.HeaderToList,
@@ -144,7 +122,6 @@ private fun LazyListScope.popularHeader() {
     }
 }
 
-// Rows of tiles, as a lazy grid cannot be nested in the page's lazy column.
 private fun LazyListScope.albumGrid(
     rows: List<List<MediaUi>>,
     columns: Int,
@@ -153,7 +130,7 @@ private fun LazyListScope.albumGrid(
     onMore: (MediaUi) -> Unit,
 ) {
     if (rows.isEmpty()) return
-    item(key = "albums_header", contentType = PageSlot.Header) {
+    item(key = "albums_header") {
         SectionHeader(
             stringResource(PlaybackR.string.albums),
             above = if (afterSongs) rowGlyphBottom(RowLead.Cover, true) else Space.HeaderToList,
@@ -173,24 +150,23 @@ private fun LazyListScope.albumGrid(
 }
 
 private fun LazyListScope.popularBlocks() {
-    item(key = "popular_header_block", contentType = PageSlot.Header) {
+    item(key = "popular_header_block") {
         SectionHeaderPlaceholder(above = Space.HeaderToList, below = headerToRow(RowLead.Cover, true))
     }
     trackRowBlocks(RowLead.Cover, withSubtitle = true, count = POPULAR_TRACKS)
 }
 
 private fun LazyListScope.albumBlocks(columns: Int) {
-    item(key = "albums_header_block", contentType = PageSlot.Header) {
+    item(key = "albums_header_block") {
         SectionHeaderPlaceholder(above = rowGlyphBottom(RowLead.Cover, true))
     }
-    item(key = "albums_block", contentType = PageSlot.AlbumRow) {
+    item(key = "albums_block") {
         TileRowBlock(columns, Modifier.padding(bottom = Space.TileRows))
     }
 }
 
-/** [key] is the artist's URI, such as `library://artist/3`. */
 @Composable
-fun ArtistRoute(navigator: Navigator, key: String, modifier: Modifier = Modifier) {
+fun ArtistRoute(navigator: Navigator, key: String) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
     val haptics = LocalHapticFeedback.current
@@ -199,21 +175,17 @@ fun ArtistRoute(navigator: Navigator, key: String, modifier: Modifier = Modifier
         ArtistViewModel(key, graph.pageSource(), graph.mapper, graph.playing.playingUri, graph.messages, similar)
     }
     val state by vm.state.collectAsStateWithLifecycle()
-
-    fun play(shuffle: Boolean) = graph.playback.play(listOf(key), shuffle = shuffle, title = state.artist?.title)
     ArtistScreen(
         state = state,
         onBack = { navigator.back() },
-        onPlay = { play(shuffle = false) },
-        onShuffle = { play(shuffle = true) },
+        onPlay = { shuffle -> graph.playback.play(listOf(key), shuffle = shuffle, title = state.artist?.title) },
         onPlayTrack = { track ->
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-            // Plays the popular songs from the tapped one, not the discography. start_item starts only an
-            // album or a playlist at a track, so the list starts at the song (docs/API-NOTES.md, "play_media").
+            haptics.click()
+            // The popular songs from the tapped one, not the discography: start_item starts only an album or a playlist
+            // at a track.
             val from = state.popular.indexOf(track).coerceAtLeast(0)
             graph.playback.play(state.popular.drop(from).map { it.key }, title = track.title)
         },
-        // "Go to artist" would lead back to this page, so its albums and songs leave it out.
         onMore = { item ->
             val media = item.copy(artistKey = item.artistKey.takeUnless { it == key })
             actions.more(ActionTarget.Media(media, ownPage(item.key == key)))
@@ -223,6 +195,5 @@ fun ArtistRoute(navigator: Navigator, key: String, modifier: Modifier = Modifier
         },
         onOpen = { item -> navigator.openMedia(item) },
         onRetry = rememberRetry(vm::retry),
-        modifier = modifier,
     )
 }

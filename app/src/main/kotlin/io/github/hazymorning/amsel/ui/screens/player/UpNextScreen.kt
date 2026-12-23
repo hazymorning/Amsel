@@ -22,13 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.max
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,6 +37,7 @@ import io.github.hazymorning.amsel.graph
 import io.github.hazymorning.amsel.ui.LocalAppActions
 import io.github.hazymorning.amsel.ui.PlayerLayerState
 import io.github.hazymorning.amsel.ui.components.EmptyState
+import io.github.hazymorning.amsel.ui.components.FailedState
 import io.github.hazymorning.amsel.ui.components.LoadAhead
 import io.github.hazymorning.amsel.ui.components.MaterialScreen
 import io.github.hazymorning.amsel.ui.components.PageTopBar
@@ -47,6 +46,7 @@ import io.github.hazymorning.amsel.ui.components.ScrollEdges
 import io.github.hazymorning.amsel.ui.components.fadingEdges
 import io.github.hazymorning.amsel.ui.components.moved
 import io.github.hazymorning.amsel.ui.components.rememberReorderState
+import io.github.hazymorning.amsel.ui.components.reorderable
 import io.github.hazymorning.amsel.ui.components.rowBand
 import io.github.hazymorning.amsel.ui.components.rowGrowth
 import io.github.hazymorning.amsel.ui.layerDrag
@@ -64,10 +64,10 @@ fun UpNextScreen(
     onRemove: (itemId: String) -> Unit,
     onMore: (QueueItemUi) -> Unit,
     onRetry: () -> Unit,
+    onLoadEarlier: () -> Unit,
+    onLoadLater: () -> Unit,
+    listScroll: NestedScrollConnection,
     modifier: Modifier = Modifier,
-    listScroll: NestedScrollConnection? = null,
-    onLoadEarlier: () -> Unit = {},
-    onLoadLater: () -> Unit = {},
 ) {
     MaterialScreen(
         modifier.background(MaterialTheme.colorScheme.surface),
@@ -84,13 +84,7 @@ fun UpNextScreen(
         when {
             state.loading -> UpNextSkeleton(Modifier.padding(top = insets.calculateTopPadding()))
 
-            state.failure != null -> EmptyState(
-                R.drawable.ic_offline,
-                stringResource(state.failure),
-                Modifier.fillMaxSize().padding(insets),
-                actionLabel = stringResource(R.string.retry),
-                onAction = onRetry,
-            )
+            state.failure != null -> FailedState(state.failure, onRetry, Modifier.fillMaxSize().padding(insets))
 
             state.isEmpty -> EmptyState(
                 R.drawable.ic_queue,
@@ -98,12 +92,11 @@ fun UpNextScreen(
                 Modifier.fillMaxSize().padding(insets),
             )
 
-            else -> QueueList(state, insets, onPlay, onMove, onRemove, onMore, listScroll, onLoadEarlier, onLoadLater)
+            else -> QueueList(state, insets, onPlay, onMove, onRemove, onMore, onLoadEarlier, onLoadLater, listScroll)
         }
     }
 }
 
-// Keeps the current song's cover clear of the bar's edge.
 private val BelowBar = Space.S2
 
 @Composable
@@ -114,22 +107,18 @@ private fun QueueList(
     onMove: (String, Int) -> Unit,
     onRemove: (String) -> Unit,
     onMore: (QueueItemUi) -> Unit,
-    listScroll: NestedScrollConnection?,
     onLoadEarlier: () -> Unit,
     onLoadLater: () -> Unit,
+    listScroll: NestedScrollConnection,
 ) {
-    // Local order: follows the finger and gives way when the next state arrives.
-    var order by remember(state.items) { mutableStateOf(state.items) }
+    val items = remember(state.items) { mutableStateOf(state.items) }
+    var order by items
     val list = rememberLazyListState(initialFirstVisibleItemIndex = state.currentIndex)
     ScrollEdges(list)
     LoadAhead(list, onNearEnd = onLoadLater, onNearStart = onLoadEarlier)
-    fun indexOf(key: Any) = order.indexOfFirst { it.id == key }
-    val reorder = rememberReorderState(
-        list,
-        movable = { indexOf(it) >= state.firstEditable },
-        onSwap = { from, to -> order = order.moved(indexOf(from), indexOf(to)) },
-        onDrop = { key -> onMove(key as String, indexOf(key)) },
-    )
+    val reorder = rememberReorderState(list, items, { it.id }, movable = { it >= state.firstEditable }) { item, to ->
+        onMove(item.id, to)
+    }
     val remove = { item: QueueItemUi ->
         order = order.filterNot { it.id == item.id }
         onRemove(item.id)
@@ -144,7 +133,6 @@ private fun QueueList(
     val bars = insets.calculateBottomPadding() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val row = rowBand(RowLead.Cover, twoLines = true) + rowGrowth(RowLead.Cover, twoLines = true)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Space under the last song lets a short Up next still open with the playing song at the top.
         val ahead = order.size - playingIndex.coerceAtLeast(0)
         val bottom = max(bars, maxHeight - top - row * ahead)
         LazyColumn(
@@ -152,25 +140,16 @@ private fun QueueList(
             contentPadding = PaddingValues(top = top, bottom = bottom),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (listScroll != null) Modifier.nestedScroll(listScroll) else Modifier)
+                .nestedScroll(listScroll)
                 .fadingEdges(list),
         ) {
             itemsIndexed(order, key = { _, item -> item.id }, contentType = { _, _ -> "queue-item" }) { index, item ->
-                val dragging = reorder.draggingKey == item.id
-                val settling = reorder.settlingKey == item.id
-                val placement = if (dragging || settling) {
-                    Modifier.zIndex(1f).graphicsLayer { translationY = reorder.offsetOf(item.id) }
-                } else {
-                    Modifier.animateItem()
-                }
-                // Not saveable: the list keeps a removed row's saved state, so a row restored after a
-                // failed removal would come back dismissed and remove itself again.
                 val threshold = SwipeToDismissBoxDefaults.positionalThreshold
                 val dismiss = remember(item.id) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
                 SwipeToDismissBox(
                     state = dismiss,
-                    modifier = placement,
-                    gesturesEnabled = index >= state.firstEditable && !dragging,
+                    modifier = Modifier.reorderable(this, reorder, item.id),
+                    gesturesEnabled = index >= state.firstEditable && reorder.draggingKey != item.id,
                     onDismiss = { remove(item) },
                     backgroundContent = { RemoveBackground(dismiss.dismissDirection) },
                 ) {
@@ -178,9 +157,14 @@ private fun QueueList(
                     QueueRow(
                         item = item,
                         played = played,
-                        lifted = dragging || settling,
+                        lifted = reorder.isLifted(item.id),
                         reorder = if (index < state.firstEditable) null else reorder,
-                        actions = rowActions(index, order.lastIndex, state.firstEditable, item, move, remove),
+                        actions = rowActions(
+                            index,
+                            editable = state.firstEditable..order.lastIndex,
+                            move = { move(index, it) },
+                            remove = { remove(item) },
+                        ),
                         onClick = { onPlay(item.id) },
                         // A DJ break's only action is removal, which ends once the speaker holds it.
                         onMore = { onMore(item) }.takeIf { !item.track.djBreak || index >= state.firstEditable },
@@ -191,26 +175,24 @@ private fun QueueList(
     }
 }
 
-// The ViewModel lives as long as the layer, so Up next reopens around the song playing now.
 @Composable
-fun UpNextRoute(queueId: String, onClose: () -> Unit, layer: PlayerLayerState, modifier: Modifier = Modifier) {
+fun UpNextRoute(queueId: String, onClose: () -> Unit, layer: PlayerLayerState) {
     val graph = LocalContext.current.graph
     val actions = LocalAppActions.current
-    val vm =
-        viewModel(rememberViewModelStoreOwner(), key = "upnext-$queueId") {
-            UpNextViewModel(
-                queueId,
-                graph.data.session.api,
-                graph.data.speakers,
-                graph.data.session.state,
-                graph.mapper,
-                graph.messages,
-                graph.scope,
-                beforePlay = graph.playback::beforePlayOn,
-                sheetEdits = graph.actions.upNextEdits,
-                queueNext = { uri -> graph.playback.play(listOf(uri), option = QueueOption.Next) },
-            )
-        }
+    val vm = viewModel(rememberViewModelStoreOwner(), key = "upnext-$queueId") {
+        UpNextViewModel(
+            queueId,
+            graph.data.session.api,
+            graph.data.speakers,
+            graph.data.session.state,
+            graph.mapper,
+            graph.messages,
+            graph.scope,
+            beforePlay = graph.playback::beforePlayOn,
+            sheetEdits = graph.actions.upNextEdits,
+            queueNext = { uri -> graph.playback.play(listOf(uri), option = QueueOption.Next) },
+        )
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     UpNextScreen(
         state = state,
@@ -225,9 +207,9 @@ fun UpNextRoute(queueId: String, onClose: () -> Unit, layer: PlayerLayerState, m
             actions.more(ActionTarget.Track(item.track, context, queueItemId = item.id.takeIf { editable }))
         },
         onRetry = rememberRetry(vm::reload),
-        modifier = modifier.layerDrag(layer),
-        listScroll = layer.nestedScroll,
         onLoadEarlier = vm::loadEarlier,
         onLoadLater = vm::loadLater,
+        listScroll = layer.nestedScroll,
+        modifier = Modifier.layerDrag(layer),
     )
 }

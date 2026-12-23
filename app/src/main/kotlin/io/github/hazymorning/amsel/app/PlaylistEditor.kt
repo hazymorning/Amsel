@@ -3,8 +3,8 @@ package io.github.hazymorning.amsel.app
 import io.github.hazymorning.amsel.api.ItemUri
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaCommandException
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.addToPlaylist
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.api.removeFromPlaylist
 import io.github.hazymorning.amsel.data.library.LibraryRepository
 import io.github.hazymorning.amsel.playback.failureText
@@ -52,10 +52,7 @@ class PlaylistEditor(
     private val _edits =
         MutableSharedFlow<PlaylistEdit>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /**
-     * For the open page, as no server event announces these. After a removal the later positions
-     * move up by one, as on the server.
-     */
+    /** No server event announces these. After a removal the later positions move up by one, as on the server. */
     val edits: SharedFlow<PlaylistEdit> = _edits.asSharedFlow()
 
     // One removal at a time: each position already counts the removals before it.
@@ -69,15 +66,10 @@ class PlaylistEditor(
     fun add(uri: String, playlist: MediaUi, open: (() -> Unit)? = null) {
         val id = ItemUri.parse(playlist.key)?.itemId ?: return
         scope.launch {
-            val error = try {
-                api.addToPlaylist(id, listOf(uri))
-                _edits.emit(PlaylistEdit.Added(playlist.key))
-                _added.trySend(AddedToPlaylist(playlist, open))
-                return@launch
-            } catch (e: MaException) {
-                e
-            }
-            messages.show(failureText(error), retry = { add(uri, playlist, open) })
+            val error = failureOf { api.addToPlaylist(id, listOf(uri)) }
+            if (error != null) return@launch messages.show(failureText(error), retry = { add(uri, playlist, open) })
+            _edits.emit(PlaylistEdit.Added(playlist.key))
+            _added.trySend(AddedToPlaylist(playlist, open))
         }
     }
 
@@ -87,28 +79,18 @@ class PlaylistEditor(
         val position = target.position ?: return
         val failedBefore = failedRemovals[playlistKey] ?: 0
         _edits.tryEmit(PlaylistEdit.Removed(playlistKey, position))
-        // Undispatched, so removals queue on the fair lock in the order they were made.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             removals.withLock {
                 if ((failedRemovals[playlistKey] ?: 0) != failedBefore) return@withLock
-                val error = try {
-                    api.removeFromPlaylist(playlistId, listOf(position))
-                    null
-                } catch (e: MaException) {
-                    e
-                }
-                if (error != null) {
-                    failedRemovals.merge(playlistKey, 1, Int::plus)
-                    _edits.emit(PlaylistEdit.Failed(playlistKey))
-                    // After a lost connection the removal may have run, and sent again its position would
-                    // hit the next song: the page reads the playlist again instead.
-                    val retry = if (error is MaCommandException) ({ remove(target) }) else null
-                    messages.show(failureText(error), retry = retry)
-                }
+                val error = failureOf { api.removeFromPlaylist(playlistId, listOf(position)) } ?: return@withLock
+                failedRemovals.merge(playlistKey, 1, Int::plus)
+                _edits.emit(PlaylistEdit.Failed(playlistKey))
+                // After a lost connection the removal may have run, and sent again its position would hit the next
+                // song: the page reads the playlist again instead.
+                messages.show(failureText(error), retry = { remove(target) }.takeIf { error is MaCommandException })
             }
         }
     }
 }
 
-// A burst of adds drops the oldest; the hints say the latest.
 private const val ADDED_BUFFER = 8

@@ -48,16 +48,11 @@ enum class RowLead {
 
     Glyph,
 
-    /** A glyph centred in the cover column, for lists that mix covers and glyphs. */
     GlyphUnderCover,
 
     None,
 }
 
-/**
- * No menu button: a long press opens the item's actions. [playing] shows the play bars beside a
- * cover or no lead; a glyph lead (a track number) shows its own mark.
- */
 @Composable
 fun ListRow(
     title: String,
@@ -69,7 +64,6 @@ fun ListRow(
     selected: Boolean = false,
     quiet: Boolean = false,
     band: Color? = null,
-    /** Also the press shape; a row in a block of rows passes its position's corners. */
     bandShape: Shape = Shapes.Band,
     inset: Dp = if (lead == RowLead.Cover || lead == RowLead.GlyphUnderCover) Space.BandInset else Space.BandText,
     edge: Dp = Keyline.Margin - inset,
@@ -79,14 +73,11 @@ fun ListRow(
     role: Role = Role.Button,
     titleLines: Int = 1,
     subtitleLines: Int = 1,
-    /** In turn in place of [subtitle] where that needs more than one line. */
     shorterSubtitles: List<String> = emptyList(),
     leadWidth: Dp = Sizes.Lead,
-    /** Caps the text column's width; the trailing part stays at the row's end. */
     textMaxWidth: Dp = Dp.Unspecified,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
-    /** A download mark ([DownloadMarkGlyph]); the play bars take its place while the item plays. */
     mark: (@Composable () -> Unit)? = null,
 ) {
     val tap = if (onClick != null) {
@@ -156,8 +147,6 @@ fun ListRow(
             trailing()
         } else if (role == Role.RadioButton) {
             Spacer(Modifier.width(Space.Sibling))
-            // Laid out in every choice, drawn only in the chosen one, so a name wraps the same either way.
-            // Centred where a pill button's round end has its centre, to line up under a button.
             AlignedGlyph(
                 R.drawable.ic_check,
                 Modifier
@@ -175,11 +164,9 @@ private fun rowHeight(lead: RowLead, twoLines: Boolean): Dp = when {
     else -> Sizes.CompactRowHeight
 }
 
-/** From a row's top to its first visible content: the cover's top or the title's cap top. */
 @Composable
 fun rowGlyphTop(lead: RowLead, twoLines: Boolean): Dp = rowGeometry(lead, twoLines).top
 
-/** From a row's last visible content (the cover's bottom or the last baseline) to its bottom. */
 @Composable
 fun rowGlyphBottom(lead: RowLead, twoLines: Boolean): Dp = rowGeometry(lead, twoLines).bottom
 
@@ -191,11 +178,6 @@ internal fun rowBand(lead: RowLead, twoLines: Boolean): Dp = rowGeometry(lead, t
 
 private class RowGeometry(val top: Dp, val bottom: Dp, val growth: Dp, val band: Dp, val capTop: Dp = top)
 
-/**
- * Text rows centre cap top to last baseline and grow with their line boxes. A cover row keeps its
- * cover [Space.S2] below its top at any font size and grows below its band instead, so the gap above
- * a first cover never changes.
- */
 @Composable
 private fun rowGeometry(lead: RowLead, twoLines: Boolean): RowGeometry {
     val type = MaterialTheme.typography
@@ -216,18 +198,12 @@ private fun rowGeometry(lead: RowLead, twoLines: Boolean): RowGeometry {
     }
 }
 
-/** What the line boxes add around cap top and baseline: space for accents above and descenders below. */
 private fun Density.linePad(title: TextStyle, second: TextStyle?): Dp {
     val above = (lineHeight(title) - capHeight(title)) / 2
     val last = second ?: title
     return max(above, (lineHeight(last) - capHeight(last)) / 2)
 }
 
-/**
- * From a section heading's baseline to the first row's top: a cover's top sits [Space.HeadingToRow]
- * below the baseline, as tiles do; a text row's cap top [Space.Group] below, so a pressed band never
- * reaches the heading.
- */
 @Composable
 fun headerToRow(lead: RowLead, twoLines: Boolean): Dp {
     val row = rowGeometry(lead, twoLines)
@@ -239,7 +215,6 @@ fun headerToRow(lead: RowLead, twoLines: Boolean): Dp {
     return offset.coerceAtLeast(Space.S1)
 }
 
-/** Measure once per list and pass to every row, so all numbers share one column. */
 @Composable
 fun numberLeadWidth(largest: Int): Dp {
     val widest = "0".repeat(largest.toString().length.coerceAtLeast(2))

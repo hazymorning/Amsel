@@ -14,7 +14,7 @@ import android.os.IBinder
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import io.github.hazymorning.amsel.data.downloads.DownloadRepository
+import io.github.hazymorning.amsel.data.downloads.Download
 import io.github.hazymorning.amsel.data.downloads.DownloadState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,14 +26,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Runs [DownloadRepository.work] in the foreground: a book is hundreds of megabytes, and Android ends
- * background work long before that.
- */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var work: Job? = null
-    override fun onBind(intent: Intent?): IBinder? = null
 
     private val stop by lazy {
         PendingIntent.getService(
@@ -50,6 +45,8 @@ class DownloadService : Service() {
         }
     }
 
+    override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onCreate() {
         super.onCreate()
         channel()
@@ -58,34 +55,19 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val downloads = PlaybackGraph.instance.downloads
-        if (downloads == null) {
-            // Started with startForegroundService: it must call startForeground before it may stop.
-            startForeground(notification(shownOf(emptyMap())))
-            stopSelf()
-            return START_NOT_STICKY
-        }
         if (intent?.action == STOP) {
-            val going = downloads.states.value.filterValues { it !is DownloadState.Done }.keys
-            // Removing deletes the partial files: not on the main thread.
+            val going = downloads.all.value.filterValues { it.state !is DownloadState.Done }.keys
             scope.launch(Dispatchers.IO) { going.forEach(downloads::remove) }
         }
-        try {
-            startForeground(notification(shownOf(downloads.states.value)))
-        } catch (e: IllegalStateException) {
-            // Android 15 refuses once the day's six hours of dataSync are spent; see onTimeout.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                e !is ForegroundServiceStartNotAllowedException
-            ) {
-                throw e
-            }
+        val allowed = startIfAllowed { startForeground(notification(shownOf(downloads.all.value))) }
+        if (!allowed) {
             stopSelf()
             return START_NOT_STICKY
         }
         if (work?.isActive != true) {
             work = scope.launch {
-                // Rebuilt only when what it shows changes, not for every 512 KB that comes down.
                 val shown = launch {
-                    downloads.states.map(::shownOf).distinctUntilChanged().collect { show(notification(it)) }
+                    downloads.all.map(::shownOf).distinctUntilChanged().collect { show(notification(it)) }
                 }
                 withContext(Dispatchers.IO) { downloads.work() }
                 shown.cancel()
@@ -96,7 +78,6 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Android 15 allows dataSync six hours a day; the rest goes on the next time the app is in the foreground. */
     override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
 
     override fun onDestroy() {
@@ -117,17 +98,17 @@ class DownloadService : Service() {
 
     private data class Shown(val left: Int, @StringRes val text: Int?, val progress: Int?)
 
-    private fun shownOf(states: Map<String, DownloadState>): Shown {
-        val left = states.values.count { it is DownloadState.Waiting || it is DownloadState.Running }
-        val running = states.values.filterIsInstance<DownloadState.Running>().firstOrNull()
-        val waiting = states.values.filterIsInstance<DownloadState.Waiting>().firstOrNull()
+    private fun shownOf(downloads: Map<String, Download>): Shown {
+        val states = downloads.values.map { it.state }
+        val left = states.count { it is DownloadState.Waiting || it is DownloadState.Running }
+        val running = states.filterIsInstance<DownloadState.Running>().firstOrNull()
+        val waiting = states.filterIsInstance<DownloadState.Waiting>().firstOrNull()
         val text = when {
             running != null -> null
             waiting?.offline == true -> R.string.download_waiting_network
             waiting?.forWifi == true -> R.string.download_waiting_wifi
             else -> null
         }
-        // Whole percents: in tenths the notification would be rebuilt up to a thousand times.
         val progress = running?.let { (it.fraction * PROGRESS_MAX).toInt() / STEP * STEP }
         return Shown(left, text, progress)
     }
@@ -159,20 +140,23 @@ class DownloadService : Service() {
         private const val PROGRESS_MAX = 1000
         private const val STEP = 10
 
-        /**
-         * Android 12+ refuses this from the background; the downloads then go on the next time the
-         * app is in the foreground.
-         */
         fun start(context: Context) {
-            try {
+            startIfAllowed {
                 ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
-            } catch (e: IllegalStateException) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    e !is ForegroundServiceStartNotAllowedException
-                ) {
-                    throw e
-                }
             }
+        }
+
+        /** Android refuses it to an app in the background: the download goes on when Amsel is opened again. */
+        private inline fun startIfAllowed(start: () -> Unit): Boolean = try {
+            start()
+            true
+        } catch (e: IllegalStateException) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                e !is ForegroundServiceStartNotAllowedException
+            ) {
+                throw e
+            }
+            false
         }
     }
 }

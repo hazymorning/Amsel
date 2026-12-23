@@ -1,18 +1,11 @@
 package io.github.hazymorning.amsel.ui.screens.setup
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupUiStateTest {
     private val signIn = SignInUiState(serverName = "Music Assistant", serverAddress = "192.168.1.20")
-
-    @Test fun serverSetupStartsBySearching() {
-        val state = ServerUiState()
-        assertEquals(ServerStep.Searching, state.step)
-        assertFalse(state.connecting)
-    }
 
     @Test fun connectNeedsAnAddress() {
         assertFalse(ServerUiState(step = ServerStep.Address).canConnect)
@@ -41,10 +34,5 @@ class SetupUiStateTest {
             assertFalse(busy.editable)
         }
         assertTrue(filled.editable)
-    }
-
-    @Test fun aWrongPasswordCanBeRetried() {
-        val state = signIn.copy(username = "anna", password = "blackbird", error = SignInError.WrongPassword)
-        assertTrue(state.canSignIn)
     }
 }

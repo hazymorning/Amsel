@@ -8,8 +8,8 @@ import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.MediaUi
 
 /**
- * The server sends no fallback for an item without a picture (docs/API-NOTES.md, "Images"): use the
- * index's art for it ([held], by uri), else for an artist those of its albums and songs in [raw].
+ * The server sends no fallback for an item without a picture: the index's art, else for an artist that of its albums
+ * and songs.
  */
 internal fun UiMapper.listed(item: MediaItem, raw: SearchResults, held: Map<String, ArtRef>): MediaUi {
     val shown = media(item)

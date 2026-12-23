@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- While nothing plays, and before sign-in. WidgetRestViews sizes the blackbird and sets the paddings. -->
+<!-- While nothing plays, and before sign-in. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -19,7 +19,7 @@
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/widget_bird"
-        android:tint="@color/widget_words_light"
+        android:tint="@color/widget_words_cover"
         android:tintMode="src_in" />
 
     <LinearLayout

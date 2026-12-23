@@ -4,7 +4,7 @@
     <string name="music_assistant" translatable="false">Music Assistant</string>
 
     <string name="tab_home">Home</string>
-    <string name="tab_search">Search</string>
+    <string name="search">Search</string>
 
     <string name="see_all">See all</string>
     <string name="more_options_for">More options for %1$s</string>
@@ -23,7 +23,7 @@
     <string name="open_now_playing">Open now playing</string>
     <string name="speaker_button_description">Speaker: %1$s. Choose speaker</string>
     <string name="speaker_button_playing">Speaker: %1$s, playing. Choose speaker</string>
-    <string name="shortcut_speakers">Speakers</string>
+    <string name="speakers">Speakers</string>
     <string name="shortcut_choose_speaker">Choose speaker</string>
     <string name="radio">Radio</string>
     <string name="kind_song">Song</string>
@@ -34,6 +34,17 @@
     <string name="kind_podcast">Podcast</string>
     <string name="kind_episode">Episode</string>
     <string name="this_phone">This phone</string>
+    <string name="speaker">Speaker</string>
+    <string name="chapter">Chapter %1$d</string>
+    <string name="time_left">%1$s left</string>
+    <string name="now_playing">Now playing</string>
+    <string name="off">Off</string>
+    <string name="on">On</string>
+    <string name="general">General</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="done">Done</string>
+    <string name="sign_in">Sign in</string>
+    <string name="error_certificate">The server’s certificate isn’t valid</string>
     <string name="loading">Loading</string>
     <string name="add_music">Add music in Music\u00A0Assistant</string>
     <string name="move_up">Move up</string>
@@ -58,7 +69,7 @@
     <string name="hint_unreachable">Can\'t be reached</string>
     <string name="hint_play_here">Play here</string>
     <string name="hint_silent">Is silent</string>
-    <string name="hint_louder">Louder</string>
+    <string name="louder">Louder</string>
     <string name="hint_sleep">Set a sleep timer?</string>
     <string name="hint_sleep_minutes">%1$d min</string>
     <string name="hint_away">Still playing on %1$s</string>

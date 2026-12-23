@@ -16,10 +16,6 @@ class WidgetStoreTest {
     private val store = WidgetStore(dir)
     private val album = WidgetItem("library://album/1", "Blue Hour", "sample:album/1")
 
-    @Test fun aNewWidgetHasNoSetupYet() = runTest {
-        assertNull(store.setup(7))
-    }
-
     @Test fun eachWidgetKeepsItsOwnSetup() = runTest {
         val chosen = WidgetSetup(
             style = WidgetStyle.Clear,

@@ -56,20 +56,16 @@ fun TileGrid(
     )
 }
 
-/** The column count [TileGrid] gives [width], for tiles laid out as rows of a list. */
 @Composable
 fun tileColumns(width: Dp): Int =
     ((width - Keyline.Margin * 2 + Space.Tiles) / (gridTileMin() + Space.Tiles)).toInt().coerceAtLeast(1)
 
-/** Widens with a font scale above 1, so a caption keeps its words at large text sizes. */
 @Composable
 private fun gridTileMin(): Dp =
     Sizes.GridTileMin * (1f + (LocalDensity.current.fontScale.coerceAtLeast(1f) - 1f) * GRID_GROWTH)
 
-/** The share of the font scale's growth that the minimum tile width follows. */
 private const val GRID_GROWTH = 0.8f
 
-/** A shelf tile's minimum width in ems, so its title keeps about this many letters at large text sizes. */
 private const val CAPTION_EMS = 9
 
 @Composable
@@ -82,13 +78,11 @@ fun shelfTileWidth(): Dp {
 fun MediaTile(
     item: MediaUi,
     onClick: () -> Unit,
-    /** Null where a long press does something else (moving a pin in Edit Home). */
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     twoLines: Boolean = true,
     playing: Boolean = false,
     subtitle: String = item.secondLine(),
-    /** In turn in place of [subtitle] where that needs more than one line. */
     shorterSubtitles: List<String> = emptyList(),
 ) {
     val type = MaterialTheme.typography
@@ -97,7 +91,7 @@ fun MediaTile(
         secondLine(type.bodyMedium) to spaced(Space.Caption)
     }
     val presses = remember { MutableInteractionSource() }
-    val nowPlaying = stringResource(R.string.player_now_playing)
+    val nowPlaying = stringResource(R.string.now_playing)
     Column(
         modifier
             .combinedClickable(
@@ -108,7 +102,6 @@ fun MediaTile(
                 onLongClickLabel = onMore?.let { stringResource(R.string.more_options_for, item.title) },
                 onLongClick = onMore,
             )
-            // The play bars show it; TalkBack gets the same state description as a row.
             .then(if (playing) Modifier.semantics { stateDescription = nowPlaying } else Modifier),
     ) {
         Artwork(
@@ -151,12 +144,13 @@ fun MediaTile(
                         )
                     }
                     Box(
-                        Modifier.underCover().paddingFromBaseline(
-                            top = line,
-                        ).capToBaseline(type.bodyMedium, top = false),
+                        Modifier
+                            .underCover()
+                            .paddingFromBaseline(top = line)
+                            .capToBaseline(type.bodyMedium, top = false),
                     ) {
                         when {
-                            playing -> BarsBefore(type.bodyMedium, words)
+                            playing -> MarkBefore(type.bodyMedium, { PlayBars() }, words)
                             mark != null -> MarkBefore(type.bodyMedium, mark, words)
                             else -> words()
                         }

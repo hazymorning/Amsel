@@ -4,11 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LibraryScrollPositionsTest {
-    private fun LibraryScrollPositions.at(kind: LibraryKind): Pair<Int, Int> = if (kind.covers) {
-        grid(kind).let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
-    } else {
-        list(kind).let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
-    }
+    private fun LibraryScrollPositions.at(kind: LibraryKind): Pair<Int, Int> = get(kind).let { it.index to it.offset }
 
     @Test fun fromWhereTheHeaderShowsTheNextKindOpensAtTheSameHeight() {
         val places = LibraryScrollPositions(mapOf("Albums" to listOf(0, 40), "Artists" to listOf(30, 12)))

@@ -26,16 +26,17 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import io.github.hazymorning.amsel.sample.PlayerSample
 import io.github.hazymorning.amsel.sample.SpokenSample
+import io.github.hazymorning.amsel.ui.AppSheet
 import io.github.hazymorning.amsel.ui.model.ActionsContext
 import io.github.hazymorning.amsel.ui.model.ChapterUi
 import io.github.hazymorning.amsel.ui.model.ItemAction
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
 import io.github.hazymorning.amsel.ui.model.NowPlayingUi
+import io.github.hazymorning.amsel.ui.model.PlayOnUiState
 import io.github.hazymorning.amsel.ui.model.PlayerControl
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
+import io.github.hazymorning.amsel.ui.model.trackActions
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
-import io.github.hazymorning.amsel.ui.theme.CoverColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,48 +59,32 @@ class PlayerScreenTest {
         compose.runOnIdle { actions.first { it.label == label }.action() }
     }
 
-    private val fixed = CoverColors(hue = 205f, saturation = 0.3f)
-
     @Test fun transportSendsControls() {
         val sent = mutableListOf<PlayerControl>()
         var closed = false
         show {
-            NowPlayingScreen(
+            TestNowPlaying(
                 PlayerSample.nowPlaying,
                 onControl = { sent += it },
                 onClose = { closed = true },
-                onMore = {},
-                onArtist = {},
-                onSpeaker = {},
-                onUpNext = {},
-                colors = fixed,
             )
         }
         compose.onNodeWithContentDescription("Pause").performClick()
         compose.onNodeWithContentDescription("Next").performClick()
         compose.onNodeWithContentDescription("Shuffle").performClick()
         compose.onNodeWithContentDescription("Close").performClick()
-        assertEquals(
-            listOf(PlayerControl.PlayPause, PlayerControl.Next, PlayerControl.SetShuffle(false)),
-            sent,
-        )
+        assertEquals(listOf(PlayerControl.PlayPause, PlayerControl.Next, PlayerControl.SetShuffle(false)), sent)
         assertEquals(true, closed)
     }
 
     @Test fun aBookSkipsBySecondsAndStepsByChapter() {
         val sent = mutableListOf<PlayerControl>()
-        var chapters = false
+        val opened = mutableListOf<AppSheet>()
         show {
-            NowPlayingScreen(
+            TestNowPlaying(
                 PlayerSample.book,
                 onControl = { sent += it },
-                onClose = {},
-                onMore = {},
-                onArtist = {},
-                onSpeaker = {},
-                onUpNext = {},
-                colors = fixed,
-                onChapters = { chapters = true },
+                openSheet = { opened += it },
             )
         }
         compose.onNodeWithText("Chapter 3 · The Spouter-Inn").assertExists()
@@ -112,7 +97,7 @@ class PlayerScreenTest {
             listOf(PlayerControl.SeekBack, PlayerControl.Next, PlayerControl.SeekForward, PlayerControl.Previous),
             sent,
         )
-        assertEquals(true, chapters)
+        assertEquals(listOf<AppSheet>(AppSheet.Chapters), opened)
         compose.onNodeWithContentDescription("Position")
             .assert(
                 SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Chapter 3 of 16, 4:14 of 22:18"),
@@ -122,7 +107,7 @@ class PlayerScreenTest {
     @Test fun seekBarIsASliderForTalkBack() {
         val sent = mutableListOf<PlayerControl>()
         show {
-            NowPlayingScreen(PlayerSample.nowPlaying, { sent += it }, {}, {}, {}, {}, {}, colors = fixed)
+            TestNowPlaying(PlayerSample.nowPlaying, onControl = { sent += it })
         }
         compose.onNodeWithContentDescription("Position")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1:11 of 3:34"))
@@ -132,7 +117,7 @@ class PlayerScreenTest {
 
     @Test fun aSwipeOrALongPressOnTheLineLeavesTheBookWhereItIs() {
         val sent = mutableListOf<PlayerControl>()
-        show { NowPlayingScreen(PlayerSample.book, { sent += it }, {}, {}, {}, {}, {}, colors = fixed) }
+        show { TestNowPlaying(PlayerSample.book, onControl = { sent += it }) }
         val line = compose.onNodeWithContentDescription("Position")
         // Swiping Now Playing closed across the line, as in the household's test.
         line.performTouchInput {
@@ -150,7 +135,7 @@ class PlayerScreenTest {
 
     @Test fun aSidewaysSwipeOnTheCoverIsNextAndPrevious() {
         val sent = mutableListOf<PlayerControl>()
-        show { NowPlayingScreen(PlayerSample.nowPlaying, { sent += it }, {}, {}, {}, {}, {}, colors = fixed) }
+        show { TestNowPlaying(PlayerSample.nowPlaying, onControl = { sent += it }) }
         val cover = Offset(0.5f, 0.3f)
         compose.onRoot().performTouchInput {
             swipe(Offset(width * 0.75f, height * cover.y), Offset(width * 0.25f, height * cover.y), 200)
@@ -158,7 +143,6 @@ class PlayerScreenTest {
         compose.onRoot().performTouchInput {
             swipe(Offset(width * 0.25f, height * cover.y), Offset(width * 0.75f, height * cover.y), 200)
         }
-        // Too short to count as a swipe.
         compose.onRoot().performTouchInput {
             swipe(Offset(width * 0.5f, height * cover.y), Offset(width * 0.55f, height * cover.y), 200)
         }
@@ -167,7 +151,7 @@ class PlayerScreenTest {
 
     @Test fun aTapOrASidewaysDragOnTheLineMovesInTheChapter() {
         val sent = mutableListOf<PlayerControl>()
-        show { NowPlayingScreen(PlayerSample.book, { sent += it }, {}, {}, {}, {}, {}, colors = fixed) }
+        show { TestNowPlaying(PlayerSample.book, onControl = { sent += it }) }
         val chapter = SpokenSample.chapters[2]
         val line = compose.onNodeWithContentDescription("Position")
         line.performTouchInput { click(Offset(width * 0.5f, centerY)) }
@@ -180,7 +164,7 @@ class PlayerScreenTest {
     }
 
     @Test fun fixedVolumeHasNoVolumeButton() {
-        show { NowPlayingScreen(PlayerSample.pausedLongTitle, {}, {}, {}, {}, {}, {}, colors = fixed) }
+        show { TestNowPlaying(PlayerSample.pausedLongTitle) }
         compose.onNodeWithContentDescription("Volume").assertDoesNotExist()
         compose.onNodeWithContentDescription("Play").assertExists()
         compose.onNodeWithContentDescription("Previous").assertIsNotEnabled()
@@ -188,25 +172,18 @@ class PlayerScreenTest {
     }
 
     @Test fun aRunningSleepTimerShowsBesideTheMenuAndOpensItsSheet() {
-        var opened = 0
+        val opened = mutableListOf<AppSheet>()
         show {
-            NowPlayingScreen(
+            TestNowPlaying(
                 PlayerSample.book,
-                onControl = {},
-                onClose = {},
-                onMore = {},
-                onArtist = {},
-                onSpeaker = {},
-                onUpNext = {},
-                colors = fixed,
                 sleepLeft = "44:12",
-                onSleep = { opened++ },
+                openSheet = { opened += it },
             )
         }
         val moon = compose.onNodeWithContentDescription("Sleep timer, 44:12 left")
         val menu = compose.onNodeWithContentDescription("More options for Moby-Dick")
         moon.performClick()
-        assertEquals(1, opened)
+        assertEquals(listOf<AppSheet>(AppSheet.SleepTimer), opened)
         val moonBox = moon.fetchSemanticsNode().boundsInRoot
         val menuBox = menu.fetchSemanticsNode().boundsInRoot
         assertTrue(
@@ -217,16 +194,7 @@ class PlayerScreenTest {
 
     @Test fun theFootersGroundsStandOnTheArtworksMarginsAndAsFarFromTheFootAsFromTheSides() {
         show {
-            NowPlayingScreen(
-                PlayerSample.nowPlaying,
-                onControl = {},
-                onClose = {},
-                onMore = {},
-                onArtist = {},
-                onSpeaker = {},
-                onUpNext = {},
-                colors = fixed,
-            )
+            TestNowPlaying(PlayerSample.nowPlaying)
         }
         val density = compose.density.density
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -236,7 +204,6 @@ class PlayerScreenTest {
         ).fetchSemanticsNode().boundsInRoot
         val upNext = compose.onNodeWithContentDescription("Up next").fetchSemanticsNode().boundsInRoot
         val margin = 24 * density
-        // The grounds are 44 dp in 48 dp targets: the targets reach 2 dp past them, down and, for a disc, sideways.
         assertEquals(margin, pill.left, 1f)
         assertEquals(margin, screen.right - (upNext.right - reach), 1f)
         assertEquals(margin, screen.bottom - (upNext.bottom - reach), 1f)
@@ -248,14 +215,11 @@ class PlayerScreenTest {
         val moves = mutableListOf<Pair<String, Int>>()
         val removed = mutableListOf<String>()
         show {
-            UpNextScreen(
+            TestUpNext(
                 UpNextUiState(PlayerSample.upNext),
-                onClose = {},
                 onPlay = { played += it },
                 onMove = { id, to -> moves += id to to },
                 onRemove = { removed += it },
-                onMore = {},
-                onRetry = {},
             )
         }
         compose.onNodeWithText("Slow Tide").performClick()
@@ -273,15 +237,7 @@ class PlayerScreenTest {
         val removed = mutableListOf<String>()
         var state by mutableStateOf(UpNextUiState(PlayerSample.upNext))
         show {
-            UpNextScreen(
-                state,
-                onClose = {},
-                onPlay = {},
-                onMove = { _, _ -> },
-                onRemove = { removed += it },
-                onMore = {},
-                onRetry = {},
-            )
+            TestUpNext(state, onRemove = { removed += it })
         }
         compose.onNodeWithText("Northbound").performTouchInput { swipeLeft() }
         compose.waitForIdle()
@@ -297,15 +253,7 @@ class PlayerScreenTest {
     @Test fun draggingTheHandleMovesTheSong() {
         val moves = mutableListOf<Pair<String, Int>>()
         show {
-            UpNextScreen(
-                UpNextUiState(PlayerSample.upNext),
-                onClose = {},
-                onPlay = {},
-                onMove = { id, to -> moves += id to to },
-                onRemove = {},
-                onMore = {},
-                onRetry = {},
-            )
+            TestUpNext(UpNextUiState(PlayerSample.upNext), onMove = { id, to -> moves += id to to })
         }
         val row = compose.onNodeWithText("The Quiet Part")
         row.performTouchInput { down(Offset(width - 32.dp.toPx(), centerY)) }
@@ -315,17 +263,13 @@ class PlayerScreenTest {
         }
         row.performTouchInput { up() }
         compose.waitForIdle()
-        // Two rows down: from index 2 to index 4.
         assertEquals(listOf("q2" to 4), moves)
     }
 
     @Test fun playOnSelectsAvailableSpeakersOnly() {
         val selected = mutableListOf<String>()
         show {
-            PlayOnSheetContent(
-                PlayOnUiState(PlayerSample.speakers, currentId = "phone"),
-                onSelect = { selected += it.id },
-            )
+            TestPlayOn(PlayOnUiState(PlayerSample.speakers, currentId = "phone"), onSelect = { selected += it.id })
         }
         compose.onNodeWithText("Kitchen").performClick()
         compose.onNodeWithText("Garden").assertDoesNotExist()
@@ -335,7 +279,7 @@ class PlayerScreenTest {
 
     @Test fun aSpeakerThatPlaysSaysSoAndOneThatRestsSaysPaused() {
         val speakers = PlayerSample.speakers + SpeakerUi("tv", "Television", isPlaying = true)
-        show { PlayOnSheetContent(PlayOnUiState(speakers, "phone"), onSelect = {}) }
+        show { TestPlayOn(PlayOnUiState(speakers, "phone")) }
         val playing = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Now playing")
         compose.onNode(hasText("Lanterns · Marlene Vogt") and playing).assertIsDisplayed()
         // It plays something unnamed here, such as an input of its own: still playing.
@@ -348,7 +292,7 @@ class PlayerScreenTest {
         val tapped = mutableListOf<ItemAction>()
         show {
             ItemActionsSheetContent(
-                ItemActionsUiState.forTrack(PlayerSample.upNext[2].track, ActionsContext.UpNext),
+                trackActions(PlayerSample.upNext[2].track, ActionsContext.UpNext),
                 onAction = { tapped += it },
             )
         }
@@ -374,16 +318,10 @@ class PlayerScreenTest {
     }
 
     private fun showNowPlaying(state: NowPlayingUi, opened: MutableList<String>) = show {
-        NowPlayingScreen(
+        TestNowPlaying(
             state,
-            onControl = {},
-            onClose = {},
-            onMore = {},
-            onArtist = {},
-            onSpeaker = {},
             onUpNext = { opened += "up next" },
-            colors = fixed,
-            onChapters = { opened += "chapters" },
+            openSheet = { opened += "$it" },
         )
     }
 
@@ -396,7 +334,7 @@ class PlayerScreenTest {
         compose.onNodeWithText("The Spouter-Inn").assertDoesNotExist()
         compose.onNodeWithText("The Counterpane").assertDoesNotExist()
         compose.onNodeWithContentDescription("Chapters").performClick()
-        assertEquals(listOf("chapters"), opened)
+        assertEquals(listOf("Chapters"), opened)
     }
 
     @Test fun anEpisodeWithoutChaptersStillHasTheChaptersButton() {
@@ -404,7 +342,7 @@ class PlayerScreenTest {
         showNowPlaying(PlayerSample.book.copy(kind = MediaKind.Episode, chapters = emptyList()), opened)
         compose.onNodeWithContentDescription("Up next").assertDoesNotExist()
         compose.onNodeWithContentDescription("Chapters").performClick()
-        assertEquals(listOf("chapters"), opened)
+        assertEquals(listOf("Chapters"), opened)
     }
 
     @Test fun musicHasUpNextWhereABookHasChapters() {

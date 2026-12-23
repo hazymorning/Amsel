@@ -1,27 +1,28 @@
 package io.github.hazymorning.amsel.ui.navigation
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.playback.R as PlaybackR
 
 /**
- * [Speaker] has no tab: it opens Play on. Home always shows, as back navigation ends there; without
- * [Settings] in the bar, Home ends with them.
+ * [Speaker] has no tab: it opens Play on. Home always shows, as back navigation ends there; without [Settings] in the
+ * bar, Home ends with them.
  */
-enum class BarItem(val id: String, @StringRes val label: Int, @DrawableRes val icon: Int, val tab: Tab?) {
-    Home("home", R.string.tab_home, R.drawable.ic_home, Tab.Home),
-    Speaker("speaker", R.string.bar_speaker, R.drawable.ic_speaker, null),
-    Search("search", R.string.tab_search, R.drawable.ic_search, Tab.Search),
-    Library("library", PlaybackR.string.library, R.drawable.ic_library, Tab.Library),
-    Playlists("playlists", PlaybackR.string.playlists, R.drawable.ic_playlist, Tab.Playlists),
-    Albums("albums", PlaybackR.string.albums, R.drawable.ic_album, Tab.Albums),
-    Artists("artists", PlaybackR.string.artists, R.drawable.ic_artist, Tab.Artists),
-    Radio("radio", R.string.radio, R.drawable.ic_radio, Tab.Radio),
-    Audiobooks("audiobooks", PlaybackR.string.audiobooks, R.drawable.ic_audiobook, Tab.Audiobooks),
-    Podcasts("podcasts", PlaybackR.string.podcasts, R.drawable.ic_podcast, Tab.Podcasts),
-    Settings("settings", R.string.settings, R.drawable.ic_settings, Tab.Settings),
+enum class BarItem(override val id: String, val tab: Tab?) : Arrangeable {
+    Home("home", Tab.Home),
+    Speaker("speaker", null),
+    Search("search", Tab.Search),
+    Library("library", Tab.Library),
+    Playlists("playlists", Tab.Playlists),
+    Albums("albums", Tab.Albums),
+    Artists("artists", Tab.Artists),
+    Radio("radio", Tab.Radio),
+    Audiobooks("audiobooks", Tab.Audiobooks),
+    Podcasts("podcasts", Tab.Podcasts),
+    Settings("settings", Tab.Settings),
     ;
+
+    override val label: Int get() = tab?.label ?: R.string.speaker
+
+    override val icon: Int get() = tab?.icon ?: R.drawable.ic_speaker
 
     companion object {
         /** More than five makes each item too narrow to recognise by its icon. */
@@ -31,14 +32,13 @@ enum class BarItem(val id: String, @StringRes val label: Int, @DrawableRes val i
 
         fun arrangement(tokens: List<String>?): OrderedToggles<BarItem> {
             val defaults = OrderedToggles(Default + (entries - Default.toSet()), Default.toSet())
-            val stored = OrderedToggles.of(tokens, entries, BarItem::id, defaults)
-            // A stored bar without Home gets it back at the front.
-            val homeless = tokens != null && tokens.none { it.removePrefix(OrderedToggles.HIDDEN) == Home.id }
-            val order = if (homeless) listOf(Home) + (stored.order - Home) else stored.order
-            // Bars stored before Settings could be in the bar get it at the end, if fewer than MAX are shown.
-            val settingsNew = tokens != null && tokens.none { it.removePrefix(OrderedToggles.HIDDEN) == Settings.id }
+            val stored = OrderedToggles.of(tokens, entries, defaults)
+            val known = tokens?.map { it.removePrefix(OrderedToggles.HIDDEN) }
+            val order = if (known == null || Home.id in known) stored.order else listOf(Home) + (stored.order - Home)
             val shown = stored.shown + Home
-            return OrderedToggles(order, if (settingsNew && shown.size < MAX) shown + Settings else shown)
+            // Bars stored before Settings could be in the bar get it at the end, if fewer than MAX are shown.
+            val settingsNew = known != null && Settings.id !in known && shown.size < MAX
+            return OrderedToggles(order, if (settingsNew) shown + Settings else shown)
         }
 
         fun of(tokens: List<String>?): List<BarItem> = arrangement(tokens).visible

@@ -16,9 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -43,75 +40,25 @@ class WidgetControllerTest {
     private val store = WidgetStore(Files.createTempDirectory("widget").toFile())
     private var next = 1
 
-    private val source = object : WidgetSource {
-        override val content = MutableStateFlow<WidgetContent?>(WidgetSample.music.copy(art = null, artLarge = null))
-
-        override fun contentOf(id: String) = flowOf(WidgetSample.idle)
-
-        override val failures = emptyFlow<Pair<String, String>>()
-    }
-
-    private fun TestScope.widgets(
-        connected: () -> Boolean = { false },
-        refreshSpeakers: suspend () -> Boolean = { true },
-        plan: WidgetRefreshScheduler = WidgetRefreshScheduler.None,
-    ): WidgetController {
-        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
-        ended += scope
-        return widgets(scope, connected = connected, refreshSpeakers = refreshSpeakers, plan = plan)
-    }
+    private val source = FakeWidgetSource()
 
     private val ended = mutableListOf<CoroutineScope>()
 
     @After fun end() = ended.forEach { it.cancel() }
 
-    private fun widgets(
-        scope: CoroutineScope,
-        live: Boolean = false,
-        connected: () -> Boolean = { false },
-        refreshSpeakers: suspend () -> Boolean = { true },
-        plan: WidgetRefreshScheduler = WidgetRefreshScheduler.None,
-    ) = WidgetController(
-        context,
-        store,
-        ImageLoader(context),
-        scope,
-        hands = { error("No taps here") },
-        lastStarted = { null },
-        source = { source },
-        live = live,
-        connected = connected,
-        refreshSpeakers = refreshSpeakers,
-        plan = plan,
-        elapsedRealtime = { NOW },
-    )
-
-    private class Plans : WidgetRefreshScheduler {
-        var periodic = 0
-        var cancelled = 0
-        var once = 0
-
-        override fun schedulePeriodic() {
-            periodic++
-        }
-
-        override fun scheduleOnce() {
-            once++
-        }
-
-        override fun cancelAll() {
-            cancelled++
-        }
+    private fun TestScope.widgets(plan: WidgetRefreshScheduler = Plans()): WidgetController {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        ended += scope
+        return WidgetController(context, store, ImageLoader(context), scope, source, NoWidgetActions, plan)
     }
 
-    private val playingSong =
-        WidgetSample.music.copy(
-            art = null,
-            artLarge = null,
-            restMs = null,
-            clockMs = NOW - 150_000,
-            durationMs = 200_000,
-        )
+    private val playingSong = WidgetSample.music.copy(
+        art = null,
+        artLarge = null,
+        restMs = null,
+        clockMs = NOW - 150_000,
+        durationMs = 200_000,
+    )
 
     private fun place(provider: Class<*>, width: Float, height: Float): Int {
         val id = next++
@@ -128,7 +75,6 @@ class WidgetControllerTest {
         manager.updateAppWidgetOptions(id, options)
     }
 
-    /** Polls until [done]: the store runs on Dispatchers.IO, outside the test scheduler. */
     private fun TestScope.settle(done: () -> Boolean) {
         repeat(SETTLE_TRIES) {
             testScheduler.advanceUntilIdle()
@@ -137,7 +83,6 @@ class WidgetControllerTest {
         }
     }
 
-    /** As [settle], in small virtual-time steps, so the IO thread finishes before refresh()'s timeout. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun TestScope.settleSlowly(done: () -> Boolean) {
         repeat(SETTLE_TRIES) {
@@ -194,50 +139,25 @@ class WidgetControllerTest {
         val widgets = widgets()
         val id = place(AmselWidget::class.java, 172f, 204f)
         widgets.follow()
-        settle { widgets.contents.value != null }
+        settle { widgets.contents.shown.value != null }
         assertEquals("Lanterns", text(id, R.id.widget_title))
-        assertEquals(false, widgets.contents.value?.get(WidgetStore.AMSELS)?.playing)
+        assertEquals(false, widgets.contents.shown.value?.get(WidgetStore.AMSELS)?.playing)
     }
 
     @Test fun playTappedBeforeTheLookIsKnownShowsAtOnce() = runTest {
         store.setContents(mapOf(WidgetStore.AMSELS to playingSong))
         source.content.value = null
-        val widgets = WidgetController(
-            context,
-            store,
-            ImageLoader(context),
-            CoroutineScope(StandardTestDispatcher(testScheduler) + Job()).also { ended += it },
-            hands = { Quiet },
-            lastStarted = { null },
-            source = { source },
-            elapsedRealtime = { NOW },
-        )
+        val widgets = widgets()
         val id = place(AmselWidget::class.java, 172f, 204f)
         widgets.setUp(id, WidgetSetup(slots = listOf(WidgetSlot(WidgetButton.PlayPause))))
         widgets.tap(id, slot = 0, shownPlaying = false)
-        settle { widgets.contents.value?.get(WidgetStore.AMSELS)?.playing == true }
-        assertEquals(true, widgets.contents.value?.get(WidgetStore.AMSELS)?.playing)
+        settle { widgets.contents.shown.value?.get(WidgetStore.AMSELS)?.playing == true }
+        assertEquals(true, widgets.contents.shown.value?.get(WidgetStore.AMSELS)?.playing)
         assertEquals("Lanterns", text(id, R.id.widget_title))
     }
 
-    private object Quiet : WidgetTransport {
-        override fun wake() = Unit
-
-        override suspend fun play() = Unit
-
-        override suspend fun pause() = Unit
-
-        override suspend fun next() = Unit
-
-        override suspend fun previous() = Unit
-
-        override suspend fun play(item: WidgetItem) = Unit
-    }
-
     @Test fun aWidgetPlacedWhileAmselRunsFollowsAtOnce() = runTest {
-        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
-        ended += scope
-        val widgets = widgets(scope, live = true)
+        val widgets = widgets()
         val id = place(AmselButtonsWidget::class.java, 172f, 96f)
         widgets.redraw(intArrayOf(id))
         resize(id, 172f, 204f)
@@ -257,35 +177,33 @@ class WidgetControllerTest {
 
     @Test fun aLookWhileTheSocketIsClosedDrawsWhatPlays() = runTest {
         source.content.value = playingSong
-        var glances = 0
         val plans = Plans()
-        val widgets = widgets(refreshSpeakers = { glances++ == 0 }, plan = plans)
+        val widgets = widgets(plans)
         val id = place(AmselWidget::class.java, 172f, 204f)
         val looking = launch { widgets.refresh() }
         settleSlowly { looking.isCompleted }
-        assertEquals(1, glances)
+        assertEquals(1, source.refreshes)
         assertEquals("Lanterns", text(id, R.id.widget_title))
         assertEquals(1, plans.periodic)
         assertEquals(0, plans.once)
     }
 
     @Test fun whileTheSocketIsConnectedTheWidgetsFollowItWithoutLooking() = runTest {
-        var glances = 0
+        source.connected = true
         val plans = Plans()
-        val widgets = widgets(connected = { true }, refreshSpeakers = { glances++ == 0 }, plan = plans)
+        val widgets = widgets(plans)
         place(AmselWidget::class.java, 172f, 204f)
         val looking = launch { widgets.refresh() }
         settleSlowly { looking.isCompleted }
-        assertEquals(0, glances)
+        assertEquals(0, source.refreshes)
         assertEquals(0, plans.once)
     }
 
     @Test fun withoutWidgetsNothingIsLookedAt() = runTest {
-        var glances = 0
         val plans = Plans()
-        val widgets = widgets(refreshSpeakers = { glances++ == 0 }, plan = plans)
+        val widgets = widgets(plans)
         widgets.refresh()
-        assertEquals(0, glances)
+        assertEquals(0, source.refreshes)
         assertEquals(1, plans.cancelled)
     }
 

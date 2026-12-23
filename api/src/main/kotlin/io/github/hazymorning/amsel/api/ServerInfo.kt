@@ -28,19 +28,15 @@ public object Schema {
     /** `artist_albums`, `artist_tracks` and `top_tracks` page as `album_tracks` does from [ALBUM_TRACK_PAGING]. */
     public const val LISTING_PAGING: Int = 92
 
-    public const val PLAYLIST_PAGING: Int = 93
+    /** `playlist_tracks` and `podcast_episodes` answer one page; before, they stream everything. */
+    public const val LONG_LISTING_PAGING: Int = 93
 
-    public const val EPISODE_PAGING: Int = 93
-
-    /**
-     * 2.11's schema, as 2.10 answers the `latest_episodes` row with nothing. See docs/API-NOTES.md,
-     * "Audiobooks and podcasts".
-     */
+    /** 2.10 answers the `latest_episodes` row with nothing. */
     public const val LATEST_EPISODES: Int = 99
 
     /**
-     * Each queue item counts for the user who added it, also after a transfer; before, a queue
-     * counted every play for whoever last played or added anything on it.
+     * Each queue item counts for the user who added it; before, a queue counted every play for whoever last played or
+     * added anything on it.
      */
     public const val ITEM_OWNER: Int = 127
 

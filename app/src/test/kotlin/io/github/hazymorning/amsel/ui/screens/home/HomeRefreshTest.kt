@@ -44,7 +44,6 @@ class HomeRefreshTest {
     private val home = RefreshingHome(compose)
     private val px get() = home.px
 
-    // Runs the Refresh action of what shows [text], if it offers one.
     private fun refreshesFrom(text: String): Boolean {
         home.list.performScrollToNode(hasText(text))
         val before = home.refreshed
@@ -69,7 +68,6 @@ class HomeRefreshTest {
         compose.onNodeWithContentDescription("Refreshing").assertExists()
     }
 
-    // Home stands down to leave the disc a room of its own: 24 under the status bar and 24 above Home's first line.
     @Test fun whileItRefreshesHomeMakesRoomForTheDisc() {
         home.show(HomeSample.home)
         home.statusBar()
@@ -84,16 +82,10 @@ class HomeRefreshTest {
         assertEquals(40f, (disc.last + 1 - disc.first) / px, 1f)
     }
 
-    // The disc grows solid, its tone never faded into the page.
     @Test fun halfwayDownTheDiscIsSolid() {
         home.show(HomeSample.home)
         val rest = home.headingTop()
-        home.list.performTouchInput {
-            down(Offset(centerX, top + 1f))
-            moveBy(Offset(0f, viewConfiguration.touchSlop))
-            moveBy(Offset(0f, 64.dp.toPx()))
-        }
-        compose.waitForIdle()
+        home.pullHalfway()
         assertEquals(32f, (home.headingTop() - rest) / px, 1f)
         val pixels = home.screen()
         val middle = pixels[pixels.width / 2, ((24f + 32f) / 2f * px).roundToInt()]
@@ -101,27 +93,18 @@ class HomeRefreshTest {
         home.list.performTouchInput { up() }
     }
 
-    // Half way down the disc and its ring are half grown, the ring's line still of the one weight of every line.
     @Test fun halfwayDownTheRingKeepsItsLine() {
         home.show(HomeSample.home)
-        home.list.performTouchInput {
-            down(Offset(centerX, top + 1f))
-            moveBy(Offset(0f, viewConfiguration.touchSlop))
-            moveBy(Offset(0f, 64.dp.toPx()))
-        }
-        compose.waitForIdle()
+        home.pullHalfway()
         val pixels = home.screen()
-        // The disc's centre stands midway in the room of 32 under Home's first line, 24 under the top.
         val centre = Offset(pixels.width / 2f, (24f + 32f) / 2f * px)
         val disc = pixels.inkSpan(x = pixels.width / 2, rows = 0 until (56 * px).roundToInt(), home.paper)
         assertEquals(20f, (disc?.count() ?: 0) / px, 1f)
-        // Its arc has filled past three o'clock, where the row through its centre crosses the line square on.
         val line = pixels.lineAcross(centre, (10 * px).roundToInt(), home.discTone, home.ringTone)
         assertEquals(Sizes.SpinnerStroke.value, line / px, 0.15f)
         home.list.performTouchInput { up() }
     }
 
-    // A pull taken back gives the rest of the finger's way up to Home's own scroll, all of it.
     @Test fun aPullTakenBackScrollsHomeOnUnderTheFinger() {
         home.show(home.long)
         val rest = home.headingTop()
@@ -138,7 +121,6 @@ class HomeRefreshTest {
         home.list.performTouchInput { up() }
     }
 
-    // As a refresh ends, the disc shrinks away with its turning arc: in no frame does the ring close.
     @Test fun theDiscShrinksAwayTurning() {
         home.show(HomeSample.home)
         val rest = home.headingTop()
@@ -180,7 +162,6 @@ class HomeRefreshTest {
         compose.onAllNodes(OffersRefresh).assertCountEquals(0)
     }
 
-    // A refresh still running when Edit Home opens stays out of its way, and Home stays where it is.
     @Test fun editHomeHidesARefreshStillRunning() {
         home.show(HomeSample.editing.copy(refreshing = true))
         compose.onNodeWithContentDescription("Refreshing").assertDoesNotExist()

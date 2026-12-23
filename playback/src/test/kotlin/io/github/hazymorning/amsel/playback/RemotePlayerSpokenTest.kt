@@ -52,15 +52,8 @@ class RemotePlayerSpokenTest {
         elapsedRealtime,
     )
 
-    private fun player(speaker: FakeSpeaker) = RemotePlayer(
-        "kitchen",
-        speaker.snapshots,
-        speaker,
-        elapsedRealtime,
-        local = null,
-        onCommandFailed = {},
-        appScope = commandScope,
-    )
+    private fun player(speaker: FakeSpeaker, commands: SpeakerCommands = speaker) =
+        speaker.player(commandScope, commands)
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -186,20 +179,10 @@ class RemotePlayerSpokenTest {
 
     @Test fun aChapterStepStaysOnTheBookWhileItLands() {
         val speaker = speaker(100.0)
-        // The place has not reached the snapshot yet: Media3's placeholder holds it meanwhile.
         val silent = object : SpeakerCommands by speaker {
             override fun seek(playerId: String, positionSeconds: Int, step: Boolean) = Unit
         }
-        val p =
-            RemotePlayer(
-                "kitchen",
-                speaker.snapshots,
-                silent,
-                elapsedRealtime,
-                local = null,
-                onCommandFailed = {},
-                appScope = commandScope,
-            )
+        val p = player(speaker, silent)
         p.seekToNext()
         idle()
         assertEquals("b1", p.currentMediaItem?.mediaId)

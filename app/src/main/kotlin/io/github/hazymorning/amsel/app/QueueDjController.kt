@@ -2,8 +2,8 @@ package io.github.hazymorning.amsel.app
 
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaCommandException
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.QueueDj
+import io.github.hazymorning.amsel.api.failureOf
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.data.ExtrasRepository
 import io.github.hazymorning.amsel.playback.failureText
@@ -33,8 +33,6 @@ class QueueDjController(
     // must be the last asked.
     private val sending = Mutex()
 
-    // Unconfined, so each change is followed in order where it is made: on other threads a pick could
-    // be dropped before the answer replacing it is seen, and the sheet would show no DJ in between.
     val hosts: StateFlow<Map<String, String>> = combine(extras.djs, asked, ::shown)
         .stateIn(scope + Dispatchers.Unconfined, SharingStarted.Eagerly, shown(extras.djs.value, asked.value))
 
@@ -51,12 +49,7 @@ class QueueDjController(
         asked.update { it + (queueId to pick) }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             sending.withLock {
-                val error = try {
-                    extras.setDj(queueId, hostId)
-                    null
-                } catch (e: MaException) {
-                    e
-                }
+                val error = failureOf { extras.setDj(queueId, hostId) }
                 asked.update { if (it[queueId] === pick) it - queueId else it }
                 when {
                     error == null -> messages.show(if (hostId != null) R.string.dj_on else R.string.dj_off)
@@ -73,7 +66,6 @@ class QueueDjController(
     }
 }
 
-// Compared by identity: a later pick of the same host is still another.
 private class HostChoice(val hostId: String?)
 
 private fun shown(djs: Map<String, QueueDj>, asked: Map<String, HostChoice>): Map<String, String> =
@@ -82,8 +74,7 @@ private fun shown(djs: Map<String, QueueDj>, asked: Map<String, HostChoice>): Ma
 
 private const val INVALID_DATA = 3
 
-// No Retry can help: the host is gone (3), the DJ plugin is (12), or the user may not use the
-// speaker (22). What the server offers is read again instead.
+// No Retry can help: the host is gone (3), the DJ plugin is (12), or the user may not use the speaker (22).
 private val FINAL = setOf(
     INVALID_DATA,
     MaCommandException.ERROR_INVALID_COMMAND,

@@ -15,15 +15,10 @@ object SpokenSample {
 
     private const val HOUR = 3600
 
-    fun book(n: Int, title: String, author: String, progress: Float? = null, remainingSec: Int? = null) = MediaUi(
-        "library://audiobook/$n",
-        MediaKind.Audiobook,
-        title,
-        author,
-        art("audiobook/$n"),
-        progress = progress,
-        remainingSec = remainingSec,
-    )
+    fun book(n: Int, title: String, author: String) =
+        MediaUi("library://audiobook/$n", MediaKind.Audiobook, title, author, art("audiobook/$n"))
+
+    fun MediaUi.heardAnHour(leftSec: Int) = copy(durationSec = HOUR + leftSec, resumeMs = HOUR * 1000L)
 
     val mobyDick = book(3, "Moby-Dick", "Herman Melville")
     val annaKarenina = book(4, "Anna Karenina", "Leo Tolstoy")
@@ -53,14 +48,12 @@ object SpokenSample {
 
     val audiobookPage = AudiobookUiState(
         book = AudiobookUi(
-            key = mobyDick.key,
-            title = mobyDick.title,
-            art = mobyDick.art,
-            author = "Herman Melville",
-            authorKey = "library://artist/31",
+            mobyDick.copy(
+                artistKey = "library://artist/31",
+                durationSec = MOBY_DICK_SEC,
+                resumeMs = mobyDickAtMs,
+            ),
             narrator = "Thomas Reed",
-            durationSec = MOBY_DICK_SEC,
-            resumeMs = mobyDickAtMs,
         ),
         chapters = chapters,
     )
@@ -73,15 +66,17 @@ object SpokenSample {
         progress: Float? = null,
         played: Boolean = false,
     ) = EpisodeUi(
-        key = "library://podcast_episode/long-walk-$n",
-        title = title,
-        date = date,
-        durationSec = minutes * 60,
-        resumeMs = progress?.let { (minutes * 60_000 * it).toLong() },
-        remainingSec = progress?.let { (minutes * 60 * (1 - it)).toInt() },
-        played = played,
-        art = longWalk.art,
-        podcast = longWalk.title,
+        MediaUi(
+            "library://podcast_episode/long-walk-$n",
+            MediaKind.Episode,
+            title,
+            longWalk.title,
+            longWalk.art,
+            resumeMs = progress?.let { (minutes * 60_000 * it).toLong() },
+            durationSec = minutes * 60,
+            fullyPlayed = played,
+        ),
+        date,
     )
 
     val episodes = listOf(
@@ -98,35 +93,26 @@ object SpokenSample {
     val podcastPage = PodcastUiState(
         podcast = longWalk,
         episodes = episodes,
-        currentKey = episodes.first().key,
+        currentKey = episodes.first().media.key,
     )
 
-    // Not begun, finished, and begun.
     val newBooks = listOf(
         book(1, "Crime and Punishment", "Fyodor Dostoevsky").copy(durationSec = 24 * HOUR + 30 * 60),
         book(2, "Pride and Prejudice", "Jane Austen").copy(durationSec = 11 * HOUR + 35 * 60, fullyPlayed = true),
-        mobyDick.copy(
-            progress = mobyDickAtMs / 1000f / MOBY_DICK_SEC,
-            remainingSec = MOBY_DICK_SEC - (mobyDickAtMs / 1000).toInt(),
-            durationSec = MOBY_DICK_SEC,
-        ),
+        mobyDick.copy(durationSec = MOBY_DICK_SEC, resumeMs = mobyDickAtMs),
     )
 
     val continueListening = listOf(
-        mobyDick.copy(
-            progress = mobyDickAtMs / 1000f / MOBY_DICK_SEC,
-            remainingSec =
-                MOBY_DICK_SEC - (mobyDickAtMs / 1000).toInt(),
-        ),
-        annaKarenina.copy(progress = 0.62f, remainingSec = 13 * HOUR + 38 * 60),
+        mobyDick.copy(durationSec = MOBY_DICK_SEC, resumeMs = mobyDickAtMs),
+        annaKarenina.copy(durationSec = 35 * HOUR + 52 * 60 + 38, resumeMs = 80_078_000),
         MediaUi(
             "library://podcast_episode/kitchen-science-47",
             MediaKind.Episode,
             "Why Bread Goes Stale",
             kitchenScience.title,
             art("podcast/2"),
-            progress = 0.4f,
-            remainingSec = 23 * 60,
+            resumeMs = 920_000,
+            durationSec = 2_300,
             parentKey = kitchenScience.key,
         ),
     )

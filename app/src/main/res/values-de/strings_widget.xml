@@ -2,19 +2,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_name_button">Taste</string>
     <string name="widget_name_buttons">Tastenreihe</string>
-    <string name="widget_name_now_playing">Läuft gerade</string>
     <string name="widget_description_button">Eine Taste, so groß wie ein App-Symbol</string>
     <string name="widget_description_buttons">So viele Tasten nebeneinander, wie hineinpassen</string>
     <string name="widget_description">Was gerade läuft und wo, mit frei wählbaren Tasten</string>
     <string name="widget_setup_title">Widget</string>
-    <string name="widget_setup_done">Fertig</string>
     <string name="widget_look_colour">Farbe</string>
     <string name="widget_look_fade">Verlauf</string>
     <string name="widget_look_glow">Schein</string>
     <string name="widget_look_dots">Punkte</string>
     <string name="widget_look_phone">Farben des Handys</string>
     <string name="widget_look_clear">Transparent</string>
-    <string name="widget_speaker">Lautsprecher</string>
     <string name="widget_speaker_amsel">Wie in Amsel</string>
     <string name="widget_add_button">Taste hinzufügen</string>
     <string name="widget_remove_button">Taste entfernen: %1$s</string>
@@ -24,8 +21,6 @@
     <string name="widget_slot_3">Dritte Taste</string>
     <string name="widget_slot_4">Vierte Taste</string>
     <string name="widget_quieter">Leiser</string>
-    <string name="widget_louder">Lauter</string>
-    <string name="widget_speakers">Lautsprecher</string>
     <string name="widget_play_something">Etwas abspielen…</string>
     <string name="widget_play_item">„%1$s“ abspielen</string>
     <string name="widget_next_note">Bei Hörbüchern und Folgen 30\u00A0Sek. vor</string>
@@ -48,7 +43,6 @@
     <string name="widget_cells_all">Alle</string>
     <string name="widget_cells_none">Keine</string>
     <string name="widget_at_limit">Lautstärkegrenze von %1$s erreicht</string>
-    <string name="widget_time_left">Noch %1$s</string>
     <string name="widget_state">%1$s, %2$s</string>
     <string name="widget_on">an</string>
     <string name="widget_off">aus</string>

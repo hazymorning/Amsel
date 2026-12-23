@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-/** No overshoot anywhere; nothing loops but the spinner and the playing ring. */
 object Motion {
     const val PRESS_MS = 120
     const val STATE_MS = 250
@@ -49,7 +48,6 @@ object Motion {
 
     fun <T> spatialFast(): FiniteAnimationSpec<T> = tween(STATE_MS, easing = Settle)
 
-    /** After a release: critically damped, carrying on at the finger's speed; about 450 ms from rest. */
     fun <T> spatialSlow(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 220f)
 
     fun <T> sheet(open: Boolean): FiniteAnimationSpec<T> =
@@ -69,18 +67,12 @@ object Motion {
 
     const val PRESS_SCALE = 0.98f
 
-    /** As in Android's own predictive back. */
     const val BACK_SCALE = 0.9f
 
-    /** A tab is a switch, not a place to travel to, so tabs change without motion. */
     fun none(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
 
     fun crossfade(): ContentTransform = fadeIn(effects()) togetherWith fadeOut(effectsFast())
 
-    /**
-     * Linear, as the finger drives the progress. [towardRight]: the page drifts right, for a swipe from
-     * the left edge.
-     */
     fun predictiveBack(travelPx: Int, towardRight: Boolean): ContentTransform {
         val follow = tween<Float>(durationMillis = NAVIGATION_MS, easing = LinearEasing)
         val drift = tween<IntOffset>(durationMillis = NAVIGATION_MS, easing = LinearEasing)
@@ -93,10 +85,8 @@ object Motion {
     }
 }
 
-/** True while Android's animations are off: crossfades only. */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
-/** Observed, as changing the setting recreates no activity. */
 @Composable
 internal fun rememberReducedMotion(): Boolean {
     val resolver = LocalContext.current.contentResolver

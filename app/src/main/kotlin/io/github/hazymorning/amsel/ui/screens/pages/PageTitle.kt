@@ -1,6 +1,5 @@
 package io.github.hazymorning.amsel.ui.screens.pages
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +9,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -25,30 +24,34 @@ import io.github.hazymorning.amsel.ui.components.TextLink
 import io.github.hazymorning.amsel.ui.components.Words
 import io.github.hazymorning.amsel.ui.components.capToBaseline
 import io.github.hazymorning.amsel.ui.components.centreOnGlyphs
+import io.github.hazymorning.amsel.ui.components.lengthText
 import io.github.hazymorning.amsel.ui.components.plus
+import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
+import io.github.hazymorning.amsel.ui.model.MediaKind
+import io.github.hazymorning.amsel.ui.model.MediaUi
 import io.github.hazymorning.amsel.ui.theme.Sizes
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.capHeight
 import io.github.hazymorning.amsel.ui.theme.pageWidth
 import io.github.hazymorning.amsel.ui.theme.secondLine
 
-/** A null [title] draws a skeleton line, as does a null [meta] while [hasMeta]. */
+/** What it does not know yet ([media] and [meta] null) shows as a placeholder. [line] says who made it. */
 @Composable
 internal fun PageTitle(
-    title: String?,
-    modifier: Modifier = Modifier,
-    line: (@Composable () -> Unit)? = null,
+    media: MediaUi?,
+    line: String? = media?.subtitle,
+    hasLine: Boolean = media == null || line != null,
+    onArtist: ((String) -> Unit)? = null,
     meta: String? = null,
     hasMeta: Boolean = false,
 ) {
     val type = MaterialTheme.typography
     val density = LocalDensity.current
     val toLine = with(density) { secondLine(type.bodyLarge) }
-    // The gap from the line to the meta, baseline to cap height, matches the one from the title to the line.
     val toMeta = with(density) { toLine - capHeight(type.bodyLarge) + capHeight(type.bodyMedium) }
     val column = Sizes.pageColumn(pageWidth())
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .wrapContentWidth()
             .width(column)
@@ -56,9 +59,9 @@ internal fun PageTitle(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val style = type.displaySmall
-        if (title != null) {
+        if (media != null) {
             Words(
-                title,
+                media.title,
                 style,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
@@ -79,11 +82,11 @@ internal fun PageTitle(
                 modifier = Modifier.semantics { contentDescription = loading },
             )
         }
-        if (line != null) {
-            Box(Modifier.paddingFromBaseline(top = toLine)) { line() }
+        if (hasLine) {
+            Box(Modifier.paddingFromBaseline(top = toLine)) { TitleLine(media, line, onArtist) }
         }
         if (hasMeta) {
-            val place = Modifier.paddingFromBaseline(top = if (line != null) toMeta else toLine)
+            val place = Modifier.paddingFromBaseline(top = if (hasLine) toMeta else toLine)
             if (meta != null) {
                 Words(
                     meta,
@@ -106,39 +109,38 @@ internal fun PageTitle(
     }
 }
 
-/** [linkLabel] tells TalkBack where the link leads. */
 @Composable
-internal fun TitleLine(
-    text: String?,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    @StringRes linkLabel: Int = R.string.player_action_go_to_artist,
-) {
+private fun TitleLine(media: MediaUi?, text: String?, onArtist: ((String) -> Unit)?) {
     val style = MaterialTheme.typography.bodyLarge
+    val artist = media?.artistKey
     when {
         text == null -> SkeletonText(
             style,
-            modifier,
             width = Sizes.SkeletonLine,
             alignment = Alignment.CenterHorizontally,
             trimTop = true,
             trimBottom = true,
         )
 
-        onClick != null -> TextLink(
-            text,
-            stringResource(linkLabel),
-            onClick,
-            modifier,
-            centred = true,
-        )
+        artist != null && onArtist != null -> {
+            val author = media.kind == MediaKind.Audiobook
+            val goTo = if (author) R.string.player_action_go_to_author else R.string.player_action_go_to_artist
+            TextLink(text, stringResource(goTo), { onArtist(artist) }, centred = true)
+        }
 
         else -> Words(
             text,
             style,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = modifier.capToBaseline(style).centreOnGlyphs(text, style),
+            modifier = Modifier.capToBaseline(style).centreOnGlyphs(text, style),
         )
     }
+}
+
+@Composable
+internal fun songsAndLength(songs: Int, durationSec: Int, lead: String? = null): String {
+    val count = pluralStringResource(R.plurals.pages_songs, songs, songs)
+    val length = if (durationSec > 0) lengthText(durationSec) else null
+    return listOfNotNull(lead, count, length).joinToString(DOT_SEPARATOR)
 }

@@ -30,11 +30,11 @@ class ListeningPlaceTest {
     @Test fun `a book that plays reports where it is until it stops`() = runTest {
         val shown = MutableStateFlow<NowPlayingUi?>(book)
         val places = mutableListOf<ItemPosition?>()
-        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { true }, 10_000).collect { places += it } }
+        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { true }).collect { places += it } }
         runCurrent()
-        advanceTimeBy(10_001)
-        assertEquals(listOf(600_000L, 610_000L), places.map { it?.positionMs })
-        shown.value = book.copy(isPlaying = false, positionMs = 611_000, positionAtMs = currentTime)
+        advanceTimeBy(15_001)
+        assertEquals(listOf(600_000L, 615_000L), places.map { it?.positionMs })
+        shown.value = book.copy(isPlaying = false, positionMs = 616_000, positionAtMs = currentTime)
         runCurrent()
         assertEquals(null, places.last())
     }
@@ -53,10 +53,10 @@ class ListeningPlaceTest {
         val shown = MutableStateFlow<NowPlayingUi?>(book)
         var yours = false
         val places = mutableListOf<ItemPosition?>()
-        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { yours }, 10_000).collect { places += it } }
+        backgroundScope.launch { shown.listeningPlaces({ currentTime }, { yours }).collect { places += it } }
         runCurrent()
         yours = true
-        advanceTimeBy(10_001)
-        assertEquals(listOf(null, ItemPosition(book.key!!, 610.0)), places)
+        advanceTimeBy(15_001)
+        assertEquals(listOf(null, ItemPosition(book.key!!, 615.0)), places)
     }
 }

@@ -1,24 +1,9 @@
 package io.github.hazymorning.amsel.widget
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import io.github.hazymorning.amsel.R
-import io.github.hazymorning.amsel.ui.components.AlignedGlyph
-import io.github.hazymorning.amsel.ui.components.ChoiceRow
-import io.github.hazymorning.amsel.ui.components.ListRow
-import io.github.hazymorning.amsel.ui.components.RowLead
-import io.github.hazymorning.amsel.ui.components.SheetHeader
-import io.github.hazymorning.amsel.ui.components.sheetEnd
-import io.github.hazymorning.amsel.ui.components.sheetScroll
-import io.github.hazymorning.amsel.ui.theme.Space
+import io.github.hazymorning.amsel.ui.components.ChoiceSheet
 
 sealed interface WidgetSheet : java.io.Serializable {
     data object Speaker : WidgetSheet
@@ -27,7 +12,6 @@ sealed interface WidgetSheet : java.io.Serializable {
 
     data object Cells : WidgetSheet
 
-    /** [slot] one past the last adds a button. */
     data class Button(val slot: Int) : WidgetSheet
 }
 
@@ -44,121 +28,48 @@ private val SlotNames = listOf(
 
 @Composable
 internal fun ButtonChoices(slot: Int, current: WidgetSlot?, volumeLimit: Int, onChoose: (WidgetButton) -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.Glyph, twoLines = true)),
-    ) {
-        SheetHeader(stringResource(SlotNames[slot.coerceIn(SlotNames.indices)]))
-        Spacer(Modifier.height(Space.HeaderToRows))
-        Column(Modifier.selectableGroup()) {
-            WidgetButton.entries.forEach { button ->
-                ListRow(
-                    title = stringResource(button.label),
-                    subtitle = note(button, current, volumeLimit),
-                    lead = RowLead.Glyph,
-                    leading = { AlignedGlyph(button.glyph, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    selected = current?.button == button,
-                    role = Role.RadioButton,
-                    titleLines = 2,
-                    subtitleLines = 2,
-                    onClick = { onChoose(button) },
-                )
-            }
-        }
-    }
+    ChoiceSheet(
+        stringResource(SlotNames[slot]),
+        WidgetButton.entries,
+        current?.button,
+        label = { stringResource(it.label) },
+        onPick = onChoose,
+        note = { note(it, current, volumeLimit) },
+        glyph = { it.glyph },
+    )
 }
 
 @Composable
 internal fun SpeakerChoices(current: String?, speakers: List<WidgetSpeaker>, onChoose: (String?) -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = false)),
-    ) {
-        SheetHeader(stringResource(R.string.widget_speaker))
-        Spacer(Modifier.height(Space.HeaderToRows))
-        Column(Modifier.selectableGroup()) {
-            ChoiceRow(stringResource(R.string.widget_speaker_amsel), selected = current == null, onClick = {
-                onChoose(null)
-            })
-            speakers.forEach { speaker ->
-                ChoiceRow(speaker.name, selected = current == speaker.id, onClick = { onChoose(speaker.id) })
-            }
-        }
-    }
+    val names = speakers.associate { it.id to it.name }
+    ChoiceSheet(
+        stringResource(R.string.speaker),
+        listOf(null) + names.keys,
+        current,
+        label = { names[it] ?: stringResource(R.string.widget_speaker_amsel) },
+        onPick = onChoose,
+    )
 }
 
 @Composable
-internal fun StyleChoices(current: WidgetStyle, onChoose: (WidgetStyle) -> Unit) = DescribedChoices(
+internal fun StyleChoices(current: WidgetStyle, onChoose: (WidgetStyle) -> Unit) = ChoiceSheet(
     stringResource(R.string.widget_style),
     WidgetStyle.entries,
     current,
     label = { stringResource(it.label) },
-    note = {
-        stringResource(
-            when (it) {
-                WidgetStyle.Colour -> R.string.widget_look_colour_note
-                WidgetStyle.Fade -> R.string.widget_look_fade_note
-                WidgetStyle.Glow -> R.string.widget_look_glow_note
-                WidgetStyle.Dots -> R.string.widget_look_dots_note
-                WidgetStyle.Phone -> R.string.widget_look_phone_note
-                WidgetStyle.Clear -> R.string.widget_look_clear_note
-            },
-        )
-    },
-    onChoose = onChoose,
+    onPick = onChoose,
+    note = { stringResource(it.note) },
 )
 
 @Composable
-internal fun CellsChoices(current: WidgetCells, onChoose: (WidgetCells) -> Unit) = DescribedChoices(
+internal fun CellsChoices(current: WidgetCells, onChoose: (WidgetCells) -> Unit) = ChoiceSheet(
     stringResource(R.string.widget_cells),
     WidgetCells.entries,
     current,
     label = { stringResource(it.label) },
-    note = {
-        stringResource(
-            when (it) {
-                WidgetCells.Play -> R.string.widget_cells_play_note
-                WidgetCells.All -> R.string.widget_cells_all_note
-                WidgetCells.None -> R.string.widget_cells_none_note
-            },
-        )
-    },
-    onChoose = onChoose,
+    onPick = onChoose,
+    note = { stringResource(it.note) },
 )
-
-@Composable
-private fun <T> DescribedChoices(
-    title: String,
-    values: List<T>,
-    current: T,
-    label: @Composable (T) -> String,
-    note: @Composable (T) -> String,
-    onChoose: (T) -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetScroll(end = sheetEnd(RowLead.None, twoLines = true)),
-    ) {
-        SheetHeader(title)
-        Spacer(Modifier.height(Space.HeaderToRows))
-        Column(Modifier.selectableGroup()) {
-            values.forEach { value ->
-                ListRow(
-                    title = label(value),
-                    subtitle = note(value),
-                    selected = current == value,
-                    role = Role.RadioButton,
-                    titleLines = 2,
-                    subtitleLines = 2,
-                    onClick = { onChoose(value) },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun note(button: WidgetButton, current: WidgetSlot?, volumeLimit: Int): String? = when (button) {
@@ -184,17 +95,7 @@ private fun note(button: WidgetButton, current: WidgetSlot?, volumeLimit: Int): 
 }
 
 @Composable
-internal fun slotTitle(slot: WidgetSlot): String = slot.item?.takeIf {
-    slot.button == WidgetButton.PlayItem
-}?.let { stringResource(R.string.widget_play_item, it.title) }
-    ?: stringResource(slot.button.label)
-
-internal val WidgetStyle.label: Int
-    get() = when (this) {
-        WidgetStyle.Colour -> R.string.widget_look_colour
-        WidgetStyle.Fade -> R.string.widget_look_fade
-        WidgetStyle.Glow -> R.string.widget_look_glow
-        WidgetStyle.Dots -> R.string.widget_look_dots
-        WidgetStyle.Phone -> R.string.widget_look_phone
-        WidgetStyle.Clear -> R.string.widget_look_clear
-    }
+internal fun slotTitle(slot: WidgetSlot): String {
+    val item = slot.item?.takeIf { slot.button == WidgetButton.PlayItem } ?: return stringResource(slot.button.label)
+    return stringResource(R.string.widget_play_item, item.title)
+}

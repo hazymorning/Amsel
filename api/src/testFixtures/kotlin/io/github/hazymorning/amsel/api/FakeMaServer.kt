@@ -25,51 +25,59 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-public fun fixture(version: String, name: String): JsonObject {
+fun fixture(version: String, name: String): JsonObject {
     val stream = FakeMaServer::class.java.getResourceAsStream("/fixtures/$version/$name.json")
         ?: error("No fixture $version/$name")
     return MaJson.parseToJsonElement(stream.bufferedReader().readText()).jsonObject
 }
 
-public fun <T> decodeList(version: String, name: String, serializer: KSerializer<T>): List<T> =
-    MaJson.decodeFromJsonElement(
-        ListSerializer(serializer),
-        fixture(version, name).getValue("response").jsonObject.getValue("result"),
-    )
+fun <T> decodeList(version: String, name: String, serializer: KSerializer<T>): List<T> =
+    decodeOne(version, name, ListSerializer(serializer))
 
-public fun <T> decodeOne(version: String, name: String, serializer: KSerializer<T>): T =
-    MaJson.decodeFromJsonElement(serializer, fixture(version, name).getValue("response").jsonObject.getValue("result"))
+fun <T> decodeOne(version: String, name: String, serializer: KSerializer<T>): T {
+    val response = fixture(version, name).getValue("response").jsonObject
+    return MaJson.decodeFromJsonElement(serializer, response.getValue("result"))
+}
 
-/** [handler] answers every command but `auth`, which gets [version]'s recorded answer. */
-public fun withFakeApi(
+/** [handler] answers every command but `auth`. What [block] starts in its scope ends with the connection. */
+fun withFakeApi(
     version: String,
     handler: (command: String, args: JsonObject?) -> List<JsonObject>,
-    block: suspend (MaApi, FakeMaServer) -> Unit,
+    signIn: () -> JsonObject = { FakeMaServer.recorded(version, "auth") },
+    block: suspend CoroutineScope.(MaApi, FakeMaServer) -> Unit,
 ): Unit = runBlocking {
     val fake = FakeMaServer(fixture(version, "server_info").getValue("response")) { command, args ->
-        if (command == "auth") listOf(FakeMaServer.recorded(version, "auth")) else handler(command, args)
+        if (command == "auth") listOf(signIn()) else handler(command, args)
     }
+    fake.use { withConnection(fake.address, "token", fake.serverId) { client -> block(MaApi(client), fake) } }
+}
+
+internal suspend fun withConnection(
+    address: ServerAddress,
+    token: String,
+    serverId: String,
+    block: suspend CoroutineScope.(MaClient) -> Unit,
+) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val client = MaClient(OkHttpClient(), scope)
     try {
-        client.start(fake.address, "token", fake.serverId)
-        withTimeout(5000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
-        block(MaApi(client), fake)
+        client.start(address, token, serverId)
+        withTimeout(15_000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }
+        scope.block(client)
     } finally {
         client.stop()
         scope.cancel()
-        fake.close()
     }
 }
 
 /** Sends [first], then [serverInfo], on connect; [handler]'s frames get the command's message_id. */
-public class FakeMaServer(
+class FakeMaServer(
     private val serverInfo: JsonElement = fixture("2.10", "server_info")["response"]!!,
     private val first: List<JsonObject> = emptyList(),
     private val handler: (command: String, args: JsonObject?) -> List<JsonObject>,
 ) : AutoCloseable {
-    public val server: MockWebServer = MockWebServer()
-    public val received: CopyOnWriteArrayList<JsonObject> = CopyOnWriteArrayList<JsonObject>()
+    val server: MockWebServer = MockWebServer()
+    val received: CopyOnWriteArrayList<JsonObject> = CopyOnWriteArrayList<JsonObject>()
     private val sockets = CopyOnWriteArrayList<WebSocket>()
 
     init {
@@ -77,16 +85,16 @@ public class FakeMaServer(
         repeat(10) { server.enqueue(MockResponse.Builder().webSocketUpgrade(listener()).build()) }
     }
 
-    public val address: ServerAddress get() = ServerAddress(server.url("/"))
+    val address: ServerAddress get() = ServerAddress(server.url("/"))
 
-    public val serverId: String get() = serverInfo.jsonObject.getValue("server_id").jsonPrimitive.content
+    val serverId: String get() = serverInfo.jsonObject.getValue("server_id").jsonPrimitive.content
 
-    public fun push(event: JsonObject): Unit = sockets.forEach { it.send(event.toString()) }
+    fun push(event: JsonObject): Unit = sockets.forEach { it.send(event.toString()) }
 
-    public fun args(command: String): JsonObject =
+    fun args(command: String): JsonObject =
         received.last { it["command"]?.jsonPrimitive?.content == command }.getValue("args").jsonObject
 
-    public fun dropConnections(): Unit = sockets.forEach { it.close(1011, "restarting") }
+    fun dropConnections(): Unit = sockets.forEach { it.close(1011, "restarting") }
 
     private fun listener() = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -111,18 +119,18 @@ public class FakeMaServer(
         server.close()
     }
 
-    public companion object {
-        public fun result(value: JsonElement?, partial: Boolean = false) = buildJsonObject {
+    companion object {
+        fun result(value: JsonElement?, partial: Boolean = false) = buildJsonObject {
             put("result", value ?: kotlinx.serialization.json.JsonNull)
             put("partial", partial)
         }
 
-        public fun error(code: Int, details: String) = buildJsonObject {
+        fun error(code: Int, details: String) = buildJsonObject {
             put("error_code", code)
             put("details", details)
         }
 
-        public fun recorded(version: String, name: String): JsonObject {
+        fun recorded(version: String, name: String): JsonObject {
             val response = fixture(version, name)["response"]!!.jsonObject
             return JsonObject(response - "message_id")
         }

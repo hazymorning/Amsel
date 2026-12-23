@@ -28,7 +28,6 @@ class PausedPlaceCheckTest {
         return MaEvent(r["event"]!!.jsonPrimitive.content, book, JsonObject(data))
     }
 
-    /** [rests] answers for [speaker] once the report has come; [meanwhile] runs before the check. */
     private fun TestScope.check(
         report: MaEvent,
         meanwhile: (PausedPlaceCheck) -> Unit = {},
@@ -45,7 +44,6 @@ class PausedPlaceCheckTest {
         events.tryEmit(report)
         runCurrent()
         meanwhile(check)
-        // Background work does not count as busy for advanceUntilIdle.
         advanceTimeBy(WAIT_MS)
         runCurrent()
         return saved

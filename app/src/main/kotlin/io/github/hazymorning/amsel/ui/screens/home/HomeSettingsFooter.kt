@@ -45,7 +45,6 @@ import io.github.hazymorning.amsel.ui.components.wordGlyph
 import io.github.hazymorning.amsel.ui.theme.Space
 import io.github.hazymorning.amsel.ui.theme.rememberPress
 
-/** Settings behind Home's end: they stay where they rest while Home's edge rises from them. */
 internal fun LazyListScope.settingsFooter(list: LazyListState, onSettings: () -> Unit) {
     item(key = SETTINGS, contentType = SETTINGS) {
         val band = with(LocalDensity.current) { SettingsBand.roundToPx() }
@@ -54,11 +53,6 @@ internal fun LazyListScope.settingsFooter(list: LazyListState, onSettings: () ->
     }
 }
 
-/**
- * Room above the band on a Home that fits the screen but not with Settings too: as much as takes the band just past
- * the screen's foot, so it never rests in part. It is read off the list's last layout; a band laid out by an older
- * one is not drawn.
- */
 private class SettingsRoom(private val list: LazyListState, private val band: Int) {
     private var laidOut = 0
     private val wanted by derivedStateOf { list.layoutInfo.roomAbove(band) ?: laidOut }
@@ -73,7 +67,6 @@ private class SettingsRoom(private val list: LazyListState, private val band: In
         .drawWithContent { if (wanted == laidOut) drawContent() }
 }
 
-/** [hidden]: how much of the band Home still covers, in pixels. */
 @Composable
 internal fun SettingsFooter(onSettings: () -> Unit, modifier: Modifier = Modifier, hidden: () -> Int = { 0 }) {
     val colors = MaterialTheme.colorScheme
@@ -82,8 +75,6 @@ internal fun SettingsFooter(onSettings: () -> Unit, modifier: Modifier = Modifie
         Box(
             Modifier
                 .matchParentSize()
-                // The whole band lights up; pressed in too, the light would stop short of its edges, so only the
-                // words press in.
                 .clickable(
                     press,
                     rememberPress(RectangleShape, sink = false),
@@ -109,15 +100,10 @@ internal fun SettingsFooter(onSettings: () -> Unit, modifier: Modifier = Modifie
                     .indication(press, rememberPress(null)),
             )
         }
-        // Home's edge casts it, so it stays while the words sink under a press.
         EdgeShadow(Modifier.align(Alignment.TopCenter), below = true)
     }
 }
 
-/**
- * [message] over Settings at the foot of [screen], a section's gap between, as at Home's end. Where the two do not
- * fit, they scroll, and Settings wait whole just past the foot rather than rest in part.
- */
 @Composable
 internal fun MessageOverSettings(screen: Dp, onSettings: () -> Unit, message: @Composable (Modifier) -> Unit) {
     Layout(
@@ -141,7 +127,6 @@ internal fun MessageOverSettings(screen: Dp, onSettings: () -> Unit, message: @C
     }
 }
 
-/** From the top, but on a Home shorter than the screen the last item, Settings, at the foot. */
 internal object TopWithLastAtBottom : Arrangement.Vertical {
     override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
         var y = 0
@@ -153,7 +138,6 @@ internal object TopWithLastAtBottom : Arrangement.Vertical {
     }
 }
 
-// Null while Home's first item is out of sight, Home's height then unknown. The item before Settings is Home's last.
 private fun LazyListLayoutInfo.roomAbove(band: Int): Int? {
     val first = visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 } ?: return null
     val last = visibleItemsInfo.lastOrNull { it.index == totalItemsCount - 2 } ?: return 0
@@ -162,15 +146,13 @@ private fun LazyListLayoutInfo.roomAbove(band: Int): Int? {
     return if (home <= screen && home + band > screen) screen - home else 0
 }
 
-// viewportEndOffset counts the padding under the dock; offsets start after the padding at the top.
 private fun LazyListLayoutInfo.pastEnd(key: Any): Int {
     val item = visibleItemsInfo.lastOrNull()?.takeIf { it.key == key } ?: return 0
     return (item.offset + item.size - (viewportEndOffset - afterContentPadding)).coerceAtLeast(0)
 }
 
-// Not clickable: the band around it takes the tap.
 @Composable
-private fun GlyphAndWord(@DrawableRes icon: Int, text: String, color: Color, modifier: Modifier = Modifier) {
+private fun GlyphAndWord(@DrawableRes icon: Int, text: String, color: Color, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyLarge
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         AlignedGlyph(icon, tint = color, size = wordGlyph(style))

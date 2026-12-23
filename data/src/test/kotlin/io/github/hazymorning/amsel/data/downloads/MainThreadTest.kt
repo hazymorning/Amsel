@@ -18,13 +18,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Android throws on any network read on the main thread, where the screens and the download service call from.
+// The screens and the download service call from the main thread, where no network read may run.
 class MainThreadTest {
     private val abs = FakeAbs()
     private val root: File = Files.createTempDirectory("downloads").toFile()
     private val main = Executors.newSingleThreadExecutor { Thread(it, MAIN) }.asCoroutineDispatcher()
 
-    // Thread names without the coroutine suffix (" @coroutine#n") a debug run appends.
     private val readers = CopyOnWriteArrayList<String>()
     private val listener = object : EventListener() {
         override fun responseBodyEnd(call: Call, byteCount: Long) {
@@ -60,7 +59,7 @@ class MainThreadTest {
         downloads.work()
         client.saveProgress("book1", null, 61.5, 200.0, finished = false)
         client.progress("book1", null)
-        assertEquals(DownloadState.Done, downloads.states.value[BOOK])
+        assertEquals(DownloadState.Done, downloads.all.value[BOOK]?.state)
         assertTrue(readers.toString(), readers.isNotEmpty() && readers.none { it == MAIN })
     }
 

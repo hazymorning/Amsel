@@ -3,9 +3,8 @@ package io.github.hazymorning.amsel.data.library
 import io.github.hazymorning.amsel.api.MediaItem
 
 /**
- * For an artist or playlist without a picture that the index holds no covers for: those of [albums],
- * compilations last and newest first, then of [songs]' albums, as a song's own picture is often its file's
- * copy of the album's. Proxy ids, at most [ALBUM_COVERS].
+ * For one without a picture that the index holds no covers for: those of [albums], compilations last and newest first,
+ * then of [songs]' albums.
  */
 fun fallbackCovers(albums: List<MediaItem>, songs: List<MediaItem>): List<String> {
     val newestFirst = compareBy<MediaItem> { it.isCompilation }.thenByDescending { it.year ?: Int.MIN_VALUE }

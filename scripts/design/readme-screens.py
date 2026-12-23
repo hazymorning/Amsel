@@ -11,20 +11,17 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from readme_card import CORNER, FIELD, INK, W, corners
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/design/readme"
 
-W, MARGIN, GAP = 1200, 60, 30  # W is the header's width; MARGIN around the screens, GAP between them
+MARGIN, GAP = 60, 30
 SCALE, SUPERSAMPLE = 2, 4
-CORNER, SMOOTHING = 72, 0.6  # the header's continuous corners
-SCREEN_CORNER = 0.095  # of a screen's width, as a phone's display rounds
-# field and ink as in ui/theme/Color.kt, HAIRLINE as its HAIRLINE_ALPHA; by day the large cover shadow
-# of Elevation.kt (drop, blur, spread, alpha), at night none.
-THEMES = {
-    "light": {"field": "#E9E8E1", "ink": "#191A17", "shades": ((1, 2, 0, 0.05), (24, 48, -24, 0.38))},
-    "dark": {"field": "#1B1C19", "ink": "#E6E5DE", "shades": ()},
-}
-HAIRLINE, UMBER = 0.08, "#3C3018"
+SCREEN_CORNER_OF_WIDTH = 0.095
+# By day the large cover shadow of Elevation.kt (drop, blur, spread, alpha), at night none.
+SHADES = {"light": ((1, 2, 0, 0.05), (24, 48, -24, 0.38)), "dark": ()}
+HAIRLINE, UMBER = 0.08, "#3C3018"  # HAIRLINE_ALPHA in ui/theme/Color.kt
 
 
 def rgb(colour):
@@ -37,29 +34,10 @@ def cubic(p0, p1, p2, p3, steps=40):
 
 
 def outline(w, h, radius, steps=40):
-    """readme-header.py's smooth_rect as points."""
-    budget = min(w, h) / 2
-    r = min(radius, budget)
-    s = max(0.0, min(SMOOTHING, budget / r - 1))
-    p = min((1 + s) * r, budget)
-    arc = 90 * (1 - s)
-    chord = math.sin(math.radians(arc / 2)) * r * math.sqrt(2)
-    c = r * math.tan(math.radians((90 - arc) / 4)) * math.cos(math.radians(45 * s))
-    d = c * math.tan(math.radians(45 * s))
-    b = (p - chord - c - d) / 3
-    a = 2 * b
     points = []
-    for angle, ux, uy, vx, vy, x, y in ((-45, 1, 0, 0, 1, w, 0), (45, 0, 1, -1, 0, w, h),
-                                        (135, -1, 0, 0, -1, 0, h), (225, 0, -1, 1, 0, 0, 0)):
-        sx, sy, ex, ey = x - ux * p, y - uy * p, x + vx * p, y + vy * p
-        cx, cy = x - ux * r + vx * r, y - uy * r + vy * r
-        start, end = math.radians(angle - arc / 2), math.radians(angle + arc / 2)
-        points += cubic((sx, sy), (sx + ux * a, sy + uy * a), (sx + ux * (a + b), sy + uy * (a + b)),
-                        (sx + ux * (a + b + c) + vx * d, sy + uy * (a + b + c) + vy * d))
+    for into, (cx, cy, r, start, end), out in corners(w, h, radius):
         turn = [start + (end - start) * i / steps for i in range(steps + 1)]
-        points += [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in turn]
-        points += cubic((cx + r * math.cos(end), cy + r * math.sin(end)), (ex - vx * (a + b), ey - vy * (a + b)),
-                        (ex - vx * a, ey - vy * a), (ex, ey))
+        points += cubic(*into) + [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in turn] + cubic(*out)
     return points
 
 
@@ -81,13 +59,13 @@ def screens(theme, shots):
     width, height = Image.open(shots[0]).size
     s = (W - 2 * MARGIN - (len(shots) - 1) * GAP) / len(shots)
     size = (W * SCALE, round((s * height / width + 2 * MARGIN) * SCALE))
-    canvas = layer(size, theme["field"], mask(size, (0, 0, *size), CORNER * SCALE))
+    canvas = layer(size, FIELD[theme], mask(size, (0, 0, *size), CORNER * SCALE))
     for i, shot in enumerate(shots):
         x, y = round((MARGIN + i * (s + GAP)) * SCALE), MARGIN * SCALE
         w, h = round(s * SCALE), round(s * height / width * SCALE)
         box = (x, y, w, h)
-        radius = SCREEN_CORNER * w
-        for drop, blur, spread, alpha in theme["shades"]:
+        radius = SCREEN_CORNER_OF_WIDTH * w
+        for drop, blur, spread, alpha in SHADES[theme]:
             drop, blur, spread = drop * SCALE, blur * SCALE, spread * SCALE
             shade = mask(size, (x - spread, y - spread + drop, w + 2 * spread, h + 2 * spread), radius + spread)
             canvas.alpha_composite(layer(size, UMBER, shade.filter(ImageFilter.GaussianBlur(blur / 2)).point(
@@ -99,7 +77,7 @@ def screens(theme, shots):
         canvas.alpha_composite(picture)
         t = 0.75 * SCALE
         inside = mask(size, (x + t, y + t, w - 2 * t, h - 2 * t), radius - t)
-        canvas.alpha_composite(layer(size, theme["ink"], ImageChops.subtract(edge, inside).point(
+        canvas.alpha_composite(layer(size, INK[theme], ImageChops.subtract(edge, inside).point(
             lambda v: round(v * HAIRLINE))))
     return canvas
 
@@ -108,8 +86,8 @@ def main(args) -> int:
     if len(args) != 8:
         print(__doc__)
         return 2
-    for (name, theme), shots in zip(THEMES.items(), (args[:4], args[4:])):
-        screens(theme, shots).save(OUT / f"screens-{name}.webp", quality=90, method=6)
+    for theme, shots in (("light", args[:4]), ("dark", args[4:])):
+        screens(theme, shots).save(OUT / f"screens-{theme}.webp", quality=90, method=6)
     print("wrote the screens, light and dark")
     return 0
 

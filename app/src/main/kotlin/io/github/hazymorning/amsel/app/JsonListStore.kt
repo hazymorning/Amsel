@@ -1,7 +1,9 @@
 package io.github.hazymorning.amsel.app
 
+import io.github.hazymorning.amsel.data.readJson
+import io.github.hazymorning.amsel.data.unlessStorageFull
+import io.github.hazymorning.amsel.data.writeJson
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,58 +13,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
-// Each change runs after the file was read, so one made while it loads cannot overwrite what was
-// stored. Writes go through a temporary file, so a crash midway leaves the last good list.
+/** A list that fails to save still counts until Amsel closes. */
 internal class JsonListStore<T>(private val file: File, serializer: KSerializer<T>, private val scope: CoroutineScope) {
     private val list = ListSerializer(serializer)
-    private val json = Json { ignoreUnknownKeys = true }
-    private val lock = Mutex()
-    private var read = false
+    private val changing = Mutex()
     private val _items = MutableStateFlow<List<T>>(emptyList())
 
     val items: StateFlow<List<T>> = _items.asStateFlow()
 
-    init {
-        scope.launch(Dispatchers.IO) { lock.withLock { load() } }
-    }
+    private val loading = scope.launch(Dispatchers.IO) { _items.value = file.readJson(list).orEmpty() }
 
     fun change(edit: (List<T>) -> List<T>) {
         scope.launch(Dispatchers.IO) {
-            lock.withLock {
-                load()
+            changing.withLock {
+                loading.join()
                 val next = edit(_items.value)
-                // Saved before it is published, so whoever sees the change finds it on disk.
-                save(next)
+                unlessStorageFull { file.writeJson(list, next) }
                 _items.value = next
             }
         }
-    }
-
-    private fun load() {
-        if (read) return
-        read = true
-        _items.value = try {
-            if (file.exists()) json.decodeFromString(list, file.readText()) else emptyList()
-        } catch (e: IOException) {
-            emptyList()
-        } catch (e: SerializationException) {
-            emptyList()
-        }
-    }
-
-    private fun save(items: List<T>) {
-        val temp = File(file.parentFile, "${file.name}.tmp")
-        val written = try {
-            temp.writeText(json.encodeToString(list, items))
-            temp.renameTo(file)
-        } catch (e: IOException) {
-            false
-        }
-        // On failure the list stays in memory, and the next change writes it whole.
-        if (!written) temp.delete()
     }
 }

@@ -28,7 +28,6 @@ fun lengthText(seconds: Int): String {
     }
 }
 
-/** [wholeHours] rounds a time of an hour or more to the hour, for where the exact time has no room. */
 @Composable
 fun leftText(remainingSec: Int, wholeHours: Boolean = false): String {
     val (h, m) = lengthParts(remainingSec)
@@ -60,14 +59,12 @@ private const val MINUTES_PER_HOUR = 60
 private const val HEARD_ALPHA = 0.6f
 private const val AHEAD_ALPHA = 0.12f
 
-/** [fraction] is read while drawing, so progress redraws without recomposition. */
 @Composable
-fun ProgressLine(fraction: () -> Float, modifier: Modifier = Modifier) {
+fun ProgressLine(fraction: () -> Float, modifier: Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
     Canvas(modifier.fillMaxWidth().height(Sizes.ProgressLine)) {
         val line = Sizes.ProgressLine.toPx()
         val y = size.height / 2f
-        // Inset by half the stroke, so the round caps stay inside the width.
         val start = line / 2f
         val end = size.width - line / 2f
         drawLine(ink.copy(alpha = AHEAD_ALPHA), Offset(start, y), Offset(end, y), line, StrokeCap.Round)

@@ -26,10 +26,11 @@ import io.github.hazymorning.amsel.ui.model.ItemAction.Shuffle
 import io.github.hazymorning.amsel.ui.model.ItemAction.SimilarSongs
 import io.github.hazymorning.amsel.ui.model.ItemAction.SleepTimer
 import io.github.hazymorning.amsel.ui.model.ItemAction.TransferPlayback
-import io.github.hazymorning.amsel.ui.model.ItemActionsUiState
 import io.github.hazymorning.amsel.ui.model.MediaKind
+import io.github.hazymorning.amsel.ui.model.mediaActions
 import io.github.hazymorning.amsel.ui.model.next
 import io.github.hazymorning.amsel.ui.model.positionAt
+import io.github.hazymorning.amsel.ui.model.trackActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,7 +56,7 @@ class PlayerStateTest {
     @Test fun positionMovesAtTheItemsSpeed() = assertEquals(17_500, playing.copy(speed = 1.5f).positionAt(6_000))
 
     @Test fun aBookOpensItsSheetWithTheWayToItsPage() {
-        val target = PlayerSample.book.moreTarget() as ActionTarget.Media
+        val target = PlayerSample.book.moreTarget(yours = true) as ActionTarget.Media
         assertEquals(MediaKind.Audiobook, target.item.kind)
         assertEquals(ActionsContext.NowPlaying, target.context)
         assertEquals("library://artist/31", target.item.artistKey)
@@ -97,11 +98,11 @@ class PlayerStateTest {
         assertEquals(
             listOf(PlayNext, AddToUpNext, EndlessMix, AddToFavorites) +
                 listOf(AddToPlaylist, GoToArtist, GoToAlbum, SimilarSongs),
-            ItemActionsUiState.forTrack(track, extras = extras).actions,
+            trackActions(track, extras = extras).actions,
         )
         assertEquals(
             listOf(PlayNext, AddToUpNext, AddToFavorites, AddToPlaylist, GoToArtist, GoToAlbum),
-            ItemActionsUiState.forTrack(track).actions,
+            trackActions(track).actions,
         )
     }
 
@@ -109,28 +110,28 @@ class PlayerStateTest {
         val track = SampleData.tracks[1]
         assertEquals(
             listOf(PlayNext, EndlessMix, RemoveFromFavorites, AddToPlaylist, SimilarSongs, RemoveFromUpNext),
-            ItemActionsUiState.forTrack(track, ActionsContext.UpNext, extras).actions,
+            trackActions(track, ActionsContext.UpNext, extras).actions,
         )
         assertEquals(
             listOf(PlayNext, RemoveFromFavorites, AddToPlaylist, RemoveFromUpNext),
-            ItemActionsUiState.forTrack(track, ActionsContext.UpNext).actions,
+            trackActions(track, ActionsContext.UpNext).actions,
         )
     }
 
     @Test fun songActionsInAnEditablePlaylist() {
         val track = SampleData.tracks[0]
         val context = ActionsContext.EditablePlaylist
-        assertEquals(RemoveFromPlaylist, ItemActionsUiState.forTrack(track, context).actions.last())
-        val all = ItemActionsUiState.forTrack(track, context, extras).actions
+        assertEquals(RemoveFromPlaylist, trackActions(track, context).actions.last())
+        val all = trackActions(track, context, extras).actions
         assertEquals(listOf(SimilarSongs, RemoveFromPlaylist), all.takeLast(2))
     }
 
     @Test fun songHeaderNamesArtistAndAlbum() =
-        assertEquals("Marlene Vogt · Blue Hour", ItemActionsUiState.forTrack(SampleData.tracks[0]).subtitle)
+        assertEquals("Marlene Vogt · Blue Hour", trackActions(SampleData.tracks[0]).subtitle)
 
     @Test fun albumActions() {
         val album = SampleData.albums[2].copy(artistKey = "library://artist/3")
-        val state = ItemActionsUiState.forMedia(album, extras = extras)
+        val state = mediaActions(album, extras = extras)
         assertEquals(MediaKind.Album, state.kind)
         assertEquals(
             listOf(Play, Shuffle, PlayNext, AddToUpNext, EndlessMix, RemoveFromFavorites, AddToPlaylist, GoToArtist),
@@ -138,7 +139,7 @@ class PlayerStateTest {
         )
         assertEquals(
             listOf(Play, Shuffle, PlayNext, AddToUpNext, RemoveFromFavorites, AddToPlaylist, GoToArtist),
-            ItemActionsUiState.forMedia(album).actions,
+            mediaActions(album).actions,
         )
     }
 
@@ -146,20 +147,20 @@ class PlayerStateTest {
         val album = SampleData.albums[2]
         assertEquals(
             listOf(PlayNext, AddToUpNext, EndlessMix, RemoveFromFavorites, AddToPlaylist),
-            ItemActionsUiState.forMedia(album, context = ActionsContext.Page, extras = extras).actions,
+            mediaActions(album, context = ActionsContext.Page, extras = extras).actions,
         )
     }
 
     @Test fun whatATapPlaysIsNotStartedFromTheSheet() {
         val starts = setOf(Play, Shuffle)
         val station = SampleData.playlists[0].copy(key = "library://radio/1", kind = MediaKind.Radio)
-        assertTrue(ItemActionsUiState.forMedia(station).actions.none { it in starts })
-        assertTrue(ItemActionsUiState.forTrack(SampleData.tracks[0]).actions.none { it in starts })
+        assertTrue(mediaActions(station).actions.none { it in starts })
+        assertTrue(trackActions(SampleData.tracks[0]).actions.none { it in starts })
     }
 
     @Test fun nowPlayingsMoreOpensTheSong() {
         val song = SampleData.nowPlaying.copy(favorite = true)
-        val target = song.moreTarget() as ActionTarget.Track
+        val target = song.moreTarget(yours = true) as ActionTarget.Track
         assertEquals("library://track/1", target.track.key)
         assertEquals("Lanterns", target.track.title)
         assertEquals("library://album/1", target.track.albumKey)
@@ -167,19 +168,19 @@ class PlayerStateTest {
         assertEquals(
             listOf(SleepTimer, TransferPlayback, PlayNext, AddToUpNext, EndlessMix) +
                 listOf(RemoveFromFavorites, AddToPlaylist, GoToArtist, GoToAlbum, SimilarSongs),
-            ItemActionsUiState.forTrack(target.track, target.context, extras).actions,
+            trackActions(target.track, target.context, extras).actions,
         )
         // Where the server has a DJ, it is the third of the speaker's rows.
         assertEquals(
             listOf(SleepTimer, TransferPlayback, Dj, PlayNext, AddToUpNext, EndlessMix) +
                 listOf(RemoveFromFavorites, AddToPlaylist, GoToArtist, GoToAlbum, SimilarSongs),
-            ItemActionsUiState.forTrack(target.track, target.context, extras, dj = true).actions,
+            trackActions(target.track, target.context, extras, dj = true).actions,
         )
     }
 
     @Test fun whatTheDjSaysOpensNowPlayingsMenuAsItself() {
         val words = SampleData.nowPlaying.copy(key = "ai_radio://sound_effect/dj_005", djBreak = true)
-        val target = words.moreTarget() as ActionTarget.Track
+        val target = words.moreTarget(yours = true) as ActionTarget.Track
         assertTrue(target.track.djBreak)
         assertEquals(ActionsContext.NowPlaying, target.context)
         assertNull(words.heart(canWrite = true))
@@ -188,21 +189,22 @@ class PlayerStateTest {
 
     @Test fun nowPlayingsMoreOpensAStationAsAStation() {
         val station = SampleData.nowPlaying.copy(key = "library://radio/1", kind = MediaKind.Radio, album = null)
-        val target = station.moreTarget() as ActionTarget.Media
+        val target = station.moreTarget(yours = true) as ActionTarget.Media
         assertEquals(MediaKind.Radio, target.item.kind)
         assertEquals("library://radio/1", target.item.key)
     }
 
-    @Test fun nowPlayingHasNoMoreUntilTheSongIsKnown() = assertNull(SampleData.nowPlaying.copy(key = null).moreTarget())
+    @Test fun nowPlayingHasNoMoreUntilTheSongIsKnown() =
+        assertNull(SampleData.nowPlaying.copy(key = null).moreTarget(yours = true))
 
     @Test fun artistAndPlaylistActions() {
         assertEquals(
             listOf(Play, Shuffle, PlayNext, AddToUpNext, EndlessMix, AddToFavorites),
-            ItemActionsUiState.forMedia(SampleData.artists[0], extras = extras).actions,
+            mediaActions(SampleData.artists[0], extras = extras).actions,
         )
         assertEquals(
             listOf(Play, Shuffle, PlayNext, AddToUpNext, EndlessMix, RemoveFromFavorites),
-            ItemActionsUiState.forMedia(SampleData.playlists[0], extras = extras).actions,
+            mediaActions(SampleData.playlists[0], extras = extras).actions,
         )
     }
 }
