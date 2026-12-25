@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.hazymorning.amsel.data.NetworkKey
 import io.github.hazymorning.amsel.data.downloads.AbsClient
@@ -44,6 +45,8 @@ class LocalPlayback(
     private val abs: AbsClient,
     network: StateFlow<NetworkKey?>,
     private val scope: CoroutineScope,
+    /** Plays on This phone through the server. */
+    private val playStream: (PlayRequest) -> Unit,
 ) {
     private var exo: ExoPlayer? = null
     private val saves = DownloadProgressSync(
@@ -68,6 +71,9 @@ class LocalPlayback(
     private var resuming: Job? = null
 
     private var startWhenResumed = false
+
+    /** Car and voice picks wait for play(), as in [RemotePlayer]. */
+    private var picked: PlayRequest? = null
     private val _now = MutableStateFlow<LocalPlaybackState?>(null)
 
     val now: StateFlow<LocalPlaybackState?> = _now.asStateFlow()
@@ -76,8 +82,9 @@ class LocalPlayback(
         ChapterPlayer(
             loadedPlayer(),
             chapterStarts = { _now.value?.manifest?.chapters.orEmpty().map { it.startSec.inMs() }.sorted() },
-            onPlay = { if (resuming != null) startWhenResumed = true else exo?.play() },
+            onPlay = ::playFromSession,
             onPause = ::pause,
+            onPicked = { items, startIndex -> picked = items.toPlayRequest(queueId = "", startIndex) },
         )
     }
 
@@ -113,23 +120,36 @@ class LocalPlayback(
             exo.setMediaSource(source)
             exo.prepare()
             publish(manifest)
-            startWhenResumed = true
-            resuming = scope.launch(Dispatchers.Main.immediate) {
-                exo.seekTo(startMs ?: resumeAt(manifest))
-                resuming = null
-                if (startWhenResumed) exo.play()
-            }
+            if (startMs == null) return resume(manifest)
         } else if (resuming != null && startMs == null) {
             startWhenResumed = true
-        } else {
-            resuming?.cancel()
+            return
+        }
+        resuming?.cancel()
+        resuming = null
+        startMs?.let(exo::seekTo)
+        Util.handlePlayButtonAction(exo)
+    }
+
+    private fun resume(manifest: DownloadManifest) {
+        startWhenResumed = true
+        resuming = scope.launch(Dispatchers.Main) {
+            exo?.seekTo(resumeAt(manifest))
             resuming = null
-            startMs?.let(exo::seekTo)
-            exo.play()
+            if (startWhenResumed) Util.handlePlayButtonAction(exo)
         }
     }
 
+    private fun playFromSession() {
+        val request = picked.also { picked = null }
+        val loaded = _now.value?.manifest?.uri ?: return
+        if (request == null || request.uris == listOf(loaded)) return play(loaded)
+        stop()
+        playStream(request)
+    }
+
     fun pause() {
+        picked = null
         startWhenResumed = false
         exo?.pause()
     }
@@ -148,6 +168,7 @@ class LocalPlayback(
     }
 
     private fun release() {
+        picked = null
         resuming?.cancel()
         resuming = null
         val exo = exo ?: return

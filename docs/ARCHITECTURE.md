@@ -39,7 +39,8 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
   A play from the car first selects This phone, which the car hears.
 - **This phone.** `PhoneSpeaker` is a `LocalOutput` under the same `RemotePlayer`: commands go to
   the server, audio comes over Sendspin. A download plays from its files in `LocalPlayback`'s
-  ExoPlayer, swapped into the session, and needs no socket.
+  ExoPlayer, swapped into the session, and needs no socket. While one is loaded, paused too, it is
+  what the session and Now Playing show, so whatever else is to play on the phone stops it first.
 - **Full storage.** What the user asked to keep says so, with Retry, when it cannot be saved. The
   rest, the library index too, goes through `unlessStorageFull` and stays as it was.
 - **Session end** (sign-out, a refused token, a server set up anew) clears speakers, index, Home,

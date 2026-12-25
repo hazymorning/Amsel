@@ -52,6 +52,8 @@ class PlayOnController(
 
         override fun releasePhoneHold() = phone.hold(false)
 
+        override suspend fun stopDownload() = withContext(Dispatchers.Main) { local.stop() }
+
         override suspend fun transfer(from: String, to: String, play: Boolean) {
             // A seek made while paused stays the paused position and is never sent, so a transfer cannot carry it.
             val pausedPosition = data.speakers.pausedPosition(from)
@@ -149,7 +151,7 @@ class PlayOnController(
     // No speaker can reach this phone's files: the server plays the item on [to] from [place] instead.
     private suspend fun sendDownload(place: ItemPosition, title: String, to: SpeakerUi, play: Boolean) {
         store(to)
-        withContext(Dispatchers.Main) { local.stop() }
+        steps.stopDownload()
         if (play) {
             graph.dispatcher.play(
                 PlayRequest(to.id, listOf(place.uri), title = title, startPositionMs = place.positionMs),

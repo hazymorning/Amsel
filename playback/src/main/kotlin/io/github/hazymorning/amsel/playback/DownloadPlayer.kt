@@ -68,6 +68,8 @@ internal class ChapterPlayer(
     private val chapterStarts: () -> List<Long>,
     private val onPlay: () -> Unit,
     private val onPause: () -> Unit,
+    /** What a car or the assistant picks, which is no file to play here. */
+    private val onPicked: (items: List<MediaItem>, startIndex: Int) -> Unit,
 ) : ForwardingPlayer(player) {
     override fun getAvailableCommands(): Player.Commands {
         val commands = super.getAvailableCommands().buildUpon()
@@ -80,6 +82,11 @@ internal class ChapterPlayer(
     override fun play() = onPlay()
 
     override fun pause() = onPause()
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) = onPicked(mediaItems, 0)
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
+        onPicked(mediaItems, startIndex)
 
     override fun seekToNext() {
         ChapterNavigation.nextStart(chapterStarts(), currentPosition)?.let(::seekTo)

@@ -45,6 +45,11 @@ object BrowseIds {
     }
 }
 
+internal fun List<MediaItem>.toPlayRequest(queueId: String, startIndex: Int): PlayRequest? {
+    val title = getOrNull(startIndex)?.mediaMetadata?.title?.toString()
+    return BrowseIds.toPlayRequest(queueId, map { it.mediaId }, startIndex)?.copy(title = title)
+}
+
 @OptIn(UnstableApi::class)
 internal class BrowsePages(
     private val catalog: Catalog,

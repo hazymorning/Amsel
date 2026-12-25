@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import okhttp3.OkHttpClient
 
@@ -55,7 +56,7 @@ class DataPlaybackGraph(
     override val failures: SharedFlow<CommandFailure> = _failures.asSharedFlow()
 
     val phone = PhoneSpeaker(context, data, okHttp, versionName, debug, scope, onFailed)
-    val local = LocalPlayback(context, data.downloads, data.abs, data.network.current, scope)
+    val local = LocalPlayback(context, data.downloads, data.abs, data.network.current, scope, ::playOnPhone)
 
     private val seekDispatcher = SeekDispatcher(api, wake, data.speakers, phone, scope, elapsedRealtime, onFailed)
     val dispatcher = PlayDispatcher(
@@ -121,6 +122,10 @@ class DataPlaybackGraph(
         }.distinctUntilChanged()
             .onEach(data.session::setHolding)
             .launchIn(scope)
+    }
+
+    private fun playOnPhone(request: PlayRequest) {
+        scope.launch { commands.playMedia(request.copy(queueId = phone.id.orEmpty(), onPhone = true)) }
     }
 
     override fun playerFor(target: PlaybackTarget): RemotePlayer = RemotePlayer(
