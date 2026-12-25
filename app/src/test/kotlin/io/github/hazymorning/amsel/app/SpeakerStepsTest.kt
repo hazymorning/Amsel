@@ -36,6 +36,10 @@ class SpeakerStepsTest {
             steps += "release hold"
         }
 
+        override suspend fun stopDownload() {
+            steps += "stop download"
+        }
+
         override suspend fun transfer(from: String, to: String, play: Boolean) {
             steps += "transfer $from>$to" + if (play) "" else " resting"
             if (transferFails) throw MaCommandException("player_queues/transfer", 10, "gone")
@@ -49,10 +53,13 @@ class SpeakerStepsTest {
         assertEquals(listOf("keep{", "select kitchen", "transfer phone-1>kitchen", "}"), r.steps)
     }
 
-    @Test fun movingToThePhoneWaitsForItAndReleasesItsHold() = runBlocking {
+    @Test fun movingToThePhoneWaitsForItThenItsDownloadAndItsHoldGiveWay() = runBlocking {
         val r = Recorder()
         moveMusic(from = kitchen, to = phone, r, play = true)
-        assertEquals(listOf("select phone-1", "await phone", "release hold", "transfer kitchen>phone-1"), r.steps)
+        assertEquals(
+            listOf("select phone-1", "await phone", "stop download", "release hold", "transfer kitchen>phone-1"),
+            r.steps,
+        )
     }
 
     @Test fun pausedMusicMovesWithoutPlaying() = runBlocking {
@@ -62,7 +69,10 @@ class SpeakerStepsTest {
         // The phone's hold stays: nothing is to sound until Play is tapped.
         val home = Recorder()
         moveMusic(from = kitchen, to = phone, home, play = false)
-        assertEquals(listOf("select phone-1", "await phone", "transfer kitchen>phone-1 resting"), home.steps)
+        assertEquals(
+            listOf("select phone-1", "await phone", "stop download", "transfer kitchen>phone-1 resting"),
+            home.steps,
+        )
     }
 
     @Test fun movingBetweenSpeakersIsOneTransfer() = runBlocking {

@@ -206,8 +206,7 @@ class RemotePlayer(
             if (snapshot?.current == null) standIn = resumed
             return Futures.immediateVoidFuture()
         }
-        val title = mediaItems.getOrNull(startIndex)?.mediaMetadata?.title?.toString()
-        prepared = BrowseIds.toPlayRequest(playerId, mediaItems.map { it.mediaId }, startIndex)?.copy(title = title)
+        prepared = mediaItems.toPlayRequest(playerId, startIndex)
         return Futures.immediateVoidFuture()
     }
 

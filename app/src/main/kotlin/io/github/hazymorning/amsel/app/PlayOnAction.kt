@@ -12,6 +12,9 @@ internal interface SpeakerSteps {
 
     fun releasePhoneHold()
 
+    /** Paused, a download loaded on This phone would go on showing there instead of what comes. */
+    suspend fun stopDownload()
+
     suspend fun transfer(from: String, to: String, play: Boolean)
 }
 
@@ -20,7 +23,14 @@ internal interface SpeakerSteps {
 internal suspend fun moveMusic(from: SpeakerUi, to: SpeakerUi, steps: SpeakerSteps, play: Boolean) {
     val move: suspend () -> Unit = {
         steps.select(to)
-        val target = if (to.isPhone) steps.awaitPhone().also { if (play) steps.releasePhoneHold() } else to.id
+        val target = if (to.isPhone) {
+            steps.awaitPhone().also {
+                steps.stopDownload()
+                if (play) steps.releasePhoneHold()
+            }
+        } else {
+            to.id
+        }
         if (target != from.id) steps.transfer(from.id, target, play)
     }
     if (from.isPhone) steps.keepPhoneDuring(move) else move()

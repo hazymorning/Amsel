@@ -1,10 +1,8 @@
-# First flight
+# Ruffled feathers
 
-## New
+## Fixed
 
-- More choices for what Home shows.
-- Playing without asking first, as an option in Settings.
-
-## Better
-
-- Easier editing of Home.
+- Downloaded books and episodes play on after a pause and keep your place.
+- Music you bring to the phone or start in the car now plays, even with a downloaded book paused there.
+- Amsel no longer crashes when the phone's storage is full.
+- Downloads you remove stay removed.
