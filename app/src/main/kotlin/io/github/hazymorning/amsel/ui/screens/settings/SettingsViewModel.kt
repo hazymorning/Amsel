@@ -121,7 +121,10 @@ internal fun rememberSettingsViewModel(): SettingsViewModel {
             user = data.session.user,
             prefs = data.prefs.prefs,
             saveTheme = data.prefs::setTheme,
-            signOutAndForget = data.session::signOut,
+            signOutAndForget = {
+                data.session.signOut()
+                graph.report.clear()
+            },
             messages = graph.messages,
             appScope = graph.scope,
             appVersion = BuildConfig.VERSION_NAME,

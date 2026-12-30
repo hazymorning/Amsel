@@ -38,13 +38,16 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
   `PLAYBACK_TYPE_REMOTE`, so volume keys move it; the timeline is the queue's current and next item.
   A play from the car first selects This phone, which the car hears.
 - **This phone.** `PhoneSpeaker` is a `LocalOutput` under the same `RemotePlayer`: commands go to
-  the server, audio comes over Sendspin. A download plays from its files in `LocalPlayback`'s
-  ExoPlayer, swapped into the session, and needs no socket. While one is loaded, paused too, it is
-  what the session and Now Playing show, so whatever else is to play on the phone stops it first.
+  the server, audio comes over Sendspin, as Opus where data costs (under a VPN the network beneath
+  decides); while it is connected a change waits 5 s, for a Wi-Fi that comes and goes. A download
+  plays from its files in `LocalPlayback`'s ExoPlayer, swapped into the session, and needs no socket.
+  While one is loaded, paused too, it is what the session and Now Playing show, so whatever else is
+  to play on the phone stops it first.
 - **Full storage.** What the user asked to keep says so, with Retry, when it cannot be saved. The
   rest, the library index too, goes through `unlessStorageFull` and stays as it was.
 - **Session end** (sign-out, a refused token, a server set up anew) clears speakers, index, Home,
-  pages, downloads, the Audiobookshelf sign-in, recent searches, bookmarks, widgets and covers.
+  pages, downloads, the Audiobookshelf sign-in, recent searches, bookmarks, widgets and covers;
+  signing out the log too, which else shows why a session ended.
 - **Other hosts.** Audiobookshelf's API for downloads (`AbsClient`); GitHub's `releases/latest`
   for updates (`UpdateController` installs only an APK with Amsel's package name and signing key,
   through a `PackageInstaller` session whose answer `UpdateResultReceiver` takes).
@@ -60,6 +63,12 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
   `MessageController`, with Retry.
 - **Pages** of an item load through `PageLoader`: first what the phone holds, then the server's answer,
   and again after a reconnect or a change.
+- **Log.** What the modules and Sendspin tell Kermit (`Logger.withTag`), from info up, `LogStore`
+  keeps in `files/log`, the newest half megabyte: errors and crashes with their trace, what repeats
+  only counted. It never holds the server's address, tokens, ids or a headphone's name:
+  `withoutPrivateParts` takes them out of every line, an error's own words too. It leaves the phone
+  only when the person shares or saves it (`ReportController`). The release keeps the code's names,
+  so a trace reads as it is written; its line numbers: `docs/RELEASING.md`.
 - **Widgets.** `WidgetController` draws each placed widget (`PlacedWidgets`) from what its speaker
   shows (`WidgetContents`): `WidgetFit` picks the form by the size, `WidgetRenderer` makes the
   pictures, `WidgetViews` the `RemoteViews`. Taps come as broadcasts to `WidgetTapReceiver`.
@@ -71,12 +80,15 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
 session's speaker plays or is starting, or This phone, chosen, holds paused music. It closes 60 s
 after none of these holds. `Session.wake()` opens it for the notification, a headset, the car and
 widget taps, and it closes 60 s after the last of them. Commands wait up to 10 s for a connection. A
-lost socket retries after 1, 2, 4, 8 and 16 s, then every 30 s; a new network, the screen coming on
-or Retry try at once. After two minutes without a connection `Session.stale` turns true: speakers
-show paused where they were and no longer keep the socket, which closes 60 s later and This phone's
-Sendspin with it. Opening the socket replaces a long-lived token with under 30 days left. While the
-socket is closed, `WidgetRefreshJobService` runs every 30 min (with a network, battery not low) and
-reads the speakers over a socket of its own (`Session.readOnOwnSocket`).
+lost socket retries after 1, 2, 4, 8 and 16 s, then every 30 s; a command, a new network, the app in
+front again, the screen coming on or Retry try at once. After a gap in mobile coverage, above all
+under a VPN, a dead connection still looks alive: one quiet for 3 s is asked for the time before a
+command goes out, and at once on each of these occasions, and replaced when it is silent for 3 s.
+After two minutes without a connection `Session.stale` turns true: speakers show paused where they
+were and no longer keep the socket, which closes 60 s later and This phone's Sendspin with it.
+Opening the socket replaces a long-lived token with under 30 days left. While the socket is closed,
+`WidgetRefreshJobService` runs every 30 min (with a network, battery not low) and reads the speakers
+over a socket of its own (`Session.readOnOwnSocket`).
 
 ## Build
 
@@ -128,5 +140,7 @@ they change, which Android tells as a configuration change.
   (`isLanHost`), otherwise https; an untrusted certificate never falls back to http. The Home
   Assistant sign-in page loads plain http only from such a host.
 - `CheckedNetwork` keeps the network where the server last answered as itself, until the phone
-  restarts. Over plain http, only there does Sendspin, whose first frame is the token, keep its
-  server through a reconnect, and only there is Audiobookshelf reached (`Session.reachesHome`).
+  restarts. Sendspin, whose first frame is the token, joins only beside a connected control socket
+  and, over plain http, only there (`joinWaitsFor`); only there is Audiobookshelf reached
+  (`Session.reachesHome`). Under a VPN the socket outlives a change of the network beneath, so the
+  server is then asked again every 2 s until it answers.

@@ -75,7 +75,7 @@ fails quietly.
 | `GET /info` | none | `server_info` JSON, same fields as §2.2; check a typed address or a discovered one [live] |
 | `GET /ws` | `auth` command | The API socket |
 | `GET /imageproxy/<proxy_id>?size=&fmt=` | none | Artwork (§8) [live] |
-| `GET /sendspin` | first frame `{"type":"auth","token":…}` | Sendspin proxy for "This phone" (`webserver/sendspin_proxy.py:50-113`, close code 4001 on bad auth). Use the API socket's token: the server binds the Sendspin player to API sockets holding the same token, which is how the app sees events for its own private player (`webserver/controller.py:560-582`). As the token is the first frame, This phone reconnects by itself over plain http only on the network where the API socket last passed the `server_id` check; over TLS anywhere |
+| `GET /sendspin` | first frame `{"type":"auth","token":…}` | Sendspin proxy for "This phone" (`webserver/sendspin_proxy.py:50-113`, close code 4001 on bad auth). Use the API socket's token: the server binds the Sendspin player to API sockets holding the same token, which is how the app sees events for its own private player (`webserver/controller.py:560-582`). As the token is the first frame, This phone joins only while the API socket is connected and, over plain http, only on the network where that last passed the `server_id` check (`joinWaitsFor`) |
 | `GET /api-docs`, `/api-docs/commands.json` | none | Generated reference; `commands.json` is the machine-readable signature list |
 
 The port is 8095 by default. `POST /auth/login` and `POST /api` exist but the app does not
@@ -319,10 +319,12 @@ when the client says goodbye with `user_request`, which the module does whenever
 turns null (another speaker, the idle close, signing out), otherwise after aiosendspin's 180 s
 cleanup delay (`aiosendspin/server/client.py`, `CLIENT_CLEANUP_DELAY`). On the next join it
 registers the player again, after polling for the hello every 100 ms (`provider.py:1652-1755`),
-and restores the queue from its cache (`player_queues/controller.py:1356-1398`). So a command
-for This phone waits until its Sendspin client is connected and the server lists it again (an
-entry kept from before the idle close does not count: `SpeakerRepository.gone`), and a "Play on" move
-away from the phone keeps it connected until the transfer has read its queue.
+and restores the queue from its cache (`player_queues/controller.py:1356-1398`). 2.11.3 unregisters
+only a phone whose queue is empty ("Back after a disconnect" below), and a client that leaves while
+its first pairing still runs says no goodbye. So a command for This phone waits until its Sendspin
+client is connected and the server lists it again (an entry kept from before the idle close does not
+count: `SpeakerRepository.gone`), and a "Play on" move away from the phone keeps it connected until
+the transfer has read its queue.
 
 That cache is written only when the queue's "significant" state changes: `cache_significant`
 strips `elapsed_time`, `elapsed_time_last_updated` and `playback_speed`
@@ -351,11 +353,11 @@ place (`SpeakerRepository.rejoined`, `PendingSeek.Paused`): it shows there and a
 queue plays again or holds something else. A client-side fix that remembered places across runs
 (`Stand`, 2026.11.6, removed in 2026.11.9) took a chapter picked after the phone came back for the
 old save and sent the book back there.
-- **Back after a disconnect** [live, 2.10.9 and 2.11.0b7]. After This phone's Sendspin client leaves, the server keeps its player entry, marked unavailable. It registers the player again about 2 s after the client is back and refuses any command sent before then ("Player ... is not available"). A command for This phone waits until the server lists the player as available again (`joinedId`). 2.11.0b7 also sends a `player_updated` that calls the player available about a second after the server dropped it; only `player_added`, or a fresh `players/all`, means it is registered again (`SpeakerRepository.gone`).
+- **Back after a disconnect** [live, 2.10.9 and 2.11.0b7]. After This phone's Sendspin client leaves, the server keeps its player entry, marked unavailable. It registers the player again about 2 s after the client is back and refuses any command sent before then ("Player ... is not available"). A command for This phone waits until the server lists the player as available again (`joinedId`). 2.11.0b7 also sends a `player_updated` that calls the player available about a second after the server dropped it; only `player_added`, or a fresh `players/all`, means it is registered again (`SpeakerRepository.gone`). 2.11.3 keeps the entry of a phone whose queue holds something and tells of its return with a `player_updated` alone, never a `player_added` [live]. So an update that calls a dropped player available is checked with `players/get`, which calls it available only once it is (`SpeakerRepository.askIfBack`); a command that waits for the phone asks every second, in case the event was missed.
 - **Legacy clients** [src]. A Sendspin client may use the legacy unencrypted protocol through `/sendspin`: after the proxy's `auth`, a `client/hello` first frame with `player@v1` support. The sendspin provider accepts it while its `allow_legacy_clients` option is on, the default on 2.10 and 2.11 (`providers/sendspin/provider.py`, `CONF_ALLOW_LEGACY_CLIENTS`), and logs a "non-compliant client" warning. `scripts/test-server/fake_player.py` relies on this.
 - **Handshake** [src]. After the WebSocket opens, the client sends `{"type":"auth","token":<the API socket's token>,"client_id":<its player id>}` and waits up to 10 s for `{"type":"auth_ok"}` (`webserver/sendspin_proxy.py:125-173`, the same @2.10.8; module `transport/ProxyAuth.kt`).
 - **Player id** [src]. The phone's player id is the client's `client_id`: the base64url (no padding, 43 characters) X25519 public key the module keeps in its private prefs file `io.music_assistant.sendspin.keys` (`identity/SendspinIdentity.kt`). The server creates the player under that id (`providers/sendspin/provider.py:1309`), so a new key store makes the phone a new player.
-- **Silent pairing** [src]. `sendspin/pair_web_player` (`required_scope=Scope.PLAYERS_CONTROL`, `provider.py:1109`) pairs only a client the server takes for a built-in player: `device_info.product_name` "Web Browser", "Web Player", "Mobile Application" or "PWA", or manufacturer "Music Assistant" (`providers/sendspin/player.py:2077-2087`, same @2.10.8). The server marks this heuristic TODO, to be replaced by an explicit flag (`:2075-2076`). Such a player is private and hidden by default (`:2102-2108`). The module gives the approval 120 s (`SilentPairing.APPROVAL_TIMEOUT_MILLIS`) and stops after 5 refusals in a row (`ReconnectPolicy.MAX_CONSECUTIVE_REJECTIONS`) until its config is set again.
+- **Silent pairing** [src]. `sendspin/pair_web_player` (`required_scope=Scope.PLAYERS_CONTROL`, `provider.py:1109`) pairs only a client the server takes for a built-in player: `device_info.product_name` "Web Browser", "Web Player", "Mobile Application" or "PWA", or manufacturer "Music Assistant" (`providers/sendspin/player.py:2077-2087`, same @2.10.8). The server marks this heuristic TODO, to be replaced by an explicit flag (`:2075-2076`). Such a player is private and hidden by default (`:2102-2108`). The module gives the approval 120 s (`SilentPairing.APPROVAL_TIMEOUT_MILLIS`) and stops after 5 refusals in a row (`ReconnectPolicy.MAX_CONSECUTIVE_REJECTIONS`) until its config is set again. A failure of the phone's audio ends it as well, and its state then stays `Failed`, without a config too, until the next one: `PhoneSpeaker` sets it anew for the next command.
 - **Wire version** [src]. Sendspin's spec 1.0 wire arrived in 2.10.7 and is in every schema from 96; older 2.10 servers speak the legacy wire (`wireVersionFor`, after the official app's `sendspinWireFor`).
 
 ## 6. Queues

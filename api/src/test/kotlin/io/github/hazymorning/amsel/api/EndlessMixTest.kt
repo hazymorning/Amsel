@@ -40,7 +40,7 @@ class EndlessMixTest {
     }
 
     private fun FakeMaServer.sent(): List<String> =
-        received.map { it.getValue("command").jsonPrimitive.content }.filter { it != "auth" }
+        received.map { it.getValue("command").jsonPrimitive.content }.filter { it != "auth" && it != "time" }
 
     @Test fun `the mix is sampled, repeat goes off, then it replaces what plays`() = versions.forEach { v ->
         withMix(v, songs = 3) { api, server ->

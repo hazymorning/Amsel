@@ -125,6 +125,23 @@ class SessionTest {
         }
     }
 
+    @Test fun `a connection that outlives a change of network stays, and the server is checked there`() {
+        val network = FakePhoneNetwork()
+        withSession(network = network) { session, _, fake ->
+            session.restore()
+            session.setForeground(true)
+            withTimeout(5_000) { session.checkedHere.first { it } }
+            // Wi-Fi to mobile data beneath a VPN.
+            network.current.value = FakePhoneNetwork.CAFE
+            withTimeout(5_000) { session.checkedHere.first { !it } }
+            withTimeout(5_000) { session.checkedHere.first { it } }
+            assertTrue(session.client.state.value is ConnectionState.Connected)
+            // Its own connection and one for the check, which signs in nowhere.
+            assertEquals(2, fake.server.requestCount)
+            assertEquals(1, fake.received.count { it["command"]?.jsonPrimitive?.content == "auth" })
+        }
+    }
+
     @Test fun `plain http never goes home where another server answers`() =
         withSession(storedId = "ours") { session, _, fake ->
             session.restore()

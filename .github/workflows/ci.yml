@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [lint, tests, budgets, apk, 'live:2.10.9', 'live:2.11.0b7']
+        part: [lint, tests, budgets, apk, 'live:2.10.9', 'live:2.11.3']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

@@ -56,6 +56,13 @@
     <string name="updates_install">Update installieren</string>
     <string name="updates_at_start">Beim Start nach Updates suchen</string>
     <string name="updates_at_start_detail">Fragt GitHub einmal bei jedem Start, nie im Hintergrund</string>
+    <string name="report">Problem melden</string>
+    <string name="report_detail">Mit einem Protokoll der letzten Vorgänge</string>
+    <string name="report_question">Das Protokoll zeigt, was Amsel zuletzt getan hat: Verbindungen, Wiedergabe und Fehler. Dein Passwort und die Adresse deines Servers stehen nicht darin. Es geht nur dorthin, wohin du es schickst.</string>
+    <string name="report_share">Protokoll teilen</string>
+    <string name="report_save">Protokoll speichern</string>
+    <string name="report_saved">Protokoll gespeichert. Du kannst es auf GitHub an eine Meldung anhängen.</string>
+    <string name="report_not_saved">Das Protokoll konnte nicht gespeichert werden</string>
     <string name="settings_bar">Untere Leiste</string>
     <string name="bar_hint">In die Leiste passen bis zu fünf Einträge. Mit dem Schalter blendest du einen ein oder aus, mit dem Griff verschiebst du ihn. Die Startseite ist immer dabei.</string>
     <string name="settings_dock">Mini-Player</string>

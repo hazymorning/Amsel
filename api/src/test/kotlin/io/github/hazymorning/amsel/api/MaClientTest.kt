@@ -1,6 +1,8 @@
 package io.github.hazymorning.amsel.api
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,13 +34,14 @@ class MaClientTest {
         answering: JsonObject,
         sameNetwork: Boolean,
         first: List<JsonObject> = emptyList(),
+        answer: (command: String) -> List<JsonObject>? = { null },
         block: suspend (MaClient, FakeMaServer) -> Unit,
     ) = runBlocking {
         val fake = FakeMaServer(answering, first) { command, _ ->
-            if (command == "auth") listOf(FakeMaServer.recorded("2.11", "auth")) else emptyList()
+            answer(command) ?: if (command == "auth") listOf(FakeMaServer.recorded("2.11", "auth")) else emptyList()
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope) { sameNetwork }
+        val client = MaClient(OkHttpClient(), scope, PATIENCE) { sameNetwork }
         try {
             withTimeout(10_000) { block(client, fake) }
         } finally {
@@ -111,6 +114,62 @@ class MaClientTest {
         put("data", buildJsonObject {})
     }
 
+    /** Its first [silent] connections hear every command and answer nothing but the sign-in. */
+    private fun withDeadConnections(silent: Int, block: suspend (MaClient, FakeMaServer) -> Unit) {
+        val signIns = AtomicInteger()
+        val answer = { command: String ->
+            val heard = if (command == "auth") signIns.incrementAndGet() else signIns.get()
+            listOf(FakeMaServer.result(null)).takeIf { command != "auth" && heard > silent }
+        }
+        withClient(ours, sameNetwork = true, answer = answer) { client, fake ->
+            client.start(fake.address, "token", ourId)
+            client.state.first { it is ConnectionState.Connected }
+            block(client, fake)
+        }
+    }
+
+    private fun FakeMaServer.commands() = received.map { it.getValue("command").jsonPrimitive.content }
+
+    @Test fun `a connection that died unnoticed is replaced before a command is sent over it`() =
+        withDeadConnections(silent = 1) { client, fake ->
+            delay(PATIENCE)
+            client.call("players/cmd/play")
+            assertEquals(listOf("auth", "time", "auth", "players/cmd/play"), fake.commands())
+            assertEquals(2, fake.server.requestCount)
+        }
+
+    @Test fun `a quiet connection that still answers is kept`() = withDeadConnections(silent = 0) { client, fake ->
+        delay(PATIENCE)
+        client.call("players/cmd/play")
+        assertEquals(listOf("auth", "time", "players/cmd/play"), fake.commands())
+        assertEquals(1, fake.server.requestCount)
+    }
+
+    @Test fun `a check replaces a dead connection, however lately it was heard`() =
+        withDeadConnections(silent = 1) { client, fake ->
+            client.check()
+            while (fake.server.requestCount < 2) delay(20)
+            client.state.first { it is ConnectionState.Connected }
+        }
+
+    @Test fun `someone waiting for the server does not wait out the backoff`() {
+        val refusals = AtomicInteger(5)
+        val answer = { command: String ->
+            val refused = command == "auth" && refusals.getAndDecrement() > 0
+            if (refused) listOf(FakeMaServer.error(999, "Starting")) else listOf(FakeMaServer.result(null))
+        }
+        withClient(ours, sameNetwork = true, answer = answer) { client, fake ->
+            client.start(fake.address, "token", ourId)
+            // By itself the fifth try comes after 15 s, the sixth after 31 s.
+            while (fake.server.requestCount < 5) {
+                client.check()
+                delay(20)
+            }
+            client.call("players/cmd/play")
+            assertEquals(6, fake.server.requestCount)
+        }
+    }
+
     @Test fun `a user it cannot read still connects`() = runBlocking {
         // A user object a later server changed must not fail the connection.
         val oddUser = FakeMaServer.result(buildJsonObject { put("user", buildJsonObject { put("user_id", "u1") }) })
@@ -126,5 +185,9 @@ class MaClientTest {
             scope.cancel()
             fake.close()
         }
+    }
+
+    private companion object {
+        val PATIENCE = 1.seconds
     }
 }

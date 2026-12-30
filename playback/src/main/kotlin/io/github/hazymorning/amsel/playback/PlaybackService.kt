@@ -10,6 +10,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaException
 import java.io.IOException
@@ -49,6 +50,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        log.i { "Service starts" }
         graph.onServiceCreated()
         val first = graph.sessionTarget.value
         val built = buildSession(graph.playerFor(first))
@@ -155,10 +157,12 @@ class PlaybackService : MediaLibraryService() {
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val playing = isPlaybackOngoing && session?.player?.playsOrStarts == true
+        log.i { "Swiped away, playing: $playing" }
         if (!playing && !graph.phoneAudible.value) stopSelf()
     }
 
     override fun onDestroy() {
+        log.i { "Service stops" }
         scope.cancel()
         session?.run {
             player.removeListener(playingListener)
@@ -174,6 +178,7 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val SWAP_WAIT_MS = 5_000L
+        private val log = Logger.withTag("Playback")
 
         @Volatile
         var current: MediaLibrarySession? = null

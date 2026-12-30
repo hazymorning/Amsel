@@ -19,10 +19,12 @@
     <string name="privacy_github">Only when you look for updates, or at each start if you turned that on: Amsel asks for the newest version and downloads it if you choose. Nothing about you or your phone goes with it.</string>
     <string name="privacy_tracking">No tracking</string>
     <string name="privacy_tracking_detail">Amsel has no analytics, no advertising and no crash reports, and reads no advertising or device ID.</string>
+    <string name="privacy_log">The log</string>
+    <string name="privacy_log_detail">What Amsel did last: connections, playback and errors, with the phone’s model and Android version. Your password, your sign-ins and your server’s address are not in it. It stays on the phone until you send it with a report.</string>
     <string name="privacy_phone">On the phone</string>
-    <string name="privacy_phone_detail">The server’s address, your sign-ins (encrypted with a key in Android’s keystore), your settings, a copy of your library’s index and of the pages you opened, recent searches, bookmarks, the widgets’ buttons and what they show, artwork and your downloads. None of it goes into Android’s backups.</string>
+    <string name="privacy_phone_detail">The server’s address, your sign-ins (encrypted with a key in Android’s keystore), your settings, a copy of your library’s index and of the pages you opened, recent searches, bookmarks, the widgets’ buttons and what they show, artwork, your downloads and the log. None of it goes into Android’s backups.</string>
     <string name="privacy_sign_out">When you sign out</string>
-    <string name="privacy_sign_out_detail">Amsel deletes your sign-in, the library’s index, the pages it kept, recent searches, bookmarks, what the widgets showed, artwork, your downloads and your Audiobookshelf sign-in, and signs you out on the server while it is connected. Your settings, Home’s layout, the widgets’ buttons and the server’s address stay for the next time.</string>
+    <string name="privacy_sign_out_detail">Amsel deletes your sign-in, the library’s index, the pages it kept, recent searches, bookmarks, what the widgets showed, artwork, the log, your downloads and your Audiobookshelf sign-in, and signs you out on the server while it is connected. Your settings, Home’s layout, the widgets’ buttons and the server’s address stay for the next time.</string>
 
     <!-- Software by others, as NOTICE lists it, and its licence. -->
     <string name="licence_sendspin">Sendspin, from the Music Assistant app</string>

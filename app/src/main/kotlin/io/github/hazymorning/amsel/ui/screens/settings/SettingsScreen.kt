@@ -55,6 +55,8 @@ fun SettingsScreen(
     downloads: DownloadSettings,
     onAbsSignIn: AbsSignInAction,
     onAbsSignOut: () -> Unit,
+    onShareLog: () -> Unit,
+    onSaveLog: () -> Unit,
 ) {
     val title = stringResource(R.string.settings)
     val prefs = state.prefs
@@ -173,6 +175,15 @@ fun SettingsScreen(
                 }
                 row { shape ->
                     SettingRow(
+                        stringResource(R.string.report),
+                        shape,
+                        subtitle = stringResource(R.string.report_detail),
+                        onClick = { choosing = SettingsSheet.Report },
+                        glyph = R.drawable.ic_report,
+                    )
+                }
+                row { shape ->
+                    SettingRow(
                         stringResource(R.string.licences),
                         shape,
                         subtitle = stringResource(R.string.licences_detail),
@@ -201,6 +212,11 @@ fun SettingsScreen(
                     onWifiOnlyChange = { save { setDownloadOnWifi(it) } },
                     onAbsSignIn,
                     onAbsSignOut,
+                )
+
+                SettingsSheet.Report -> ReportSheetContent(
+                    onShare = { close(onShareLog) },
+                    onSave = { close(onSaveLog) },
                 )
 
                 SettingsSheet.SignOut -> SheetQuestion(
@@ -232,7 +248,7 @@ internal val BetweenGroups = Space.S8
 
 private val TitleToGroup = Space.S8
 
-private enum class SettingsSheet { VolumeLimit, Updates, Downloads, SignOut }
+private enum class SettingsSheet { VolumeLimit, Updates, Downloads, Report, SignOut }
 
 @Composable
 private fun limitLabel(level: Int): String =
@@ -243,7 +259,8 @@ private val LIMITS = listOf(0, 40, 50, 60, 70, 80)
 
 @Composable
 fun SettingsRoute(navigator: Navigator, asPlace: Boolean = false) {
-    val graph = LocalContext.current.graph
+    val context = LocalContext.current
+    val graph = context.graph
     val actions = LocalAppActions.current
     val viewModel = rememberSettingsViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -264,5 +281,7 @@ fun SettingsRoute(navigator: Navigator, asPlace: Boolean = false) {
         downloads = DownloadSettings(account, used, state.prefs.downloadOnWifi, state.prefs.lastAbsAccount()),
         onAbsSignIn = graph.downloading::signIn,
         onAbsSignOut = graph.downloading::signOut,
+        onShareLog = { graph.report.share(context) },
+        onSaveLog = rememberSaveLog(),
     )
 }

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.Player
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.QueueState
@@ -39,7 +40,6 @@ class DataPlaybackGraph(
     private val data: DataGraph,
     okHttp: OkHttpClient,
     versionName: String,
-    debug: Boolean,
     private val scope: CoroutineScope,
     override val artwork: BitmapLoader,
     private val heartShown: () -> StateFlow<Boolean?>,
@@ -52,10 +52,13 @@ class DataPlaybackGraph(
 
     private val _failures =
         MutableSharedFlow<CommandFailure>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val onFailed: (CommandFailure) -> Unit = { _failures.tryEmit(it) }
+    private val onFailed: (CommandFailure) -> Unit = { failure ->
+        Logger.withTag("Playback").w(failure.error) { if (failure.play) "A play failed" else "A command failed" }
+        _failures.tryEmit(failure)
+    }
     override val failures: SharedFlow<CommandFailure> = _failures.asSharedFlow()
 
-    val phone = PhoneSpeaker(context, data, okHttp, versionName, debug, scope, onFailed)
+    val phone = PhoneSpeaker(context, data, okHttp, versionName, scope, onFailed)
     val local = LocalPlayback(context, data.downloads, data.abs, data.network.current, scope, ::playOnPhone)
 
     private val seekDispatcher = SeekDispatcher(api, wake, data.speakers, phone, scope, elapsedRealtime, onFailed)

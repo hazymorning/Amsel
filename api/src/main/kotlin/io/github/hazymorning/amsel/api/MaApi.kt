@@ -4,6 +4,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -22,7 +23,7 @@ public class MaApi(internal val client: MaClient) {
     public suspend fun revokeToken(token: String): Unit = revokeToken(send, token)
 
     public suspend fun logout(timeout: Duration) {
-        client.call("auth/logout", timeout = timeout)
+        withTimeoutOrNull(timeout) { client.call("auth/logout") }
     }
 
     public suspend fun schema(): Int = client.server().schemaVersion
@@ -30,6 +31,10 @@ public class MaApi(internal val client: MaClient) {
     // Transport goes through players/cmd/*, which also covers external sources.
 
     public suspend fun players(): List<Player> = list("players/all", Player.serializer())
+
+    /** Null for a player the server does not know, or no longer. */
+    public suspend fun player(playerId: String): Player? =
+        client.call("players/get") { put("player_id", playerId) }.decodeOrNull(Player.serializer())
 
     public suspend fun play(playerId: String): Unit = playerCmd("play", playerId, PLAY_TIMEOUT)
 

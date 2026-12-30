@@ -34,9 +34,5 @@ fun failureText(error: MaException, play: Boolean = false): Int = when {
     else -> R.string.error_generic
 }
 
-/**
- * [stopped]: only a new connection changes that. [refused]: the server turned it away (unpaired, not authorized, an
- * incompatible protocol).
- */
-class PhoneNotReadyException(val refused: Boolean = false, val stopped: Boolean = refused) :
-    MaException("This phone has not joined the server")
+/** [refused]: the server turned it away (unpaired, not authorized, an incompatible protocol). */
+class PhoneNotReadyException(val refused: Boolean = false) : MaException("This phone has not joined the server")

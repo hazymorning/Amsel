@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.app.MessageController
 
@@ -19,6 +20,7 @@ fun ShowMessages(messages: MessageController, host: SnackbarHostState) {
     val message = pending.firstOrNull() ?: return
     LaunchedEffect(message, host) {
         val text = message.arg?.let { resources.getString(message.text, it) } ?: resources.getString(message.text)
+        Logger.withTag("App").i { "Says ${resources.getResourceEntryName(message.text)}" }
         val action = message.action
         val result = host.showSnackbar(
             text,

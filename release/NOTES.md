@@ -1,8 +1,14 @@
-# Ruffled feathers
+# Contact call
+
+## New
+
+- If something goes wrong, Report a problem in Settings gives you a log to send along.
+
+## Better
+
+- After a gap in mobile coverage, Amsel is back within seconds.
+- Music on the phone uses less data and stops less often once you leave your Wi-Fi.
 
 ## Fixed
 
-- Downloaded books and episodes play on after a pause and keep your place.
-- Music you bring to the phone or start in the car now plays, even with a downloaded book paused there.
-- Amsel no longer crashes when the phone's storage is full.
-- Downloads you remove stay removed.
+- Music on the phone now starts reliably, also on the road through a VPN.

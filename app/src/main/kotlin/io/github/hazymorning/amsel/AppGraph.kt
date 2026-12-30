@@ -17,6 +17,7 @@ import io.github.hazymorning.amsel.app.FavoritesRepository
 import io.github.hazymorning.amsel.app.GroupVolumeController
 import io.github.hazymorning.amsel.app.HintController
 import io.github.hazymorning.amsel.app.ItemActionController
+import io.github.hazymorning.amsel.app.LogStore
 import io.github.hazymorning.amsel.app.MessageController
 import io.github.hazymorning.amsel.app.OfferController
 import io.github.hazymorning.amsel.app.PlayOnController
@@ -25,6 +26,7 @@ import io.github.hazymorning.amsel.app.PlaybackState
 import io.github.hazymorning.amsel.app.PlaylistEditor
 import io.github.hazymorning.amsel.app.QueueDjController
 import io.github.hazymorning.amsel.app.RecentSearchStore
+import io.github.hazymorning.amsel.app.ReportController
 import io.github.hazymorning.amsel.app.SleepTimerController
 import io.github.hazymorning.amsel.app.SpeakerGroupController
 import io.github.hazymorning.amsel.app.TipController
@@ -88,9 +90,11 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
     }
 
     fun start() {
+        log.start(scope, BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { data.sync.ended.collect { forgetSession() } }
         data.start()
         PlaybackGraph.instance = playbackGraph
+        scope.launch { report.noteLastRun() }
         scope.launch { widgets.follow() }
         scope.launch {
             data.prefs.prefs.map { ThemeMode.of(it?.theme) }.distinctUntilChanged().collect { widgets.restyle() }
@@ -123,7 +127,6 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             data,
             http,
             BuildConfig.VERSION_NAME,
-            BuildConfig.DEBUG,
             scope,
             ArtworkLoader(app, imageLoader, scope),
             heartShown = { playing.heart },
@@ -131,6 +134,10 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             nameOf = { playing.nameOf(it) },
         )
     }
+
+    private val log: LogStore by lazy { LogStore(app.filesDir.resolve(LOG_FOLDER)) }
+
+    val report: ReportController by lazy { ReportController(app, data, playbackGraph.phone, log, messages, scope) }
 
     val messages: MessageController by lazy { MessageController(data.session.foreground) }
 
@@ -273,6 +280,8 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
 
     val imageLoader: ImageLoader by lazy { artworkImageLoader(app, http) }
 }
+
+private const val LOG_FOLDER = "log"
 
 private const val UPDATE_FOLDER = "update"
 

@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 if [[ $# -eq 0 ]]; then
-  set -- lint tests budgets apk live:2.10.9 live:2.11.0b7
+  set -- lint tests budgets apk live:2.10.9 live:2.11.3
 fi
 
 failed=()

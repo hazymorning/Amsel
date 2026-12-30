@@ -15,10 +15,12 @@
     <string name="privacy_github">Nur wenn du nach Updates suchst oder das bei jedem Start eingeschaltet hast: Amsel fragt nach der neuesten Version und lädt sie, wenn du willst. Nichts über dich oder dein Handy geht mit.</string>
     <string name="privacy_tracking">Kein Tracking</string>
     <string name="privacy_tracking_detail">Amsel hat keine Analyse, keine Werbung und keine Absturzberichte und liest keine Werbe- oder Geräte-ID.</string>
+    <string name="privacy_log">Das Protokoll</string>
+    <string name="privacy_log_detail">Was Amsel zuletzt getan hat: Verbindungen, Wiedergabe und Fehler, dazu das Modell des Handys und die Android-Version. Dein Passwort, deine Anmeldungen und die Adresse deines Servers stehen nicht darin. Es bleibt auf dem Handy, bis du es mit einer Meldung verschickst.</string>
     <string name="privacy_phone">Auf dem Handy</string>
-    <string name="privacy_phone_detail">Die Adresse des Servers, deine Anmeldungen (verschlüsselt mit einem Schlüssel im Android-Schlüsselspeicher), deine Einstellungen, eine Kopie des Verzeichnisses deiner Bibliothek und der Seiten, die du geöffnet hast, zuletzt Gesuchtes, Lesezeichen, die Tasten der Widgets und was sie zeigen, Cover und deine Downloads. Nichts davon kommt in die Backups von Android.</string>
+    <string name="privacy_phone_detail">Die Adresse des Servers, deine Anmeldungen (verschlüsselt mit einem Schlüssel im Android-Schlüsselspeicher), deine Einstellungen, eine Kopie des Verzeichnisses deiner Bibliothek und der Seiten, die du geöffnet hast, zuletzt Gesuchtes, Lesezeichen, die Tasten der Widgets und was sie zeigen, Cover, deine Downloads und das Protokoll. Nichts davon kommt in die Backups von Android.</string>
     <string name="privacy_sign_out">Beim Abmelden</string>
-    <string name="privacy_sign_out_detail">Amsel löscht deine Anmeldung, das Verzeichnis der Bibliothek, die gemerkten Seiten, zuletzt Gesuchtes, Lesezeichen, was die Widgets zeigten, Cover, deine Downloads und deine Anmeldung bei Audiobookshelf und meldet dich beim Server ab, solange er verbunden ist. Deine Einstellungen, das Layout der Startseite, die Tasten der Widgets und die Adresse des Servers bleiben fürs nächste Mal.</string>
+    <string name="privacy_sign_out_detail">Amsel löscht deine Anmeldung, das Verzeichnis der Bibliothek, die gemerkten Seiten, zuletzt Gesuchtes, Lesezeichen, was die Widgets zeigten, Cover, das Protokoll, deine Downloads und deine Anmeldung bei Audiobookshelf und meldet dich beim Server ab, solange er verbunden ist. Deine Einstellungen, das Layout der Startseite, die Tasten der Widgets und die Adresse des Servers bleiben fürs nächste Mal.</string>
 
     <string name="licence_sendspin">Sendspin, aus der Music-Assistant-App</string>
     <string name="licence_commissioner">Commissioner, die Schrift</string>
