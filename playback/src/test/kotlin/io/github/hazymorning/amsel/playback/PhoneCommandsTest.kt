@@ -4,6 +4,7 @@ import android.os.Looper
 import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.Player
+import io.github.hazymorning.amsel.api.ServerAddress
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.music_assistant.sendspin.api.AudioPhase
 import io.music_assistant.sendspin.api.AudioStatus
@@ -146,8 +147,6 @@ class PhoneCommandsTest {
         val error = runCatching { joinedId(failed, emptyMap(), gone = emptySet()) }
             .exceptionOrNull() as PhoneNotReadyException
         assertEquals(R.string.error_phone_not_ready, failureText(error))
-        // It too waits for a new connection, which Retry makes.
-        assertTrue(error.stopped)
     }
 
     @Test fun aPhoneThatDoesNotJoinIsReported() {
@@ -181,26 +180,28 @@ class PhoneCommandsTest {
     @Test fun sendspinKeepsItsServerWhileTheControlSocketReconnects() {
         val server = ServerInfo("s1", "2.11.0", 99)
         val connected = ConnectionState.Connected(server, null)
-        assertEquals(server, sendspinServer(wanted = true, connected, last = null, retriesSafe = true))
-        // A Wi-Fi blip, a missed ping or a token rotation: Sendspin reconnects by itself.
-        assertEquals(server, sendspinServer(true, ConnectionState.Connecting, last = server, retriesSafe = true))
-        assertEquals(server, sendspinServer(true, ConnectionState.Offline, last = server, retriesSafe = true))
+        assertEquals(server, sendspinServer(wanted = true, connected, last = null))
+        // A Wi-Fi blip, a missed ping, a token rotation: the audio already here plays on.
+        assertEquals(server, sendspinServer(true, ConnectionState.Connecting, last = server))
+        assertEquals(server, sendspinServer(true, ConnectionState.Offline, last = server))
         // The idle close, signing out, or another speaker picked: stop.
-        assertNull(sendspinServer(true, ConnectionState.Idle, last = server, retriesSafe = true))
-        assertNull(sendspinServer(true, ConnectionState.SignedOut, last = server, retriesSafe = true))
-        assertNull(sendspinServer(false, connected, last = server, retriesSafe = true))
+        assertNull(sendspinServer(true, ConnectionState.Idle, last = server))
+        assertNull(sendspinServer(true, ConnectionState.SignedOut, last = server))
+        assertNull(sendspinServer(false, connected, last = server))
         // Never connected yet: no server to keep.
-        assertNull(sendspinServer(true, ConnectionState.Connecting, last = null, retriesSafe = true))
+        assertNull(sendspinServer(true, ConnectionState.Connecting, last = null))
     }
 
-    @Test fun sendspinWaitsForTheControlSocketWhereItsRetriesAreNotSafe() {
-        val server = ServerInfo("s1", "2.11.0", 99)
+    @Test fun thePhoneJoinsOnlyBesideTheControlSocketAndWhereItsTokenIsSafe() {
+        val connected = ConnectionState.Connected(ServerInfo("s1", "2.11.0", 99), null)
+        val http = ServerAddress.parse("http://192.168.178.20:8095")
+        val https = ServerAddress.parse("https://music.example.org")
+        assertNull(joinWaitsFor(online = true, connected, http, here = true))
+        assertEquals("a network", joinWaitsFor(online = false, connected, http, here = true))
+        assertEquals("the connection", joinWaitsFor(online = true, ConnectionState.Connecting, http, here = true))
         // Plain http off the network where the server answered: the token would go to whoever answers there.
-        assertNull(sendspinServer(true, ConnectionState.Offline, last = server, retriesSafe = false))
-        assertNull(sendspinServer(true, ConnectionState.Connecting, last = server, retriesSafe = false))
-        // A socket that connected there checked the server first; one still up from before goes on.
-        val connected = ConnectionState.Connected(server, null)
-        assertEquals(server, sendspinServer(true, connected, last = null, retriesSafe = false))
+        assertEquals("the server's check on this network", joinWaitsFor(online = true, connected, http, here = false))
+        assertNull(joinWaitsFor(online = true, connected, https, here = false))
     }
 
     @Test fun theLocksFollowTheAudioNotTheConnection() {

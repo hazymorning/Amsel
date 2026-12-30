@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.data
 
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.MaClient
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,8 @@ internal class SocketController(
 
     @Synchronized
     fun set(use: Use, on: Boolean) {
-        if (on) uses += use else uses -= use
+        val changed = if (on) uses.add(use) else uses.remove(use)
+        if (changed) log.i { "Kept open for ${uses.joinToString().ifEmpty { "nothing" }}" }
         reconcile()
     }
 
@@ -55,6 +57,7 @@ internal class SocketController(
     fun wake() {
         if (session.value == null) return
         startIfIdle()
+        client.check(always = false)
         if (!active) scheduleIdleClose()
     }
 
@@ -71,6 +74,7 @@ internal class SocketController(
 
     @Synchronized
     fun tryAgain() {
+        if (client.state.value is ConnectionState.Connected) return client.check()
         if (client.state.value != ConnectionState.Idle || uses.isNotEmpty()) reconnect()
     }
 
@@ -102,7 +106,12 @@ internal class SocketController(
     @Synchronized
     private fun close(job: Job?) {
         if (idleJob != job || active) return
+        log.i { "Closed, as nothing needs it" }
         client.stop()
         idleJob = null
+    }
+
+    private companion object {
+        val log = Logger.withTag("Connection")
     }
 }

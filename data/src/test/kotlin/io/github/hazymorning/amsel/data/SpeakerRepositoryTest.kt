@@ -1,12 +1,15 @@
 package io.github.hazymorning.amsel.data
 
+import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.PlayerMedia
 import io.github.hazymorning.amsel.api.fixture
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -81,10 +84,10 @@ class SpeakerRepositoryTest {
             speakers.markGone(id)
             assertTrue(speakers.players.value.containsKey(id))
             assertEquals(setOf(id), speakers.gone.value)
-            // An update is not a re-join (docs/API-NOTES.md, "This phone (Sendspin)")...
+            // An update alone is not a re-join (docs/API-NOTES.md, "This phone (Sendspin)")...
             speakers.onEvent(listed)
             assertEquals(setOf(id), speakers.gone.value)
-            // ...the server adds it again once it has re-joined.
+            // ...the server adding it again is.
             speakers.onEvent(MaEvent("player_added", id, listed.data))
             assertEquals(emptySet<String>(), speakers.gone.value)
             // A reload is the server's own list.
@@ -92,6 +95,48 @@ class SpeakerRepositoryTest {
             speakers.refresh()
             assertEquals(emptySet<String>(), speakers.gone.value)
         }
+
+    @Test fun `a return told by an update alone counts once the server itself says so`() {
+        val listed = event("2.11", "event_player_updated")
+        val id = listed.objectId!!
+        var back = false
+        val asked = { command: String, _: JsonObject? ->
+            val player = JsonObject(listed.data!!.jsonObject + ("available" to JsonPrimitive(back)))
+            if (command == "players/get") listOf(FakeMaServer.result(player)) else null
+        }
+        withRecordedServer(overrides = asked) { api, _ ->
+            val speakers = SpeakerRepository(api, { now }, this)
+            speakers.onEvent(listed)
+            speakers.markGone(id)
+            speakers.askIfBack(id)
+            assertEquals(setOf(id), speakers.gone.value)
+            back = true
+            speakers.onEvent(listed)
+            withTimeout(5_000) { speakers.gone.first { it.isEmpty() } }
+        }
+    }
+
+    @Test fun `a player that left again while the server was asked is still gone`() {
+        val listed = event("2.11", "event_player_updated")
+        val id = listed.objectId!!
+        val unavailable = JsonObject(listed.data!!.jsonObject + ("available" to JsonPrimitive(false)))
+        lateinit var speakers: SpeakerRepository
+        val leavesMeanwhile = { command: String, _: JsonObject? ->
+            if (command == "players/get") {
+                speakers.onEvent(MaEvent("player_updated", id, unavailable))
+                listOf(FakeMaServer.result(listed.data))
+            } else {
+                null
+            }
+        }
+        withRecordedServer(overrides = leavesMeanwhile) { api, _ ->
+            speakers = SpeakerRepository(api, { now }, this)
+            speakers.onEvent(listed)
+            speakers.markGone(id)
+            speakers.askIfBack(id)
+            assertEquals(setOf(id), speakers.gone.value)
+        }
+    }
 
     @Test fun `a queue playing an Audiobookshelf episode stays on screen`() = withRecordedServer { api, _ ->
         val speakers = SpeakerRepository(api, { now }, TestScope())

@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.data.downloads
 
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.AUDIOBOOKSHELF
 import io.github.hazymorning.amsel.api.MediaItem
 import io.github.hazymorning.amsel.api.MediaType
@@ -145,11 +146,16 @@ class DownloadRepository(
             awaitNetwork(uri)
             val reason = try {
                 return download(uri)
-            } catch (e: AbsException) {
-                e.reason
             } catch (e: IOException) {
-                // A connection cut mid-file, which the retry resumes, or a full phone.
-                if (network.online.value) null else AbsException.Reason.Unreachable
+                log.w(e) { "A download stopped, attempt $attempt" }
+                when {
+                    e is AbsException -> e.reason
+
+                    // A connection cut mid-file, which the retry resumes, or a full phone.
+                    network.online.value -> null
+
+                    else -> AbsException.Reason.Unreachable
+                }
             }
             if (reason !in PASSING || attempt == RETRIES) return show(uri, DownloadState.Failed(reason))
             delay(RETRY_MS shl attempt++)
@@ -219,6 +225,7 @@ class DownloadRepository(
     }
 
     private companion object {
+        val log = Logger.withTag("Downloads")
         const val RETRIES = 6
         const val RETRY_MS = 2_000L
         const val SHOW_EVERY = 512L * 1024

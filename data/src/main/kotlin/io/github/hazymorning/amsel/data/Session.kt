@@ -103,6 +103,10 @@ class Session(
     init {
         scope.launch { client.state.collect(::follow) }
         scope.launch { network.current.drop(1).filterNotNull().collect { tryAgain() } }
+        val overPlainHttp = combine(client.state, stored) { state, session ->
+            state is ConnectionState.Connected && session?.address?.baseUrl?.isHttps == false
+        }
+        scope.launch { checked.recheckWhile(overPlainHttp) { reachesHome() } }
     }
 
     private suspend fun follow(state: ConnectionState) {
@@ -155,6 +159,7 @@ class Session(
     fun setForeground(value: Boolean) {
         _foreground.value = value
         socket.set(Use.InFront, value)
+        if (value) tryAgain()
     }
 
     /** The session's speaker plays or is about to, as the server reports. */
@@ -186,7 +191,10 @@ class Session(
 
     fun reconnect() = socket.reconnect()
 
-    /** On screen-on or a new network: reconnects a socket that waits out its backoff, or that something would keep. */
+    /**
+     * On screen-on, in front again or on a new network: reconnects a socket that waits out its backoff, that something
+     * would keep, or that no longer answers.
+     */
     fun tryAgain() = socket.tryAgain()
 
     /**

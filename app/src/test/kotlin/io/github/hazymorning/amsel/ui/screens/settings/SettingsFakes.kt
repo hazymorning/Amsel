@@ -9,6 +9,8 @@ internal fun TestSettings(
     onBack: (() -> Unit)? = {},
     save: SaveSetting = {},
     onSignOut: () -> Unit = {},
+    onShareLog: () -> Unit = {},
+    onSaveLog: () -> Unit = {},
 ) = SettingsScreen(
     state,
     onBack,
@@ -23,4 +25,6 @@ internal fun TestSettings(
     downloads = DownloadSettings(),
     onAbsSignIn = { _, _, _ -> null },
     onAbsSignOut = {},
+    onShareLog = onShareLog,
+    onSaveLog = onSaveLog,
 )

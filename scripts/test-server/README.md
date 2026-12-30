@@ -32,19 +32,20 @@ the images the fixtures were recorded from (`latest` and `beta` pointed at the s
 | `2.11` | `2.11.0b7` (= `beta`) | `sha256:db852af728e33ed69216800e58f455f1977ca759847e6a203086523382319be9` | `2.11.0b7` | 99 | 28 |
 
 Use the exact tags, never `latest`/`beta`, in CI so a release cannot change the server under a
-passing build. When 2.11 goes stable, re-record `2.11` from the stable tag.
+passing build. The live tests run against the stable `2.11.3`: its answers differ from those
+recorded from `2.11.0b7` only by new fields and by durations with decimals.
 
 ## For humans
 
 ```sh
 cd scripts/test-server
-./start.sh 2.11.0b7                       # prints http://localhost:8095
+./start.sh 2.11.3                         # prints http://localhost:8095
 export MA_TOKEN="$(python3 setup.py)"
 python3 fake_player.py --name Kitchen &   # optional: a speaker to play on
 python3 fake_player.py --name "Living Room" &
 # web UI: http://localhost:8095, sign in as amsel / amsel-test-pw
 # API reference of this exact server: http://localhost:8095/api-docs
-./stop.sh 2.11.0b7
+./stop.sh 2.11.3
 ```
 
 An Android emulator reaches the host's port 8095 at `http://10.0.2.2:8095`. Run two versions
@@ -56,7 +57,7 @@ The `live:` jobs in `.github/workflows/ci.yml` run `live.sh`: the server, three 
 named `Live…`.
 
 The image is about 3.2 GB unpacked (756 MB to 775 MB compressed), so pulling it is the slow part; the
-server itself is ready about 20 s after `docker run`. One job each for `2.10.9` and `2.11.0b7`
+server itself is ready about 20 s after `docker run`. One job each for `2.10.9` and `2.11.3`
 covers both supported versions.
 
 Unit tests should not need Docker: they read the recorded fixtures.
@@ -83,7 +84,7 @@ Unit tests should not need Docker: they read the recorded fixtures.
   `user_id`, player ids such as `up35c29dbb`, `queue_item_id`, image `proxy_id`), timestamps
   and the container address in URLs (`http://172.17.0.4:8095`) change on every recording.
 
-Re-record after a server update with `./record.sh 2.10.9 2.10` and `./record.sh 2.11.0b7 2.11`,
+Re-record after a server update with `./record.sh 2.10.9 2.10` and `./record.sh 2.11.3 2.11`,
 then review the diff: it is the list of API changes. Audiobooks, podcasts, similar items, the DJ and
 the endless mix were recorded by hand from servers that have them; `record.sh` leaves those files alone.
 

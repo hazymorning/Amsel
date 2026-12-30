@@ -24,6 +24,10 @@
    a pull request then downloads next to nothing and builds and tests again only what it changed. A
    failure there fails nothing.
 
+A log someone sends (Settings, Report a problem) names the version, and an error in it the code as it
+is written. For the lines, check out that version's tag, run `./gradlew :app:assembleRelease` and
+`retrace app/build/outputs/mapping/release/mapping.txt <log>` (`cmdline-tools` of the Android SDK).
+
 Amsel's source is public here, under the GNU General Public License, version 3 (`LICENSE`); the
 app's update check and Obtainium read the releases.
 

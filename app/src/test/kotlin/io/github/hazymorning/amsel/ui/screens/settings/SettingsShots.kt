@@ -50,6 +50,11 @@ class SettingsShots : ScreenshotTest() {
             DownloadsSheetContent(DownloadSettings(), onWifiOnlyChange = {}, onSignIn = onSignIn, onSignOut = {})
         }
     }
+
+    @Test fun report() = snapScreen("report", listOf(ShotVariant.Light, ShotVariant.Dark)) {
+        Settings()
+        AmselSheet(onDismiss = {}) { ReportSheetContent(onShare = {}, onSave = {}) }
+    }
 }
 
 @Composable

@@ -1,0 +1,15 @@
+name: Problem
+description: Something in Amsel does not work as it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and roughly when it happened.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: In Amsel, open Settings, Report a problem, Save log, soon after it happened. Then add the file here.

@@ -1,16 +1,17 @@
 package io.github.hazymorning.amsel.playback
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.os.HandlerThread
 import androidx.annotation.OptIn
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.WakeLockManager
 import androidx.media3.common.util.WifiLockManager
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.failureOf
+import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.data.DataGraph
 import io.music_assistant.sendspin.api.LocalPlayerConfig
 import io.music_assistant.sendspin.api.PlayerEvent
@@ -19,15 +20,20 @@ import io.music_assistant.sendspin.api.SendspinPlayer
 import io.music_assistant.sendspin.api.StopCause
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -41,7 +47,6 @@ class PhoneSpeaker(
     private val data: DataGraph,
     okHttp: OkHttpClient,
     private val versionName: String,
-    debug: Boolean,
     appScope: CoroutineScope,
     private val onFailed: (CommandFailure) -> Unit,
 ) : LocalOutput {
@@ -51,6 +56,7 @@ class PhoneSpeaker(
     private val wanted = MutableStateFlow(false)
 
     private val keptBy = MutableStateFlow(0)
+    private val restarting = MutableStateFlow(false)
 
     private val sendspin = MutableStateFlow<PlayerState>(PlayerState.Disabled)
 
@@ -67,10 +73,16 @@ class PhoneSpeaker(
 
     val audible: StateFlow<Boolean> = _audible.asStateFlow()
 
-    /** Over TLS the token reaches only the server; over plain http, only on the network checked last. */
-    private val retriesSafe = combine(data.session.address, data.session.checkedHere) { address, here ->
-        here || address?.baseUrl?.isHttps == true
-    }
+    private val joinWaitsFor = combine(
+        data.network.online,
+        data.session.client.state,
+        data.session.address,
+        data.session.checkedHere,
+        ::joinWaitsFor,
+    ).distinctUntilChanged()
+        .onEach { log.i { if (it == null) "May join" else "A join waits for $it" } }
+        .stateIn(scope, SharingStarted.Eagerly, "the start")
+    private val mayJoin = joinWaitsFor.map { it == null }.stateIn(scope, SharingStarted.Eagerly, false)
 
     /** The server drops the phone's queue when it leaves, so it stays connected while that queue holds music. */
     private val hasMusic = combine(_playerId, data.speakers.players, data.speakers.gone) { id, players, gone ->
@@ -79,7 +91,7 @@ class PhoneSpeaker(
 
     private val player: SendspinPlayer by lazy {
         val pair: suspend (String) -> Unit = { token -> data.session.api.pairWebPlayer(token) }
-        sendspinPlayer(app, okHttp, config, pair, versionName, debug, scope)
+        sendspinPlayer(app, okHttp, config, mayJoin, pair, versionName, scope)
     }
 
     init {
@@ -91,21 +103,23 @@ class PhoneSpeaker(
             }
         }
         scope.launch {
-            combine(
-                wanted,
-                keptBy,
-                hasMusic,
-                data.session.client.state,
-                retriesSafe,
-            ) { want, kept, music, connection, safe ->
-                Triple(want || kept > 0 || music, connection, safe)
-            }.runningFold(null as ServerInfo?) { last, (want, connection, safe) ->
-                sendspinServer(want, connection, last, safe)
+            val server = combine(wanted, keptBy, hasMusic, data.session.client.state) { want, kept, music, connection ->
+                (want || kept > 0 || music) to connection
+            }.runningFold(null as ServerInfo?) { last, (want, connection) -> sendspinServer(want, connection, last) }
+            combine(server, data.network.metered, restarting) { from, metered, off ->
+                from?.takeUnless { off }?.let { configFor(it, metered) }
             }
                 // An equal config leaves Sendspin's own connection alone when the control socket reconnects.
-                .map { server -> server?.let(::configFor) }
                 .distinctUntilChanged()
-                .collect { config.value = it }
+                .collectLatest { next ->
+                    // Another codec is a short gap in the music: not for a Wi-Fi that comes and goes.
+                    val sameButCodec = next?.copy(codecPreference = config.value?.codecPreference.orEmpty())
+                    if (sendspin.value is PlayerState.Connected && sameButCodec == config.value) delay(SETTLE_MS)
+                    if (next != config.value) {
+                        log.i { if (next == null) "Leaves" else "Joins, ${next.codecPreference.first()} first" }
+                    }
+                    config.value = next
+                }
         }
     }
 
@@ -129,29 +143,51 @@ class PhoneSpeaker(
 
     override suspend fun awaitConnected(): String {
         data.session.wake()
-        return withTimeoutOrNull(CONNECT_WAIT_MS) {
-            combine(sendspin, data.speakers.players, data.speakers.gone, ::joinedId)
-                .filterNotNull()
-                .first()
-        } ?: throw PhoneNotReadyException()
-    }
-
-    /** A Retry after the server turned this phone away has to join it anew first. */
-    fun retryAfter(error: Exception, retry: () -> Unit): () -> Unit {
-        if ((error as? PhoneNotReadyException)?.stopped != true) return retry
-        return {
-            scope.launch {
-                reconnect()
-                retry()
-            }
+        data.session.client.server()
+        val refused = refusal(sendspin.value)
+        return withTimeoutOrNull(JOIN_WAIT_MS) {
+            // The server may have turned the phone away only because the connection was failing.
+            if (refused != null) restart()
+            val asking = launch { askForPhone() }
+            combine(sendspin, data.speakers.players, data.speakers.gone, ::joinedId).filterNotNull().first()
+                .also { asking.cancel() }
+        } ?: run {
+            log.w { "Not ready: $description" }
+            throw refused ?: PhoneNotReadyException()
         }
     }
 
-    private suspend fun reconnect() {
-        val current = config.value ?: return
-        config.value = null
-        sendspin.first { it is PlayerState.Disabled }
-        config.value = current
+    /** For the log: what a play on this phone waits for. */
+    val description: String
+        get() {
+            val listed = data.speakers.players.value[id]
+            val server = when {
+                listed == null -> "not listed"
+                id in data.speakers.gone.value -> "gone"
+                else -> if (listed.available) "available" else "unavailable"
+            }
+            val waits = joinWaitsFor.value?.let { "a join waits for $it" }
+            return listOfNotNull("Sendspin ${nameOf(sendspin.value)}", waits, server).joinToString()
+        }
+
+    // The event that lists it can be missing: the server itself says whether it has the phone.
+    private suspend fun askForPhone() {
+        while (true) {
+            delay(ASK_AGAIN_MS)
+            val id = (sendspin.value as? PlayerState.Connected)?.playerId ?: continue
+            orNullOnFailure { data.speakers.askIfBack(id) }
+        }
+    }
+
+    private suspend fun restart() {
+        restarting.value = true
+        try {
+            // A client whose audio failed has ended already: it reports nothing until it starts again.
+            withTimeoutOrNull(END_WAIT_MS) { sendspin.first { it !is PlayerState.Failed } }
+        } finally {
+            restarting.value = false
+        }
+        sendspin.first { it !is PlayerState.Failed }
     }
 
     override val id: String? get() = _playerId.value
@@ -167,6 +203,7 @@ class PhoneSpeaker(
         started = true
         scope.launch {
             player.state.collect { state ->
+                if (nameOf(state) != nameOf(sendspin.value)) log.i { "Sendspin ${nameOf(state)}" }
                 if (state is PlayerState.Connected && _playerId.value != state.playerId) {
                     _playerId.value = state.playerId
                     data.prefs.setPhonePlayerId(state.playerId)
@@ -181,6 +218,8 @@ class PhoneSpeaker(
                     was != null && state !is PlayerState.Connected -> data.speakers.left(was)
                     was == null && state is PlayerState.Connected -> data.speakers.rejoined(state.playerId)
                 }
+                // Its pings notice a dead link first.
+                if (was != null && state is PlayerState.Reconnecting) data.session.tryAgain()
                 sendspin.value = state
                 // Turned off on purpose, the client says goodbye and the server drops the phone at once; after the idle
                 // close no event reports that.
@@ -233,13 +272,16 @@ class PhoneSpeaker(
         onFailed(CommandFailure(id, error) { scope.launch { tell(id, command) } })
     }
 
-    private fun configFor(server: ServerInfo): LocalPlayerConfig? {
+    private fun configFor(server: ServerInfo, metered: Boolean): LocalPlayerConfig? {
         val (address, token) = data.session.credentials() ?: return null
-        val metered = app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
         return sendspinConfig(address, token, server, deviceName(app), metered)
     }
 
     private companion object {
-        const val CONNECT_WAIT_MS = 15_000L
+        val log = Logger.withTag("Phone")
+        const val JOIN_WAIT_MS = 15_000L
+        const val ASK_AGAIN_MS = 1_000L
+        const val END_WAIT_MS = 500L
+        const val SETTLE_MS = 5_000L
     }
 }

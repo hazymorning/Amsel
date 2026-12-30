@@ -4,10 +4,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.data.NetworkKey
 import io.github.hazymorning.amsel.data.downloads.AbsClient
 import io.github.hazymorning.amsel.data.downloads.DownloadManifest
@@ -187,6 +189,9 @@ class LocalPlayback(
                     _now.value?.manifest?.let(::publish)
                     if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) saves.playing(player.isPlaying)
                 }
+
+                override fun onPlayerError(error: PlaybackException) =
+                    Logger.withTag("Downloads").w(error) { "A download does not play: ${error.errorCodeName}" }
             },
         )
     }

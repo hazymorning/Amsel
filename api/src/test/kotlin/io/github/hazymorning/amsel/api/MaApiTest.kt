@@ -34,6 +34,14 @@ class MaApiTest {
         assertEquals("asc", args["sort_direction"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `one player is asked for by its id, and may be unknown`() = withFakeApi("2.11", { _, args ->
+        val known = args!!["player_id"]!!.jsonPrimitive.content == "upe2a1d83a"
+        listOf(if (known) FakeMaServer.recorded("2.11", "players_get__playing") else FakeMaServer.result(null))
+    }) { api, _ ->
+        assertEquals("Kitchen", api.player("upe2a1d83a")?.shownName)
+        assertNull(api.player("somewhere-else"))
+    }
+
     @Test fun `artists listing asks for album artists only`() = withFakeApi("2.10", { _, _ ->
         listOf(FakeMaServer.recorded("2.10", "music_artists_library_items"))
     }) { api, fake ->

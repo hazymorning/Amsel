@@ -143,7 +143,7 @@ class PlayOnController(
                 e
             }
             val text = if (failure is PhoneNotReadyException) failureText(failure) else R.string.error_move_failed
-            val retry = phone.retryAfter(failure) { moveTo(target, from, play) }
+            val retry = { moveTo(target, from, play) }
             messages.show(text, playing.nameOf(target), retry)
         }
     }

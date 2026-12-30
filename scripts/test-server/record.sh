@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: record.sh <image-tag> <fixture-dir>, such as record.sh 2.10.9 2.10 or record.sh 2.11.0b7 2.11.
+# Usage: record.sh <image-tag> <fixture-dir>, such as record.sh 2.10.9 2.10 or record.sh 2.11.3 2.11.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

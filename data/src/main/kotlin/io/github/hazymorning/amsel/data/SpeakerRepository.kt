@@ -34,9 +34,7 @@ class SpeakerRepository(
         MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val _gone = MutableStateFlow<Set<String>>(emptySet())
 
-    // Server clock minus phone clock, in seconds.
-    @Volatile private var skew = 0.0
-
+    private val clock = ServerClock(elapsedRealtime)
     private val reloading = Mutex()
     private var heard: MutableList<Pair<MaEvent, Long>>? = null
 
@@ -59,14 +57,26 @@ class SpeakerRepository(
 
     /**
      * Players the server dropped (This phone after the idle close, or reported unavailable), kept in [players] for the
-     * notification. Back only on player_added or a reload: an update can still call a dropped player available.
+     * notification. Back on player_added, a reload or [askIfBack]: an update can still call a dropped player available.
      */
     val gone: StateFlow<Set<String>> = _gone.asStateFlow()
 
     /** The server dropped [id] while the socket was closed, so no event says so. */
     fun markGone(id: String) = _gone.update { it + id }
 
-    fun phoneMillis(serverSeconds: Double): Long = (serverSeconds - skew).inMs()
+    /** The server's own word on a player it dropped: its releases announce the return by different events. */
+    suspend fun askIfBack(id: String) {
+        val before = _players.value[id]
+        val now = api.player(id)?.takeIf { it.available } ?: return
+        synchronized(this) {
+            // An event since then is newer than the answer.
+            val latest = _players.value[id]
+            if (latest === before) _players.update { it + (id to now.asShown()) }
+            if (latest === before || latest?.available == true) _gone.update { it - id }
+        }
+    }
+
+    fun phoneMillis(serverSeconds: Double): Long = clock.phoneMillis(serverSeconds)
 
     /**
      * Call after every connect: events are not replayed. Events heard during the load are applied again over its older
@@ -82,7 +92,7 @@ class SpeakerRepository(
     private suspend fun load(from: MaApi = api) {
         synchronized(this) { heard = mutableListOf() }
         try {
-            skew = orNullOnFailure { (from.serverTime() ?: epochSeconds()) - epochSeconds() } ?: 0.0
+            clock.read(from)
             val players = from.players()
             val queues = from.queues()
             synchronized(this) {
@@ -111,6 +121,7 @@ class SpeakerRepository(
                 when {
                     event.name == "player_added" -> _gone.update { it - p.playerId }
                     !p.available -> _gone.update { it + p.playerId }
+                    p.playerId in _gone.value -> scope.launch { orNullOnFailure { askIfBack(p.playerId) } }
                 }
             }
 
@@ -269,7 +280,7 @@ class SpeakerRepository(
     /** For a source other than the speaker's queue (AirPlay, Spotify Connect, a group's leader). */
     fun position(media: PlayerMedia, playing: Boolean): PositionAnchor? {
         val seconds = media.elapsedTime ?: return null
-        return anchor(seconds, media.elapsedTimeLastUpdated, playing, speed = 1.0)
+        return clock.anchor(seconds, media.elapsedTimeLastUpdated, playing, speed = 1.0)
     }
 
     private fun putQueue(queue: PlayerQueue) {
@@ -277,17 +288,5 @@ class SpeakerRepository(
     }
 
     private fun anchor(queue: PlayerQueue) =
-        anchor(queue.elapsedTime, queue.elapsedTimeLastUpdated, queue.isPlaying, queue.speed)
-
-    // [updated] is on the server's clock.
-    private fun anchor(seconds: Double, updated: Double?, playing: Boolean, speed: Double): PositionAnchor {
-        val drift = if (playing && updated != null) epochSeconds() + skew - updated else 0.0
-        return PositionAnchor(seconds + drift.coerceIn(0.0, MAX_DRIFT_S) * speed, elapsedRealtime())
-    }
-
-    private fun epochSeconds(): Double = System.currentTimeMillis().inSeconds()
-
-    private companion object {
-        const val MAX_DRIFT_S = 6 * 3600.0
-    }
+        clock.anchor(queue.elapsedTime, queue.elapsedTimeLastUpdated, queue.isPlaying, queue.speed)
 }

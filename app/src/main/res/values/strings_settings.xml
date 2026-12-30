@@ -57,6 +57,13 @@
     <string name="updates_install">Install update</string>
     <string name="updates_at_start">Look when Amsel starts</string>
     <string name="updates_at_start_detail">Asks GitHub once at each start, never in the background</string>
+    <string name="report">Report a problem</string>
+    <string name="report_detail">With a log of what Amsel did last</string>
+    <string name="report_question">The log lists what Amsel did last: connections, playback and errors. Your password and your server’s address are not in it. It goes only where you send it.</string>
+    <string name="report_share">Share log</string>
+    <string name="report_save">Save log</string>
+    <string name="report_saved">Log saved. You can attach it to a report on GitHub.</string>
+    <string name="report_not_saved">Couldn’t save the log</string>
     <string name="settings_bar">Bottom bar</string>
     <string name="bar_hint">Up to five places fit in the bar. Flip a switch to show or hide one; drag the handle to move it. Home always stays.</string>
     <string name="settings_dock">Mini player</string>

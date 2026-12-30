@@ -19,6 +19,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import co.touchlab.kermit.Logger
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -60,6 +61,7 @@ class BrowseTree(
     ): ListenableFuture<MediaSession.ConnectionResult> {
         val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
         val car = cars.isCar(controller)
+        Logger.withTag("Playback").i { "Controlled by ${controller.packageName.substringAfterLast('.')}, car: $car" }
         if (car) artwork.allow(controller.packageName)
         if (controller.isTrusted || car) {
             builder

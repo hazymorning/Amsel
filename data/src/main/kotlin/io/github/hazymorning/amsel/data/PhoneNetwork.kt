@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.SystemClock
 import android.provider.Settings
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.data.downloads.NetworkState
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,7 @@ class AndroidPhoneNetwork(context: Context) :
     private val _current = MutableStateFlow<NetworkKey?>(null)
     private val _online = MutableStateFlow(false)
     private val _unmetered = MutableStateFlow(false)
+    private val _metered = MutableStateFlow(false)
 
     override val current: StateFlow<NetworkKey?> = _current.asStateFlow()
 
@@ -62,8 +64,15 @@ class AndroidPhoneNetwork(context: Context) :
     /** Under a VPN, which Android counts as metered itself, the network beneath decides. */
     override val unmetered: StateFlow<Boolean> = _unmetered.asStateFlow()
 
+    /** Whether the app's traffic costs data, as on the last network while there is none. */
+    val metered: StateFlow<Boolean> = _metered.asStateFlow()
+
     /** Since when the phone is on Wi-Fi or a cable, on the elapsed clock; null while it is on neither. */
     @Volatile var wifiSince: Long? = null
+        private set
+
+    /** For the log, such as "VPN over mobile data, metered". */
+    @Volatile var description: String = ""
         private set
 
     init {
@@ -100,18 +109,43 @@ class AndroidPhoneNetwork(context: Context) :
     }
 
     private fun publish() {
-        _online.value = default?.second?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val underVpn = default?.second?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        val carriers = if (underVpn) physical.values.toList() else listOfNotNull(default?.second)
+        if (carriers.isNotEmpty()) {
+            _metered.value = carriers.none { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+        }
         _unmetered.value = physical.values.any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
-        _current.value = default?.let { (network, capabilities) ->
-            val underVpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        _current.value = default?.let { (network, _) ->
             val beneath = if (underVpn) physical.keys.map { it.networkHandle }.sorted() else emptyList()
             NetworkKey(boot, listOf(network.networkHandle) + beneath)
         }
+        _online.value = default?.second?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         val onWifi = physical.values.any {
             it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
         }
         wifiSince = if (onWifi) wifiSince ?: arrivedAt() else null
+        val before = description
+        description = describe(underVpn, carriers)
+        if (description != before) log.i { description }
+    }
+
+    private fun describe(underVpn: Boolean, carriers: List<NetworkCapabilities>): String {
+        val capabilities = default?.second ?: return "No network"
+        val kinds = carriers.map { it.kind() }.distinct().joinToString(" and ")
+        val checked = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return listOfNotNull(
+            if (underVpn) "VPN over ${kinds.ifEmpty { "nothing" }}" else kinds,
+            if (_metered.value) "metered" else "unmetered",
+            "without internet".takeUnless { checked },
+        ).joinToString()
+    }
+
+    private fun NetworkCapabilities.kind(): String = when {
+        hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+        hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+        hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+        else -> "another network"
     }
 
     // A network the phone was on before the app started is not one it has just come to.
@@ -121,6 +155,7 @@ class AndroidPhoneNetwork(context: Context) :
     }
 
     private companion object {
+        val log = Logger.withTag("Network")
         const val ALREADY_THERE_MS = 1_000L
     }
 }

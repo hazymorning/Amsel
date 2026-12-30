@@ -1,10 +1,14 @@
 package io.github.hazymorning.amsel.data
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +46,18 @@ internal class CheckedNetwork(private val network: PhoneNetwork, private val pre
         true
     }
 
+    /** Under a VPN a connection outlives a change of the network beneath, so no new one checks the server there. */
+    suspend fun recheckWhile(connected: Flow<Boolean>, check: suspend () -> Unit) {
+        combine(connected, here) { isConnected, isHere -> isConnected && !isHere }
+            .distinctUntilChanged()
+            .collectLatest { unchecked ->
+                while (unchecked) {
+                    delay(CHECK_AGAIN_MS)
+                    check()
+                }
+            }
+    }
+
     private suspend fun keep(key: NetworkKey?) = keeping.withLock {
         if (checkedOn.value == key) return@withLock
         checkedOn.value = key
@@ -49,4 +65,8 @@ internal class CheckedNetwork(private val network: PhoneNetwork, private val pre
     }
 
     private fun matches(now: NetworkKey?, checked: NetworkKey?) = now != null && now == checked
+
+    private companion object {
+        const val CHECK_AGAIN_MS = 2_000L
+    }
 }

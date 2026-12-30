@@ -20,6 +20,7 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
+    implementation(libs.kermit)
 
     testFixturesApi(libs.okhttp.mockwebserver)
     testFixturesImplementation(libs.junit)

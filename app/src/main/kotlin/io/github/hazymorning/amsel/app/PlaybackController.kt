@@ -66,8 +66,7 @@ class PlaybackController(
         scope.launch {
             graph.failures.collect { failure ->
                 playing.optimistic.clear(failure.playerId)
-                val retry = failure.retry?.let { graph.phone.retryAfter(failure.error, it) }
-                messages.show(failure.text, playing.nameOf(failure.playerId), retry)
+                messages.show(failure.text, playing.nameOf(failure.playerId), failure.retry)
             }
         }
     }

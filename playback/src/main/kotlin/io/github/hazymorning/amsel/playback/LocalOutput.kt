@@ -7,8 +7,8 @@ interface LocalOutput {
     fun hold(held: Boolean)
 
     /**
-     * The player id once the server lists the joined phone. Throws [PhoneNotReadyException] after 15 s, or at once when
-     * the client stopped for good.
+     * The player id once the server lists the joined phone; a client that had given up tries anew. Throws when the server
+     * does not answer, and [PhoneNotReadyException] when the phone has not joined 15 s later or its client gives up.
      */
     suspend fun awaitConnected(): String
 }

@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.api
 
+import co.touchlab.kermit.Logger
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -8,8 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,6 +49,7 @@ public sealed interface ConnectionState {
 public class MaClient(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
+    private val patience: Duration = 3.seconds,
     /**
      * True on the network where the server last answered with its own id: another id there means it was set up anew.
      */
@@ -58,27 +60,41 @@ public class MaClient(
         MutableSharedFlow<MaEvent>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     private val lock = Any()
+    private var connect: (suspend () -> Unit)? = null
     private var loop: Job? = null
     private var socket: MaSocket? = null
+    private val retryNow = Channel<Unit>(Channel.CONFLATED)
 
     public val state: StateFlow<ConnectionState> = _state.asStateFlow()
     public val events: SharedFlow<MaEvent> = _events.asSharedFlow()
 
     /** Replaces any connection. The token goes only to the server whose first frame names [serverId]. */
     public fun start(address: ServerAddress, token: String, serverId: String): Unit = synchronized(lock) {
-        end()
-        _state.value = ConnectionState.Connecting
-        loop = scope.launch { runLoop(address, token, serverId) }
+        connect = { runLoop(address, token, serverId) }
+        restart()
     }
 
     public fun stop(): Unit = synchronized(lock) {
         end()
+        connect = null
         _state.value = ConnectionState.Idle
     }
 
-    public suspend fun server(): ServerInfo = connected().server
+    /**
+     * A waiting retry goes now, and a connection that died unnoticed is replaced; unless [always], only one that has
+     * been quiet is asked.
+     */
+    public fun check(always: Boolean = true) {
+        val s = synchronized(lock) { socket }
+        if (s == null) retryNow.trySend(Unit) else scope.launch { answers(s, always) }
+    }
 
-    /** Waits up to 10 s for a connection. */
+    /** Waits for a connection that answers, up to 10 s for a new one. */
+    public suspend fun server(): ServerInfo {
+        answering() ?: answering()
+        return connected().server
+    }
+
     internal suspend fun call(
         command: String,
         args: JsonObject? = null,
@@ -96,16 +112,36 @@ public class MaClient(
         args: JsonObject? = null,
         timeout: Duration = MaSocket.CALL_TIMEOUT,
     ): Pair<JsonElement?, Deferred<Unit>> {
-        connected()
-        val s = synchronized(lock) { socket } ?: throw MaConnectionException("Not connected")
+        // Checked before it is sent: a command lost with a dead connection may still arrive, and a repeat runs twice.
+        val s = answering() ?: answering() ?: throw MaConnectionException("Not connected")
         return s.call(command, args, timeout) to s.closed
     }
 
-    private suspend fun connected(): ConnectionState.Connected = withTimeoutOrNull(CONNECT_WAIT) {
-        state.first {
-            it is ConnectionState.Connected || it == ConnectionState.SignedOut || it == ConnectionState.Unsupported
-        }
-    } as? ConnectionState.Connected ?: throw MaConnectionException("Not connected")
+    private suspend fun answering(): MaSocket? {
+        connected()
+        return synchronized(lock) { socket }?.takeIf { answers(it) }
+    }
+
+    private suspend fun answers(s: MaSocket, always: Boolean = false): Boolean {
+        if (s.answers(always)) return true
+        synchronized(lock) { if (socket === s) restart() }
+        return false
+    }
+
+    private suspend fun connected(): ConnectionState.Connected {
+        if (state.value !is ConnectionState.Connected) retryNow.trySend(Unit)
+        return withTimeoutOrNull(CONNECT_WAIT) {
+            state.first {
+                it is ConnectionState.Connected || it == ConnectionState.SignedOut || it == ConnectionState.Unsupported
+            }
+        } as? ConnectionState.Connected ?: throw MaConnectionException("Not connected")
+    }
+
+    private fun restart() {
+        end()
+        _state.value = ConnectionState.Connecting
+        loop = scope.launch { connect?.invoke() }
+    }
 
     private fun end() {
         loop?.cancel()
@@ -120,7 +156,7 @@ public class MaClient(
         while (true) {
             // Events pass only once the socket has named this server; anything earlier is untrusted.
             val ours = AtomicBoolean(false)
-            val s = MaSocket(http, address) { if (ours.get()) _events.tryEmit(it) }
+            val s = MaSocket(http, address, patience) { if (ours.get()) _events.tryEmit(it) }
             try {
                 val info = s.open()
                 if (info.serverId == serverId) {
@@ -128,12 +164,14 @@ public class MaClient(
                     strangers = 0
                     if (!Schema.isSupported(info.schemaVersion)) return publish(ConnectionState.Unsupported)
                     val user = authenticate(s, token)
+                    log.i { "Connected to Music Assistant ${info.serverVersion}, schema ${info.schemaVersion}" }
                     failures = 0
                     publish(ConnectionState.Connected(info, user), s)
                     s.closed.await()
                     publish(ConnectionState.Connecting)
                     continue
                 }
+                log.w { "Another server answers" }
                 // Another id gets no token. Two in a row where the server answered before mean it was set up anew.
                 if (++strangers >= SET_UP_ANEW_AFTER && sameNetwork()) return publish(ConnectionState.SignedOut)
             } catch (e: MaCommandException) {
@@ -147,7 +185,7 @@ public class MaClient(
             }
             failures++
             publish(ConnectionState.Offline)
-            delay(backoffSeconds(failures) * 1000L)
+            withTimeoutOrNull(backoffSeconds(failures).seconds) { retryNow.receive() }
         }
     }
 
@@ -161,6 +199,7 @@ public class MaClient(
     }
 
     private companion object {
+        val log = Logger.withTag("Connection")
         val CONNECT_WAIT = 10.seconds
         const val SET_UP_ANEW_AFTER = 2
 

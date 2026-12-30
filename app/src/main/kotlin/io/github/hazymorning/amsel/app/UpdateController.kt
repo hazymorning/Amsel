@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.app
 
+import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.R
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.data.copyTo
@@ -79,6 +80,7 @@ class UpdateController(
                 ?: try {
                     download(update).also { downloaded = update.version to it }
                 } catch (e: IOException) {
+                    log.w(e) { "The update was not downloaded" }
                     null
                 }
             _state.value = update
@@ -94,6 +96,7 @@ class UpdateController(
                 try {
                     withContext(Dispatchers.IO) { installApk(apk, update.version) }
                 } catch (e: IOException) {
+                    log.w(e) { "The update was not installed" }
                     messages.show(R.string.update_not_installed, update.version) { install(update) }
                 }
             }
@@ -143,8 +146,10 @@ class UpdateController(
         val found = try {
             latest()
         } catch (e: IOException) {
+            log.w(e) { "The newest version is not known" }
             UpdateState.Failed
         } catch (e: SerializationException) {
+            log.w(e) { "The newest version is not known" }
             UpdateState.Failed
         }
         _state.value = found
@@ -173,6 +178,7 @@ class UpdateController(
     private data class Asset(val name: String, @SerialName("browser_download_url") val url: String, val size: Long = 0)
 
     private companion object {
+        val log = Logger.withTag("Updates")
         const val REPOSITORY = "hazymorning/Amsel"
         const val LATEST = "https://api.github.com/repos/$REPOSITORY/releases/latest"
 

@@ -97,7 +97,7 @@ Words in the UI: "speaker" not "player", "Play on" not "transfer", "Up next" not
 ./gradlew recordRoborazziDebug / verifyRoborazziDebug
 ./gradlew ktlintCheck
 ./gradlew :app:checkBudgets
-scripts/test-server/start.sh 2.11.0b7    # local Music Assistant in Docker
+scripts/test-server/start.sh 2.11.3      # local Music Assistant in Docker
 scripts/check.sh                         # all CI runs, live servers too
 ```
 

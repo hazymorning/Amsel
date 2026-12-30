@@ -40,6 +40,7 @@ more                dots-three             bold
 settings            gear-six
 palette             palette
 updates             arrow-circle-up
+report              bug
 licences            info
 browser             browser
 sign_out            sign-out               mirrored
