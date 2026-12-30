@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -38,6 +37,7 @@ class SpeakerAccessControllerTest {
     private val networks = MutableStateFlow(emptyList<LocalNetwork>())
     private val none = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     private val announced = MutableStateFlow("somebody else's")
+    private val inFront = MutableStateFlow(true)
     private var players = listOf(player(PHONE), player(KITCHEN), player(BEDROOM))
     private var staysGrouped = false
 
@@ -56,7 +56,7 @@ class SpeakerAccessControllerTest {
         connection = none,
         reading = none,
         serverId = MutableStateFlow(OURS),
-        inFront = flowOf(true),
+        inFront,
         announcedOn = { announced },
         scope = this,
     )
@@ -77,7 +77,7 @@ class SpeakerAccessControllerTest {
             prefs.setPhonePlayerId(PHONE)
             prefs.setSpeakersFromAway(allowed)
             val groups = GroupMembership(api, SpeakerRepository(api, { 0 }, this))
-            access = SpeakerAccessController(prefs, detector(), groups, this)
+            access = SpeakerAccessController(prefs, detector(), groups, inFront, this)
             Household(access, api, fake).block()
         }
     }
@@ -177,13 +177,25 @@ class SpeakerAccessControllerTest {
         prefs.prefs.first { it?.speakersFromAway == false }
         val api = MaApi(MaClient(OkHttpClient(), backgroundScope, everySpeaker))
         val groups = GroupMembership(api, SpeakerRepository(api, { 0 }, backgroundScope))
-        block(SpeakerAccessController(prefs, backgroundScope.detector(), groups, backgroundScope), prefs)
+        block(SpeakerAccessController(prefs, backgroundScope.detector(), groups, inFront, backgroundScope), prefs)
     }
 
-    @Test fun `a Wi-Fi that drops for a moment changes nothing on the screen`() = displayed { access, _ ->
+    @Test fun `the screen follows at once when the Wi-Fi goes, and when it is back`() = displayed { access, _ ->
         arriveHome()
         advanceTimeBy(1_100)
         assertEquals(false, access.away.value)
+        networks.value = emptyList()
+        runCurrent()
+        assertEquals(true, access.away.value)
+        networks.value = listOf(LocalNetwork(1, emptySet()))
+        runCurrent()
+        assertEquals(false, access.away.value)
+    }
+
+    @Test fun `in the background a Wi-Fi that drops for a moment changes nothing`() = displayed { access, _ ->
+        arriveHome()
+        advanceTimeBy(1_100)
+        inFront.value = false
         networks.value = emptyList()
         advanceTimeBy(15_000)
         assertEquals(false, access.away.value)
@@ -192,6 +204,18 @@ class SpeakerAccessControllerTest {
         assertEquals(false, access.away.value)
         networks.value = emptyList()
         advanceTimeBy(20_100)
+        assertEquals(true, access.away.value)
+    }
+
+    @Test fun `whoever opens the app during such a gap sees it at once`() = displayed { access, _ ->
+        arriveHome()
+        advanceTimeBy(1_100)
+        inFront.value = false
+        networks.value = emptyList()
+        advanceTimeBy(5_000)
+        assertEquals(false, access.away.value)
+        inFront.value = true
+        runCurrent()
         assertEquals(true, access.away.value)
     }
 

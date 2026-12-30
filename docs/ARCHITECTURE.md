@@ -77,9 +77,10 @@ is not recognised, such as one with the server on a network of its own, takes th
 on shows then as well.
 
 Away from home the app offers This phone alone (`DataPlaybackGraph.target`,
-`PlaybackState.speakers`), and the speaker chosen before stays stored for the return, unless
-something plays on the phone meanwhile. A Wi-Fi that drops for less than 20 s changes nothing on the
-screen; the commands stop at once.
+`PlaybackState.speakers`), and the speaker chosen before stays stored for the return, unless the
+phone plays something by itself meanwhile. The screens follow at once, as the commands do. In the
+background a speaker's media card outlasts a gap in the Wi-Fi of up to 20 s, as it could not come
+back there.
 
 ## App
 

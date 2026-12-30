@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkAddress
 import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Looper
 import android.view.KeyEvent
@@ -15,8 +16,12 @@ import io.github.hazymorning.amsel.api.fixture
 import io.github.hazymorning.amsel.data.AwayFromHomeException
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.TokenCipher
+import io.github.hazymorning.amsel.data.downloads.DownloadFile
+import io.github.hazymorning.amsel.data.downloads.DownloadManifest
+import io.github.hazymorning.amsel.data.downloads.DownloadStore
 import io.github.hazymorning.amsel.playback.PlaybackGraph
 import io.github.hazymorning.amsel.playback.PlaybackService
+import java.io.File
 import java.net.InetAddress
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -46,6 +51,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @RunWith(RobolectricTestRunner::class)
 class AwayFromHomeTest {
     private val app: Application = RuntimeEnvironment.getApplication()
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val plainVault = object : TokenCipher {
         override fun seal(token: String) = token
 
@@ -105,8 +111,12 @@ class AwayFromHomeTest {
         fake.close()
     }
 
+    private fun networkEvent(event: ConnectivityManager.NetworkCallback.(Network) -> Unit) {
+        val network = requireNotNull(connectivity.activeNetwork)
+        shadowOf(connectivity).networkCallbacks.forEach { it.event(network) }
+    }
+
     private fun on(vararg transports: Int, own: String?) {
-        val connectivity = app.getSystemService(ConnectivityManager::class.java)
         val network = requireNotNull(connectivity.activeNetwork)
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).run {
@@ -133,12 +143,33 @@ class AwayFromHomeTest {
         opened {
             val api = graph.data.session.api
             until { graph.playing.speaker.value.isPhone && graph.playing.speakers.value.all { it.isPhone } }
-            graph.playback.play(listOf("library://audiobook/1"))
+            graph.playback.play(listOf(BOOK))
             graph.playOn.followPlaying()
             assertTrue(failureOf { graph.playbackGraph.commands.play(KITCHEN) } is AwayFromHomeException)
             assertTrue(failureOf { api.transfer(PHONE, KITCHEN, play = true) } is AwayFromHomeException)
             assertEquals(emptyList<String>(), told)
             assertEquals(KITCHEN, graph.data.prefs.current().speakerId)
+        }
+    }
+
+    @Test fun `the speakers go with the Wi-Fi and come back with it, whatever rests on the phone`() {
+        on(NetworkCapabilities.TRANSPORT_WIFI, own = "127.0.0.1")
+        val files = listOf(DownloadFile("1", "001.mp3", size = 1, startSec = 0.0, durationSec = 60.0))
+        val book = DownloadManifest(BOOK, "1", title = "", mediaType = "audiobook", files = files, complete = true)
+        DownloadStore(File(app.noBackupFilesDir, "downloads")).save(book)
+        opened {
+            until { graph.data.downloads.manifest(BOOK) != null }
+            graph.playbackGraph.local.play(BOOK, startMs = 0)
+            graph.playbackGraph.local.pause()
+            until { graph.playing.speaker.value.id == KITCHEN && graph.playing.speakers.value.size == 2 }
+            networkEvent { onLost(it) }
+            until { graph.playing.speaker.value.isPhone && graph.playing.speakers.value.all { it.isPhone } }
+            networkEvent {
+                onCapabilitiesChanged(it, requireNotNull(connectivity.getNetworkCapabilities(it)))
+                onLinkPropertiesChanged(it, requireNotNull(connectivity.getLinkProperties(it)))
+            }
+            until { graph.playing.speaker.value.id == KITCHEN && graph.playing.speakers.value.size == 2 }
+            assertEquals(emptyList<String>(), told)
         }
     }
 
@@ -162,4 +193,5 @@ class AwayFromHomeTest {
 
 private const val KITCHEN = "kitchen"
 private const val PHONE = "phone"
+private const val BOOK = "library://audiobook/1"
 private const val WAIT_MS = 10_000L
