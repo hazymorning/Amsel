@@ -9,6 +9,7 @@ import io.github.hazymorning.amsel.api.MaUser
 import io.github.hazymorning.amsel.api.ServerAddress
 import io.github.hazymorning.amsel.api.ServerInfo
 import io.github.hazymorning.amsel.api.SignInResult
+import io.github.hazymorning.amsel.api.SpeakerAccess
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import io.github.hazymorning.amsel.data.SocketController.Use
 import java.io.IOException
@@ -40,12 +41,13 @@ class Session(
     private val scope: CoroutineScope,
     private val deviceName: String,
     network: PhoneNetwork,
+    private val speakerAccess: SpeakerAccess,
     idleCloseMs: Long = IDLE_CLOSE_MS,
     staleAfterMs: Long = STALE_AFTER_MS,
 ) {
     private val store = SessionStore(prefs, vault)
     private val checked = CheckedNetwork(network, prefs, scope)
-    val client = MaClient(http, scope, sameNetwork = checked::isHere)
+    val client = MaClient(http, scope, speakerAccess, sameNetwork = checked::isHere)
     val api = MaApi(client)
     val auth = MaAuth(http)
 
@@ -63,6 +65,11 @@ class Session(
 
     private val _foreground = MutableStateFlow(false)
     val foreground: StateFlow<Boolean> = _foreground.asStateFlow()
+
+    private val _reading = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
+
+    /** The connection of a [readOnOwnSocket], while it lasts. */
+    val reading: StateFlow<ConnectionState> = _reading.asStateFlow()
 
     private val _upToDate = MutableStateFlow(false)
 
@@ -204,15 +211,17 @@ class Session(
     suspend fun <T : Any> readOnOwnSocket(block: suspend (MaApi) -> T): T? {
         restored.first { it }
         val session = stored.value ?: return null
-        val own = MaClient(http, scope)
+        val own = MaClient(http, scope, speakerAccess)
         own.start(session.address, session.token, session.serverId)
         val result = try {
             // One attempt: a read for the widget does not wait out the backoff of an absent server.
             val answer = withTimeoutOrNull(GLANCE_WAIT_MS) {
                 own.state.first { it != ConnectionState.Idle && it != ConnectionState.Connecting }
             }
+            _reading.value = answer ?: ConnectionState.Offline
             if (answer is ConnectionState.Connected) orNullOnFailure { block(MaApi(own)) } else null
         } finally {
+            _reading.value = ConnectionState.Idle
             own.stop()
         }
         // If the app's own socket connected meanwhile, its state is newer.

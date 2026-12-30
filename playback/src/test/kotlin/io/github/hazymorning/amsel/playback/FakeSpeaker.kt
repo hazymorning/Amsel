@@ -94,6 +94,10 @@ class FakeSpeaker(
         state.update { it?.copy(playActionInProgress = true) }
     }
 
+    override suspend fun leaveGroup(playerId: String) {
+        calls += "leave_group"
+    }
+
     override fun starting(playerId: String) = Unit
 
     fun push(transform: (SpeakerSnapshot) -> SpeakerSnapshot) = state.update { it?.let(transform) }

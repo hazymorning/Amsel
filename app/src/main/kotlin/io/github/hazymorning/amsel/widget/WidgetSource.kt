@@ -59,7 +59,7 @@ internal class PlaybackWidgetSource(
     }
 
     override fun contentOf(speaker: String) =
-        combine(playing.speakers, playing.nowPlayingOf(speaker), server) { speakers, np, server ->
+        combine(playing.allSpeakers, playing.nowPlayingOf(speaker), server) { speakers, np, server ->
             val shown = speakers.firstOrNull { it.id == speaker } ?: SpeakerUi(speaker, "", available = false)
             server.content(shown, playing.nameOf(speaker), np)
         }

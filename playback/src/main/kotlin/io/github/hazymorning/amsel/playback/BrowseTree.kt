@@ -8,7 +8,6 @@ import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -31,16 +30,12 @@ import kotlinx.coroutines.launch
 
 enum class BrowseBlockReason { SignIn, TooOld }
 
-/**
- * A play from the car goes to This phone, as the car plays the phone's audio: [beforeCarPlay] selects it. Other
- * controllers play on the session's player.
- */
 @OptIn(UnstableApi::class)
 class BrowseTree(
-    context: Context,
+    private val context: Context,
     catalog: Catalog,
     private val scope: CoroutineScope,
-    private val beforeCarPlay: suspend () -> Boolean,
+    private val external: ExternalRequestHandler,
     private val blocked: suspend () -> BrowseBlockReason?,
     private val voiceUri: suspend (query: String?, focus: String?) -> String?,
     private val openApp: PendingIntent?,
@@ -52,7 +47,7 @@ class BrowseTree(
     private val cars = CarDetector(context.packageManager)
     private val rootLimits = ConcurrentHashMap<String, Int>()
     private val pages = BrowsePages(catalog, text, artwork)
-    private val buttons = MediaButtons()
+    private val buttons = MediaButtons(external)
 
     /** The service is exported: only trusted controllers, and cars [cars] verifies, browse and control. */
     override fun onConnectAsync(
@@ -73,28 +68,22 @@ class BrowseTree(
         return Futures.immediateFuture(builder.build())
     }
 
-    /**
-     * A media button while Amsel is closed resumes what the speaker holds on the server; the stand-in item fills the
-     * notification until the speaker reports.
-     */
+    /** A play while Amsel is closed resumes what the speaker holds on the server. */
     override fun onPlaybackResumption(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         if (!isForPlayback) return Futures.immediateFailedFuture(IllegalStateException("No card to resume from"))
-        val standIn = MediaItem.Builder()
-            .setMediaId(BrowseIds.RESUME)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(appName).build())
-            .build()
-        return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(standIn), 0, C.TIME_UNSET))
+        val standIn = MediaSession.MediaItemsWithStartPosition(listOf(standInItem(context)), 0, C.TIME_UNSET)
+        return Futures.immediateFuture(standIn)
     }
 
     override fun onMediaButtonEvent(
         session: MediaSession,
         controllerInfo: MediaSession.ControllerInfo,
         intent: Intent,
-    ): Boolean = buttons.handle(session, controllerInfo, intent)
+    ): Boolean = buttons.handle(controllerInfo, intent)
 
     override fun onCustomCommand(
         session: MediaSession,
@@ -229,18 +218,18 @@ class BrowseTree(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        if (!cars.isCar(controller)) {
+        if (!external.isExternal(controller)) {
             return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
         }
         val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
         scope.launch {
-            if (beforeCarPlay()) {
+            if (external.holdPhone()) {
                 future.setFuture(
                     super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs),
                 )
                 return@launch
             }
-            // The car plays the phone's audio: a play the phone cannot take goes to no other speaker.
+            // A play the phone cannot take goes to no other speaker.
             val error = SessionError(SessionError.ERROR_IO, text(R.string.error_phone_not_ready))
             mediaSession.sendError(controller, error)
             future.setException(IllegalStateException(error.message))

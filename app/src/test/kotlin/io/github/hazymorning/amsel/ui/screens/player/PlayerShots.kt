@@ -37,6 +37,10 @@ class PlayerShots : ScreenshotTest() {
         OverNowPlaying { TestPlayOn(PlayOnUiState(PlayerSample.speakers, "kitchen", kitchen, alongside)) }
     }
 
+    @Test fun playOnAwayFromHome() = snapScreen("play_on_away", listOf(Light, Dark)) {
+        OverNowPlaying { TestPlayOn(PlayOnUiState(listOf(phone), "phone", away = true)) }
+    }
+
     @Test fun volumeOfAGroup() = snapScreen("volume_group") {
         OverNowPlaying {
             VolumeSheetContent(

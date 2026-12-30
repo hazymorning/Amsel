@@ -1,6 +1,7 @@
 package io.github.hazymorning.amsel.data
 
 import android.content.Context
+import android.net.Network
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -15,7 +16,10 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerializationException
@@ -28,14 +32,31 @@ import okhttp3.Response
 data class FoundServer(val address: ServerAddress, val info: ServerInfo)
 
 class ServerDiscovery(private val context: Context, private val http: OkHttpClient) {
-    fun servers(): Flow<List<FoundServer>> = callbackFlow {
-        val nsd = context.getSystemService(NsdManager::class.java)
+    private val nsd: NsdManager get() = context.getSystemService(NsdManager::class.java)
+
+    fun servers(): Flow<List<FoundServer>> = channelFlow {
         val found = linkedMapOf<String, FoundServer>()
-        val announced = Channel<NsdServiceInfo>(Channel.UNLIMITED)
+        send(emptyList())
+        announcements().collect { service ->
+            val resolved = resolve(nsd, service) ?: return@collect
+            launch {
+                val server = confirm(resolved) ?: return@launch
+                synchronized(found) {
+                    if (found.put(server.info.serverId, server) == null) trySend(found.values.toList())
+                }
+            }
+        }
+    }
+
+    /** The ids of the servers heard there. Before Android 13 a search names no network: heard on any that is local. */
+    fun announcedOn(network: LocalNetwork): Flow<String> =
+        announcements(Network.fromNetworkHandle(network.handle)).map { it.serviceName }
+
+    private fun announcements(on: Network? = null): Flow<NsdServiceInfo> = callbackFlow {
         var started = true
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) {
-                announced.trySend(service)
+                trySend(service)
             }
 
             override fun onServiceLost(service: NsdServiceInfo) = Unit
@@ -51,21 +72,13 @@ class ServerDiscovery(private val context: Context, private val http: OkHttpClie
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
-        launch {
-            for (service in announced) {
-                val resolved = resolve(nsd, service) ?: continue
-                launch {
-                    val server = confirm(resolved) ?: return@launch
-                    synchronized(found) {
-                        if (found.put(server.info.serverId, server) == null) trySend(found.values.toList())
-                    }
-                }
-            }
+        if (on != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, on, context.mainExecutor, listener)
+        } else {
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         }
-        trySend(emptyList())
-        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         awaitClose { if (started) nsd.stopServiceDiscovery(listener) }
-    }
+    }.buffer(Channel.UNLIMITED)
 
     @Suppress("DEPRECATION")
     private suspend fun resolve(nsd: NsdManager, service: NsdServiceInfo): NsdServiceInfo? =

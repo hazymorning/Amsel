@@ -25,6 +25,7 @@ class SpeakerGroupController(
     private val loads: StateFlow<Int>,
     private val listed: StateFlow<List<SpeakerUi>>,
     private val phoneId: StateFlow<String?>,
+    private val away: StateFlow<Boolean?>,
     private val nameOf: (String) -> String,
     private val messages: MessageController,
     private val scope: CoroutineScope,
@@ -39,10 +40,11 @@ class SpeakerGroupController(
     fun playOn(currentId: String): Flow<PlayOnUiState> =
         combine(players, asked, phoneId, listed, loads) { players, asked, phoneId, listed, loads ->
             playOnState(players, asked.members(), phoneId, listed, currentId, known = loads > 0)
-        }
+        }.combine(away) { state, away -> state.offered(away == true) }
 
     fun playOnNow(currentId: String): PlayOnUiState =
         playOnState(players.value, asked.value.members(), phoneId.value, listed.value, currentId, loads.value > 0)
+            .offered(away.value == true)
 
     fun set(leaderId: String, add: List<String>, remove: List<String>) {
         if (add.isEmpty() && remove.isEmpty()) return
@@ -126,6 +128,10 @@ class SpeakerGroupController(
 // What was [asked] for replaces the server's group; an empty asking is no group.
 private fun Map<String, Set<String>>.with(asked: Map<String, Set<String>>): Map<String, Set<String>> =
     this - asked.keys + asked.filterValues { it.isNotEmpty() }
+
+// Away from home no group is offered either: the speakers there would not hear of a change.
+private fun PlayOnUiState.offered(away: Boolean): PlayOnUiState =
+    if (away) PlayOnUiState(speakers, currentId, known = known, away = true) else this
 
 internal fun playOnState(
     players: Map<String, Player>,

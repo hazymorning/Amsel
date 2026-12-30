@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 internal class FakePhoneNetwork(at: NetworkKey? = HOME) : PhoneNetwork {
     override val current = MutableStateFlow(at)
+    override val locals = MutableStateFlow(emptyList<LocalNetwork>())
     var plainHttp = true
 
     override fun plainHttpAllowed() = plainHttp

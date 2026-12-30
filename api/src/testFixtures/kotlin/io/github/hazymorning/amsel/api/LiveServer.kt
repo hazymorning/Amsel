@@ -24,7 +24,8 @@ suspend fun signedIn(user: String, password: String, block: suspend CoroutineSco
     val signIn = auth.signIn(address, id, user, password, "Amsel (live test)")
     assertTrue("sign in: $signIn", signIn is SignInResult.Success)
     val token = (signIn as SignInResult.Success).token
-    withConnection(address, token, id) { client -> block(MaApi(client), client) }
+    // The tests set the server up as well, with commands Amsel does not have.
+    withConnection(address, token, id, speakerAccess = {}) { client -> block(MaApi(client), client) }
 }
 
 suspend fun MaApi.queue(queueId: String): PlayerQueue? = queues().firstOrNull { it.queueId == queueId }

@@ -46,6 +46,8 @@
     <string name="follow_intro">When Amsel opens, it can show the speaker that is playing. Here you choose which speakers it follows; one always stays.</string>
     <string name="follow_last_stays">On, the last one stays</string>
     <string name="follow_all">All speakers</string>
+    <string name="settings_from_away">Control speakers when away</string>
+    <string name="settings_from_away_detail">Otherwise only on your Wi-Fi at home</string>
     <string name="settings_updates">Updates</string>
     <string name="updates_current">This is Amsel %1$s.</string>
     <string name="updates_looking">Looking for a newer version…</string>

@@ -2,9 +2,9 @@
 
 | Module | Holds |
 | --- | --- |
-| `:api` | Pure Kotlin/JVM: `MaClient` (the connection loop, `ConnectionState`), `MaSocket` (one WebSocket), `MaApi` (commands), `MaAuth` (probe, sign-in), `ServerAddress`, `ImageUrls`, `localCleartext()` |
-| `:data` | `DataGraph`, which builds `Session` (with `SocketController` and `SessionStore`), `SyncController`, `PrefsStore` (DataStore), `ServerDiscovery`, `LibraryRepository` (the Room index), `SpeakerRepository`, `HomeRepository`, `ExtrasRepository`, `PageCache` and the downloads (`DownloadRepository`, `AbsClient`); `KeystoreTokenCipher` |
-| `:playback` | `DataPlaybackGraph`, which builds `PhoneSpeaker`, `LocalPlayback` (ExoPlayer for downloads), `PlayDispatcher`, `SeekDispatcher` and `MaSpeakerCommands`; `PlaybackService` (one Media3 `MediaLibraryService`), `RemotePlayer`, `BrowseTree` (Android Auto), `DownloadService` |
+| `:api` | Pure Kotlin/JVM: `MaClient` (the connection loop, `ConnectionState`), `MaSocket` (one WebSocket), `MaApi` (commands), `MaAuth` (probe, sign-in), `SpeakerAccess`, `ServerAddress`, `ImageUrls`, `localCleartext()` |
+| `:data` | `DataGraph`, which builds `Session` (with `SocketController` and `SessionStore`), `SyncController`, `PrefsStore` (DataStore), `ServerDiscovery`, `LibraryRepository` (the Room index), `SpeakerRepository`, `SpeakerAccessController` (with `HomeNetworkDetector` and `GroupMembership`), `HomeRepository`, `ExtrasRepository`, `PageCache` and the downloads (`DownloadRepository`, `AbsClient`); `KeystoreTokenCipher` |
+| `:playback` | `DataPlaybackGraph`, which builds `PhoneSpeaker`, `LocalPlayback` (ExoPlayer for downloads), `PlayDispatcher`, `SeekDispatcher` and `MaSpeakerCommands`; `PlaybackService` (one Media3 `MediaLibraryService`), `RemotePlayer`, `ExternalRequestHandler`, `BrowseTree` (Android Auto), `DownloadService` |
 | `:app` | `AmselApp`, `AppGraph`, `MainActivity`, screens and ViewModels, app-wide controllers (`app/`), widgets (`widget/`, `WidgetController`) |
 | `:sendspin` | The official app's Sendspin module, vendored unchanged (`sendspin/VENDORED.md`); only `:playback` uses it and its Ktor client |
 
@@ -36,7 +36,6 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
   `session.player`, is a `RemotePlayer` for `DataPlaybackGraph.sessionTarget`: the chosen speaker,
   or This phone while its music goes on and the chosen speaker shows nothing. A remote speaker is
   `PLAYBACK_TYPE_REMOTE`, so volume keys move it; the timeline is the queue's current and next item.
-  A play from the car first selects This phone, which the car hears.
 - **This phone.** `PhoneSpeaker` is a `LocalOutput` under the same `RemotePlayer`: commands go to
   the server, audio comes over Sendspin, as Opus where data costs (under a VPN the network beneath
   decides); while it is connected a change waits 5 s, for a Wi-Fi that comes and goes. A download
@@ -51,6 +50,36 @@ keeps itself through turns, folds and resizes (`configChanges`), so Compose only
 - **Other hosts.** Audiobookshelf's API for downloads (`AbsClient`); GitHub's `releases/latest`
   for updates (`UpdateController` installs only an APK with Amsel's package name and signing key,
   through a `PackageInstaller` session whose answer `UpdateResultReceiver` takes).
+
+## Whom the speakers obey
+
+No speaker in the home may start because someone is on the road. Two rules see to it, each on its
+own:
+
+- **Who asks.** A speaker obeys only Amsel itself: its screens, its widgets and its media card,
+  which System UI shows (`ExternalControllerDetector`). What a car, a headset, a watch, the
+  assistant or another app asks for is This phone's (`ExternalRequestHandler`), wherever the phone
+  is and whatever the settings: a car presses play by itself each time it connects, in the driveway
+  too. Media keys look alike, so those of Amsel's own buttons carry a mark made up anew in each
+  process (`OwnPress`). Only the volume, which starts nothing, may come from anywhere.
+- **From where.** Every command to the server goes out through `MaClient`, which asks `SpeakerAccess`
+  first; a command it does not know counts as one for every speaker. `SpeakerAccessController` lets
+  them through at home, and from anywhere once the person allows it (`Prefs.speakersFromAway`, off
+  at first). This phone obeys everywhere, but on the road it first leaves a group with speakers at
+  home, as they would play along. What was asked for at home and is due later, the end of a sleep
+  timer, still goes through.
+
+At home means on a Wi-Fi or a cable on which the phone met the server (`HomeNetworkDetector`): the
+connection runs between two addresses of that network, past no router; where a VPN hides that, the
+server announces itself there by mDNS. It is worked out again for each network joined and never
+stored; where it is open, a command for a speaker waits up to 4 s for the announcement. A home that
+is not recognised, such as one with the server on a network of its own, takes the switch, which Play
+on shows then as well.
+
+Away from home the app offers This phone alone (`DataPlaybackGraph.target`,
+`PlaybackState.speakers`), and the speaker chosen before stays stored for the return, unless
+something plays on the phone meanwhile. A Wi-Fi that drops for less than 20 s changes nothing on the
+screen; the commands stop at once.
 
 ## App
 

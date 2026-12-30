@@ -91,6 +91,21 @@ public fun Map<String, Player>.syncGroups(): Map<String, Set<String>> = buildMap
     }
 }
 
+/** Whether other speakers do too what [playerId] is asked for. */
+public fun Map<String, Player>.isGrouped(playerId: String): Boolean =
+    this[playerId].followsAnother() || membersOf(playerId).isNotEmpty()
+
+/** Afterwards nothing asked of [playerId] reaches another speaker. */
+public suspend fun MaApi.leaveGroup(playerId: String, players: Map<String, Player>) {
+    val members = players.membersOf(playerId).map { it.playerId }
+    when {
+        players[playerId].followsAnother() -> ungroup(playerId)
+        members.isNotEmpty() -> setMembers(playerId, add = emptyList(), remove = members)
+    }
+}
+
+private fun Player?.followsAnother() = this?.syncedTo != null || this?.activeGroup != null
+
 private val SPEAKER_TYPES = setOf("player", "stereo_pair", GROUP)
 
 private const val GROUP = "group"

@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaClient
 import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.MaJson
+import io.github.hazymorning.amsel.api.everySpeaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,7 @@ import org.junit.Test
 // See docs/API-NOTES.md, "Position after a seek or a play".
 class SeekTrackerTest {
     private var now = 0L
-    private val api = MaApi(MaClient(OkHttpClient(), CoroutineScope(Dispatchers.Unconfined)))
+    private val api = MaApi(MaClient(OkHttpClient(), CoroutineScope(Dispatchers.Unconfined), everySpeaker))
 
     private fun speakers(scope: CoroutineScope = TestScope()) = SpeakerRepository(api, { now }, scope)
 

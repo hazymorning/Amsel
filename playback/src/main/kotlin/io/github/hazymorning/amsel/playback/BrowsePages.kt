@@ -1,5 +1,6 @@
 package io.github.hazymorning.amsel.playback
 
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -10,6 +11,15 @@ import io.github.hazymorning.amsel.api.MediaType
 import io.github.hazymorning.amsel.api.orNullOnFailure
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+
+/** Fills the notification from a play with Amsel closed until the speaker reports what it holds. */
+internal fun standInItem(context: Context): MediaItem {
+    val appName = context.applicationInfo.loadLabel(context.packageManager)
+    return MediaItem.Builder()
+        .setMediaId(BrowseIds.RESUME)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(appName).build())
+        .build()
+}
 
 /** A track row's id carries its parent ("parent|track"), so its play can use start_item. */
 object BrowseIds {

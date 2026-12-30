@@ -105,6 +105,7 @@ class LiveSpeakerGroupTest {
             speakers.loads,
             listed = MutableStateFlow(emptyList()),
             phoneId = MutableStateFlow(null),
+            away = MutableStateFlow(false),
             nameOf = { it },
             messages,
             scope = this,

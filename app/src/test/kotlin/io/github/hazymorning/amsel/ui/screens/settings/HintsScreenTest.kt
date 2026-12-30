@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.hazymorning.amsel.app.HintKind
 import io.github.hazymorning.amsel.data.HINTS_ALL
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import org.junit.Assert.assertEquals
@@ -24,7 +25,7 @@ class HintsScreenTest {
 
     @Test fun eachMomentTurnsOffOnItsOwnAndAllOffKeepsTheirChoices() {
         var off by mutableStateOf(emptySet<String>())
-        compose.setContent { AmselTheme { HintsScreen(off, onChange = { off = it }, onBack = {}) } }
+        compose.setContent { AmselTheme { HintsScreen(HintKind.entries, off, onChange = { off = it }, onBack = {}) } }
         compose.onNodeWithText("Headphones connect").assertIsOn().performClick().assertIsOff()
         assertEquals(setOf("headphones"), off)
         compose.onNodeWithText("Show suggestions").performClick()
@@ -33,5 +34,10 @@ class HintsScreenTest {
         compose.onNodeWithText("Show suggestions").performClick()
         compose.onNodeWithText("Headphones connect").assertIsOff()
         compose.onNodeWithText("You like a song").assertIsOn()
+    }
+
+    @Test fun musicAtHomeIsBroughtAlongOnlyWhereTheSpeakersObeyFromAway() {
+        assertEquals(HintKind.entries - HintKind.Away, HintKind.all(speakersFromAway = false))
+        assertEquals(HintKind.entries, HintKind.all(speakersFromAway = true))
     }
 }

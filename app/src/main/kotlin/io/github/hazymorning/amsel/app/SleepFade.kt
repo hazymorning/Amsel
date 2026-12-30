@@ -22,8 +22,14 @@ internal class SleepFade(private val endsAt: Long, private val fadeMs: Long) {
         }
     }
 
-    /** With [endsItself] the server's own timer stops the speaker. */
-    suspend fun speaker(data: DataGraph, speakerId: String, endsItself: Boolean) {
+    /**
+     * With [endsItself] the server's own timer stops the speaker. The timer was set at home, so it ends there as asked,
+     * with the phone on the road too.
+     */
+    suspend fun speaker(data: DataGraph, speakerId: String, endsItself: Boolean) =
+        data.speakerAccess.askedAtHome { fadeOut(data, speakerId, endsItself) }
+
+    private suspend fun fadeOut(data: DataGraph, speakerId: String, endsItself: Boolean) {
         val api = data.session.api
         val players = data.speakers.players.value
         val from = players[speakerId]?.takeIf { it.hasVolume && fadeMs > 0 }?.volume

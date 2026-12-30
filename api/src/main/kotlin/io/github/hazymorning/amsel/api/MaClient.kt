@@ -34,7 +34,9 @@ public sealed interface ConnectionState {
 
     public data object Connecting : ConnectionState
 
-    public data class Connected(val server: ServerInfo, val user: MaUser?) : ConnectionState
+    /** [route] is null where it cannot be told, as through a proxy. */
+    public data class Connected(val server: ServerInfo, val user: MaUser?, val route: SocketRoute? = null) :
+        ConnectionState
 
     /** Unreachable; it stays so through the retries until one connects. */
     public data object Offline : ConnectionState
@@ -49,6 +51,7 @@ public sealed interface ConnectionState {
 public class MaClient(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
+    private val speakerAccess: SpeakerAccess,
     private val patience: Duration = 3.seconds,
     /**
      * True on the network where the server last answered with its own id: another id there means it was set up anew.
@@ -67,6 +70,10 @@ public class MaClient(
 
     public val state: StateFlow<ConnectionState> = _state.asStateFlow()
     public val events: SharedFlow<MaEvent> = _events.asSharedFlow()
+
+    /** Counts the connections. */
+    @Volatile internal var connection: Int = 0
+        private set
 
     /** Replaces any connection. The token goes only to the server whose first frame names [serverId]. */
     public fun start(address: ServerAddress, token: String, serverId: String): Unit = synchronized(lock) {
@@ -114,7 +121,15 @@ public class MaClient(
     ): Pair<JsonElement?, Deferred<Unit>> {
         // Checked before it is sent: a command lost with a dead connection may still arrive, and a repeat runs twice.
         val s = answering() ?: answering() ?: throw MaConnectionException("Not connected")
+        speakersOf(command, args)?.let { ask(it, command) }
         return s.call(command, args, timeout) to s.closed
+    }
+
+    private suspend fun ask(speakers: Set<String>, command: String) = try {
+        speakerAccess.check(speakers)
+    } catch (e: MaException) {
+        log.w { "$command not sent: ${e.message}" }
+        throw e
     }
 
     private suspend fun answering(): MaSocket? {
@@ -166,7 +181,7 @@ public class MaClient(
                     val user = authenticate(s, token)
                     log.i { "Connected to Music Assistant ${info.serverVersion}, schema ${info.schemaVersion}" }
                     failures = 0
-                    publish(ConnectionState.Connected(info, user), s)
+                    publish(ConnectionState.Connected(info, user, s.route), s)
                     s.closed.await()
                     publish(ConnectionState.Connecting)
                     continue
@@ -194,6 +209,7 @@ public class MaClient(
         synchronized(lock) {
             if (loop !== self) throw CancellationException("Replaced by a newer start or stop")
             socket = connected
+            if (connected != null) connection++
             _state.value = next
         }
     }

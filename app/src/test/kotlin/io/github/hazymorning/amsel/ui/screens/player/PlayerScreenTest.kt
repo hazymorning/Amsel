@@ -277,6 +277,14 @@ class PlayerScreenTest {
         assertEquals(listOf("kitchen"), selected)
     }
 
+    @Test fun awayFromHomePlayOnOffersToControlTheSpeakersFromThere() {
+        val asked = mutableListOf<Boolean>()
+        val phone = PlayerSample.speakers.filter { it.isPhone }
+        show { TestPlayOn(PlayOnUiState(phone, "phone", away = true), onFromAway = { asked += it }) }
+        compose.onNodeWithText("Control speakers when away").performClick()
+        assertEquals(listOf(true), asked)
+    }
+
     @Test fun aSpeakerThatPlaysSaysSoAndOneThatRestsSaysPaused() {
         val speakers = PlayerSample.speakers + SpeakerUi("tv", "Television", isPlaying = true)
         show { TestPlayOn(PlayOnUiState(speakers, "phone")) }

@@ -39,6 +39,7 @@ class SpeakerRepository(
     private var heard: MutableList<Pair<MaEvent, Long>>? = null
 
     private val _loads = MutableStateFlow(0)
+    private var listedOn = 0
 
     private val seeks = mutableMapOf<String, PendingSeek>()
     private var tickets = 0L
@@ -84,7 +85,8 @@ class SpeakerRepository(
      */
     suspend fun refresh() = reloading.withLock { load() }
 
-    suspend fun ensureListed() = reloading.withLock { if (_loads.value == 0) load() }
+    /** Read on the connection in use, not only on an earlier one. */
+    suspend fun ensureListed() = reloading.withLock { if (listedOn != api.connection()) load() }
 
     /** Over a socket of its own (the widget's): no events follow, so only the next read updates them. */
     suspend fun read(api: MaApi) = reloading.withLock { load(api) }
@@ -92,6 +94,7 @@ class SpeakerRepository(
     private suspend fun load(from: MaApi = api) {
         synchronized(this) { heard = mutableListOf() }
         try {
+            val connection = from.connection()
             clock.read(from)
             val players = from.players()
             val queues = from.queues()
@@ -101,6 +104,7 @@ class SpeakerRepository(
                 _queues.value = queues.associate { it.queueId to shown(it, anchor(it)) }
                 heard?.forEach { (event, at) -> apply(event, at) }
                 _loads.update { it + 1 }
+                if (from === api) listedOn = connection
             }
         } finally {
             synchronized(this) { heard = null }
@@ -145,6 +149,7 @@ class SpeakerRepository(
     }
 
     fun clear() = synchronized(this) {
+        listedOn = 0
         _loads.value = 0
         _players.value = emptyMap()
         _gone.value = emptySet()

@@ -6,6 +6,7 @@ import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.PlayerMedia
 import io.github.hazymorning.amsel.api.fixture
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -49,6 +50,17 @@ class SpeakerRepositoryTest {
             speakers.refresh()
             assertEquals("Kitchen corner", speakers.players.value.getValue(renamed.objectId!!).shownName)
         }
+    }
+
+    @Test fun `what changed while disconnected counts only once read again`() = withRecordedServer { api, fake ->
+        val speakers = SpeakerRepository(api, { now }, TestScope())
+        speakers.refresh()
+        speakers.ensureListed()
+        assertEquals(1, speakers.loads.value)
+        fake.dropConnections()
+        withTimeout(5_000) { while (fake.server.requestCount < 2) delay(20) }
+        speakers.ensureListed()
+        assertEquals(2, speakers.loads.value)
     }
 
     @Test fun `events update players queues and positions`() = withRecordedServer { api, _ ->

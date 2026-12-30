@@ -198,6 +198,7 @@ class AppGraph(context: Context, private val vault: TokenCipher = KeystoreTokenC
             data.speakers.loads,
             playing.speakers,
             playbackGraph.phone.playerId,
+            data.speakerAccess.away,
             playing::nameOf,
             messages,
             scope,

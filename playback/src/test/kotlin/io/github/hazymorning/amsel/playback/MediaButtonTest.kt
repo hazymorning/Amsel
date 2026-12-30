@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,28 +57,32 @@ class MediaButtonTest {
         listOf(book),
     ) { 0L }
     private val player = speaker.player(scope)
+    private val held = MutableStateFlow<PlaybackTarget?>(PlaybackTarget("phone", isPhone = true))
     private val tree = BrowseTree(
         app,
         Catalogless,
         scope,
-        { true },
+        ExternalRequestHandler(app.packageManager, TestPlaybackGraph, held, standInItem(app), scope) { session },
         { null },
         { _, _ -> null },
         openApp = null,
         onHeart = {},
     )
-    private val session = MediaLibrarySession.Builder(app, player, tree).build()
+    private val session: MediaLibrarySession = MediaLibrarySession.Builder(app, player, tree).build()
     private val earbuds = controllerOf("com.android.bluetooth", BLUETOOTH_UID)
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun pastDoubleTap() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
 
-    private fun press(keyCode: Int, by: MediaSession.ControllerInfo = earbuds): Boolean {
-        fun event(action: Int) = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
-            Intent.EXTRA_KEY_EVENT,
-            KeyEvent(action, keyCode),
-        )
+    private fun press(
+        keyCode: Int,
+        by: MediaSession.ControllerInfo = earbuds,
+        extras: Bundle = Bundle.EMPTY,
+    ): Boolean {
+        fun event(action: Int) = Intent(Intent.ACTION_MEDIA_BUTTON)
+            .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, keyCode))
+            .putExtras(extras)
         val down = tree.onMediaButtonEvent(session, by, event(KeyEvent.ACTION_DOWN))
         val up = tree.onMediaButtonEvent(session, by, event(KeyEvent.ACTION_UP))
         assertEquals(down, up)
@@ -112,7 +117,25 @@ class MediaButtonTest {
         assertEquals(listOf("pause"), speaker.calls)
     }
 
-    @Test fun theNotificationsChapterButtonsAndMusicKeepTheirSteps() {
+    @Test fun aClickBeforeAnotherKeyIsNotLost() {
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_NEXT))
+        pastDoubleTap()
+        assertEquals(listOf("pause", "seek:130"), speaker.calls)
+    }
+
+    @Test fun musicIsSteppedThroughBySongs() {
+        val steps = mapOf(KeyEvent.KEYCODE_MEDIA_NEXT to "next", KeyEvent.KEYCODE_MEDIA_PREVIOUS to "previous")
+        for ((key, step) in steps) {
+            speaker.push { it.copy(current = song) }
+            idle()
+            assertTrue(press(key))
+            idle()
+            assertEquals(step, speaker.calls.last())
+        }
+    }
+
+    @Test fun theNotificationsChapterButtonsKeepTheirSteps() {
         val notification = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
             app.packageName,
             0,
@@ -123,11 +146,7 @@ class MediaButtonTest {
             Bundle().apply { putBoolean(NOTIFICATION_HINT, true) },
             true,
         )
-        assertFalse(press(KeyEvent.KEYCODE_MEDIA_NEXT, notification))
-        speaker.push { it.copy(current = song) }
-        idle()
-        assertFalse(press(KeyEvent.KEYCODE_MEDIA_NEXT))
-        assertFalse(press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertFalse(press(KeyEvent.KEYCODE_MEDIA_NEXT, notification, OwnPress.extras))
         idle()
         assertTrue(speaker.calls.isEmpty())
     }

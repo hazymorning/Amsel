@@ -15,6 +15,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
 
 public class MaApi(internal val client: MaClient) {
+    /**
+     * Waits for a connection that answers, and counts them: what changed between two of them is told by no event.
+     */
+    public suspend fun connection(): Int {
+        client.server()
+        return client.connection
+    }
+
     private val send: CommandSender = { command, args -> client.call(command, args) }
 
     public suspend fun createToken(name: String): String? = createToken(send, name)
@@ -70,6 +78,9 @@ public class MaApi(internal val client: MaClient) {
     public suspend fun clearSleepTimer(playerId: String) {
         client.call("players/sleep_timer/clear") { put("player_id", playerId) }
     }
+
+    /** Never for a leader: its music goes over to one of its members. */
+    public suspend fun ungroup(playerId: String): Unit = playerCmd("ungroup", playerId, PLAY_TIMEOUT)
 
     /**
      * The leader keeps playing. A speaker to remove that is not in the group is skipped; a leader out of reach is an

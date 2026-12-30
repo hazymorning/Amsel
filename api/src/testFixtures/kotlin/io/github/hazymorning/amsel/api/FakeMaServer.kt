@@ -39,27 +39,34 @@ fun <T> decodeOne(version: String, name: String, serializer: KSerializer<T>): T 
     return MaJson.decodeFromJsonElement(serializer, response.getValue("result"))
 }
 
+/** Fails for a command [speakersOf] does not know, as away from home it is never sent. */
+val everySpeaker: SpeakerAccess = SpeakerAccess { check(it.isNotEmpty()) { "Which speakers hear this command?" } }
+
 /** [handler] answers every command but `auth`. What [block] starts in its scope ends with the connection. */
 fun withFakeApi(
     version: String,
     handler: (command: String, args: JsonObject?) -> List<JsonObject>,
     signIn: () -> JsonObject = { FakeMaServer.recorded(version, "auth") },
+    speakerAccess: SpeakerAccess = everySpeaker,
     block: suspend CoroutineScope.(MaApi, FakeMaServer) -> Unit,
 ): Unit = runBlocking {
     val fake = FakeMaServer(fixture(version, "server_info").getValue("response")) { command, args ->
         if (command == "auth") listOf(signIn()) else handler(command, args)
     }
-    fake.use { withConnection(fake.address, "token", fake.serverId) { client -> block(MaApi(client), fake) } }
+    fake.use {
+        withConnection(fake.address, "token", fake.serverId, speakerAccess) { client -> block(MaApi(client), fake) }
+    }
 }
 
 internal suspend fun withConnection(
     address: ServerAddress,
     token: String,
     serverId: String,
+    speakerAccess: SpeakerAccess = everySpeaker,
     block: suspend CoroutineScope.(MaClient) -> Unit,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val client = MaClient(OkHttpClient(), scope)
+    val client = MaClient(OkHttpClient(), scope, speakerAccess)
     try {
         client.start(address, token, serverId)
         withTimeout(15_000) { client.state.filterIsInstance<ConnectionState.Connected>().first() }

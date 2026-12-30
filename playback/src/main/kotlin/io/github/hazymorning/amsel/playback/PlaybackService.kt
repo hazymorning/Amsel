@@ -3,7 +3,6 @@ package io.github.hazymorning.amsel.playback
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
-import androidx.annotation.VisibleForTesting
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
@@ -13,7 +12,6 @@ import androidx.media3.session.SessionError
 import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaException
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,9 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -46,14 +42,18 @@ class PlaybackService : MediaLibraryService() {
 
     private val held = MutableStateFlow<PlaybackTarget?>(null)
 
+    private lateinit var external: ExternalRequestHandler
+
     private var notificationDismissed = false
 
     override fun onCreate() {
         super.onCreate()
         log.i { "Service starts" }
+        setMediaNotificationProvider(OwnNotificationProvider(this))
         graph.onServiceCreated()
+        external = ExternalRequestHandler(packageManager, graph, held, standInItem(this), scope) { session }
         val first = graph.sessionTarget.value
-        val built = buildSession(graph.playerFor(first))
+        val built = buildSession(graph.playerFor(first, external))
         session = built
         current = built
         held.value = first
@@ -73,7 +73,7 @@ class PlaybackService : MediaLibraryService() {
                     else -> player === download
                 }
                 if (stays) return@collect
-                swapPlayer(built, download ?: graph.playerFor(target))
+                swapPlayer(built, download ?: graph.playerFor(target, external))
                 held.value = target
             }
         }
@@ -90,7 +90,7 @@ class PlaybackService : MediaLibraryService() {
             this,
             graph.catalog,
             scope,
-            beforeCarPlay = ::holdPhone,
+            external,
             blocked = graph::blocked,
             voiceUri = graph::voiceUri,
             openApp,
@@ -119,18 +119,6 @@ class PlaybackService : MediaLibraryService() {
         if (buttonsShown == spoken to heart) return
         buttonsShown = spoken to heart
         session.setMediaButtonPreferences(if (spoken) spokenButtons() else listOfNotNull(heart?.let(::heartButton)))
-    }
-
-    /** False when This phone could not be selected or the session did not swap to it in time. */
-    @VisibleForTesting
-    internal suspend fun holdPhone(): Boolean {
-        if (graph.target.value.isPhone && held.value?.isPhone == true) return true
-        try {
-            graph.selectPhone()
-        } catch (e: IOException) {
-            return false
-        }
-        return withTimeoutOrNull(SWAP_WAIT_MS) { held.first { it?.isPhone == true } } != null
     }
 
     private fun errorFor(failure: CommandFailure): SessionError =
@@ -177,7 +165,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        private const val SWAP_WAIT_MS = 5_000L
         private val log = Logger.withTag("Playback")
 
         @Volatile

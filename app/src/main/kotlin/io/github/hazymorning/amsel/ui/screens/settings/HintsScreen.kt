@@ -13,7 +13,7 @@ import io.github.hazymorning.amsel.ui.navigation.Navigator
 
 /** The switch for all has a key of its own, so each hint keeps its choice while all are off. */
 @Composable
-fun HintsScreen(off: Set<String>, onChange: (Set<String>) -> Unit, onBack: () -> Unit) {
+fun HintsScreen(kinds: List<HintKind>, off: Set<String>, onChange: (Set<String>) -> Unit, onBack: () -> Unit) {
     val all = HINTS_ALL !in off
     val set = { key: String, on: Boolean -> onChange(if (on) off - key else off + key) }
     SettingsPage(stringResource(R.string.hints), onBack, stringResource(R.string.hints_intro)) {
@@ -25,7 +25,7 @@ fun HintsScreen(off: Set<String>, onChange: (Set<String>) -> Unit, onBack: () ->
         }
         if (all) {
             SettingsGroup(stringResource(R.string.hints_when), above = BetweenGroups) {
-                for (kind in HintKind.entries) {
+                for (kind in kinds) {
                     row { shape ->
                         val suggests = stringResource(kind.suggests)
                         ToggleRow(stringResource(kind.situation), kind.isOn(off), shape, detail = suggests) {
@@ -43,6 +43,7 @@ fun HintsRoute(navigator: Navigator) {
     val graph = LocalContext.current.graph
     val prefs by graph.data.prefs.prefs.collectAsStateWithLifecycle()
     HintsScreen(
+        kinds = HintKind.all(prefs?.speakersFromAway == true),
         off = prefs?.hintsOff.orEmpty(),
         onChange = { graph.saveSetting { setHintsOff(it) } },
         onBack = navigator::back,

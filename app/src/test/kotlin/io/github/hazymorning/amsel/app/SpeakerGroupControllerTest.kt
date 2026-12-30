@@ -22,6 +22,7 @@ import org.junit.Test
 class SpeakerGroupControllerTest {
     private val players = MutableStateFlow<Map<String, Player>>(emptyMap())
     private val listed = MutableStateFlow<List<SpeakerUi>>(emptyList())
+    private val away = MutableStateFlow<Boolean?>(false)
     private val messages = MessageController(MutableStateFlow(true))
     private val sent = mutableListOf<String>()
     private var refusal: Exception? = null
@@ -31,6 +32,7 @@ class SpeakerGroupControllerTest {
         loads = MutableStateFlow(1),
         listed,
         MutableStateFlow("phone"),
+        away,
         nameOf = { it },
         messages,
         backgroundScope,
@@ -116,6 +118,17 @@ class SpeakerGroupControllerTest {
         val shown = groups.playOnNow("phone")
         assertEquals(listOf("phone", "Bath", "Kitchen", "Living", "Office"), shown.rows())
         assertFalse(shown.grouped)
+    }
+
+    @Test fun awayFromHomeNoGroupIsOffered() = runTest {
+        kitchenLeadsTwo()
+        listed.value = listed.value.filter { it.isPhone }
+        away.value = true
+        val shown = groups().playOnNow("phone")
+        assertEquals(listOf("phone"), shown.rows())
+        assertTrue(shown.away)
+        assertFalse(shown.grouped)
+        assertTrue(shown.choices.isEmpty())
     }
 
     @Test fun aSpeakerTheServerNamesLaterIsLetGoThen() = runTest {

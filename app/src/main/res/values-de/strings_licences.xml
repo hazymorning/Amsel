@@ -9,7 +9,7 @@
     <string name="licences_others">Software von anderen</string>
 
     <string name="privacy">Datenschutz</string>
-    <string name="privacy_music_assistant">Dein eigener Server. Amsel schickt ihm deine Anmeldung, den Namen und das Modell des Handys, was du durchstöberst, suchst und hörst und was du mit deinen Lautsprechern machst, und lädt Cover und die Musik für Dieses Handy von ihm. Liegt ein Widget auf dem Startbildschirm, fragt Amsel ihn außerdem alle 30 Minuten, was läuft.</string>
+    <string name="privacy_music_assistant">Dein eigener Server. Amsel schickt ihm deine Anmeldung, den Namen und das Modell des Handys, was du durchstöberst, suchst und hörst und was du mit deinen Lautsprechern machst, und lädt Cover und die Musik für Dieses Handy von ihm. Liegt ein Widget auf dem Startbildschirm, fragt Amsel ihn außerdem alle 30 Minuten, was läuft. Um zu wissen, ob das Handy zu Hause ist, sucht Amsel den Server in dessen WLAN. Nichts über dich geht dabei mit.</string>
     <string name="privacy_audiobookshelf">Nur wenn du dich dort für Downloads anmeldest: deine Anmeldung, die Hörbücher und Folgen, die du herunterlädst, und wie weit du darin bist.</string>
     <string name="privacy_home_assistant">Nur wenn du dich damit anmeldest: Seine Anmeldeseite öffnet sich in Amsel, und was du dort eingibst, geht an diese Seite.</string>
     <string name="privacy_github">Nur wenn du nach Updates suchst oder das bei jedem Start eingeschaltet hast: Amsel fragt nach der neuesten Version und lädt sie, wenn du willst. Nichts über dich oder dein Handy geht mit.</string>
