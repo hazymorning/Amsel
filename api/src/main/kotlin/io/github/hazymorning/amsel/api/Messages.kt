@@ -44,6 +44,9 @@ public class MaCommandException(public val command: String, public val code: Int
     /** A previous play action still holds the speaker. */
     public val isBusy: Boolean get() = code == ERROR_BUSY
 
+    /** Asked to play, the speaker holds nothing. */
+    public val isNothingToPlay: Boolean get() = code == ERROR_QUEUE_EMPTY
+
     public val isSpeakerUnresponsive: Boolean
         get() = code == ERROR_PLAYER_UNAVAILABLE || code == ERROR_PLAYER_COMMAND_FAILED
 
@@ -51,6 +54,7 @@ public class MaCommandException(public val command: String, public val code: Int
     public companion object {
         public const val ERROR_UNKNOWN: Int = 0
         public const val ERROR_MEDIA_NOT_FOUND: Int = 2
+        public const val ERROR_QUEUE_EMPTY: Int = 8
         public const val ERROR_PLAYER_UNAVAILABLE: Int = 10
         public const val ERROR_PLAYER_COMMAND_FAILED: Int = 11
 

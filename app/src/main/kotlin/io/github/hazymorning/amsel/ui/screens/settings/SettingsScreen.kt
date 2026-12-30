@@ -117,6 +117,9 @@ fun SettingsScreen(
                     )
                 }
                 row { shape ->
+                    FromAwayRow(prefs.speakersFromAway, shape) { save { setSpeakersFromAway(it) } }
+                }
+                row { shape ->
                     ValueRow(
                         stringResource(R.string.settings_volume_limit),
                         limitLabel(prefs.volumeLimit),
@@ -137,7 +140,7 @@ fun SettingsScreen(
                     SettingRow(
                         stringResource(R.string.hints),
                         shape,
-                        subtitle = hintsLine(prefs.hintsOff),
+                        subtitle = hintsLine(prefs),
                         onClick = { open(Route.Hints) },
                         glyph = R.drawable.ic_tip,
                     )

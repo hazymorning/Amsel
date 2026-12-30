@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import io.github.hazymorning.amsel.ui.model.DOT_SEPARATOR
 import io.github.hazymorning.amsel.ui.model.PlayOnUiState
 import io.github.hazymorning.amsel.ui.model.SpeakerUi
 import io.github.hazymorning.amsel.ui.model.glyph
+import io.github.hazymorning.amsel.ui.screens.settings.FromAwayRow
 import io.github.hazymorning.amsel.ui.theme.Keyline
 import io.github.hazymorning.amsel.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -59,6 +61,7 @@ fun PlayOnSheetContent(
     onUngroup: () -> Unit,
     onMove: (SpeakerUi) -> Unit,
     onSwitch: (SpeakerUi) -> Unit,
+    onFromAway: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var grouping by rememberSaveable { mutableStateOf(startGrouping) }
@@ -72,7 +75,7 @@ fun PlayOnSheetContent(
     }
     SheetSteps(step, label = "play-on") { shown ->
         when (shown) {
-            PlayOnStep.List -> SpeakerList(state, onSelect, onGrouping = { grouping = true }, onUngroup)
+            PlayOnStep.List -> SpeakerList(state, onSelect, onGrouping = { grouping = true }, onUngroup, onFromAway)
 
             PlayOnStep.Group -> GroupList(state) { leaderId, add, remove ->
                 grouping = false
@@ -124,6 +127,7 @@ private fun SpeakerList(
     onSelect: (SpeakerUi) -> Unit,
     onGrouping: () -> Unit,
     onUngroup: () -> Unit,
+    onFromAway: (Boolean) -> Unit,
 ) {
     val canGroup = state.choices.isNotEmpty()
     val buttons = canGroup || state.grouped
@@ -138,6 +142,7 @@ private fun SpeakerList(
         state.speakers.filter { it.available || it.id == state.currentId }.forEach { speaker ->
             SpeakerRow(speaker, selected = speaker.id == state.currentId, onClick = { onSelect(speaker) })
         }
+        if (state.away) FromAwayRow(on = false, shape = null, onChange = onFromAway)
         if (!buttons) return@SheetColumn
         Spacer(Modifier.height((Space.BeforeList - rowGlyphBottom(RowLead.Glyph, twoLines = true)).coerceAtLeast(0.dp)))
         val wide = Modifier.padding(horizontal = Keyline.Margin).fillMaxWidth()
@@ -226,6 +231,8 @@ fun PlayOnRoute(onDone: () -> Unit, grouping: Boolean = false) {
     val state by remember(current.id) { graph.groups.playOn(current.id) }
         .collectAsStateWithLifecycle(remember(current.id) { graph.groups.playOnNow(current.id) })
     var question by remember { mutableStateOf<PlayOnQuestion?>(null) }
+    // Just back home, the speakers appear as soon as that is known.
+    LaunchedEffect(Unit) { graph.data.speakerAccess.allowsSpeakers() }
     PlayOnSheetContent(
         state,
         question,
@@ -251,6 +258,7 @@ fun PlayOnRoute(onDone: () -> Unit, grouping: Boolean = false) {
                 onDone()
             }
         },
+        onFromAway = { graph.saveSetting { setSpeakersFromAway(it) } },
         onBack = { question = null },
     )
 }

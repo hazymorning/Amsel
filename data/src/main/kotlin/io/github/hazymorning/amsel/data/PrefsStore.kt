@@ -45,6 +45,7 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
             sleepOnPlay = p[SLEEP_ON_PLAY] ?: unset.sleepOnPlay,
             followPlaying = p[FOLLOW_PLAYING] ?: unset.followPlaying,
             followSkipped = p[FOLLOW_SKIPPED].orEmpty(),
+            speakersFromAway = p[SPEAKERS_FROM_AWAY] ?: unset.speakersFromAway,
             volumeLimit = p[VOLUME_LIMIT] ?: unset.volumeLimit,
             askBeforePlaying = p[ASK_BEFORE_PLAYING] ?: unset.askBeforePlaying,
             lookForUpdates = p[LOOK_FOR_UPDATES] ?: unset.lookForUpdates,
@@ -126,6 +127,8 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
     }
 
     suspend fun setFollowSkipped(ids: Set<String>) = save(FOLLOW_SKIPPED, ids)
+
+    suspend fun setSpeakersFromAway(on: Boolean) = save(SPEAKERS_FROM_AWAY, on)
 
     suspend fun setLookForUpdates(on: Boolean) = save(LOOK_FOR_UPDATES, on)
 
@@ -226,6 +229,7 @@ class PrefsStore(context: Context, scope: CoroutineScope) {
         val SLEEP_ON_PLAY = booleanPreferencesKey("sleep_on_play")
         val FOLLOW_PLAYING = booleanPreferencesKey("follow_playing")
         val FOLLOW_SKIPPED = stringSetPreferencesKey("follow_skipped")
+        val SPEAKERS_FROM_AWAY = booleanPreferencesKey("speakers_from_away")
         val VOLUME_LIMIT = intPreferencesKey("volume_limit")
         val ASK_BEFORE_PLAYING = booleanPreferencesKey("ask_before_playing")
         val LOOK_FOR_UPDATES = booleanPreferencesKey("look_for_updates")

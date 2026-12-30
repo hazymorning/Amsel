@@ -11,7 +11,6 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
-import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.RepeatMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,15 +29,24 @@ class RemotePlayer(
     private val snapshots: StateFlow<SpeakerSnapshot?>,
     private val commands: SpeakerCommands,
     private val elapsedRealtime: () -> Long,
+    /** This phone; null for a speaker in the home. */
     private val local: LocalOutput?,
-    private val onCommandFailed: (CommandFailure) -> Unit,
+    onCommandFailed: (CommandFailure) -> Unit,
     /** A command on its way still goes through when another speaker is picked meanwhile. */
     appScope: CoroutineScope,
     /** Keys and the system slider never raise a speaker past it (0 for none); only the volume sheet does. */
     private val volumeLimit: () -> Int,
+    /** The media session's; null for a player only Amsel holds. */
+    private val external: ExternalRequestHandler? = null,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val commandScope = appScope + Dispatchers.Main.immediate
+    private val sender = CommandSender(playerId, snapshots, commands, local, onCommandFailed, commandScope)
+
+    private val asked: ExternalRequestHandler? get() = external?.takeIf { it.asking }
+
+    /** What does not come from Amsel never reaches a speaker in the home; only its volume, which starts nothing. */
+    private val refused: Boolean get() = local == null && asked != null
 
     private val snapshot: SpeakerSnapshot? get() = snapshots.value
 
@@ -67,6 +75,10 @@ class RemotePlayer(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (refused) {
+            asked?.run { if (playWhenReady) play() else send(Player::pause) }
+            return Futures.immediateVoidFuture()
+        }
         val request = prepared.also { prepared = null }
         if (playWhenReady && request != null) {
             // The book or episode already on the speaker carries on: play_media would start it
@@ -107,6 +119,7 @@ class RemotePlayer(
     }
 
     override fun handleStop(): ListenableFuture<*> {
+        if (refused) return Futures.immediateVoidFuture()
         prepared = null
         local?.hold(true)
         return send({ !it.playing }) { id -> stop(id) }
@@ -168,17 +181,21 @@ class RemotePlayer(
             // Within one server step of the limit, the limit is set instead of stepping past it.
             limit > 0 && before + MAX_SERVER_STEP > limit -> sendVolume(limit)
 
-            else -> send({ (it.volumeLevel ?: 0) > before }, CONFIRM_VOLUME_MS) { id -> volumeUp(id) }
+            else -> sendVolume({ (it.volumeLevel ?: 0) > before }) { id -> volumeUp(id) }
         }
     }
 
-    private fun sendVolume(level: Int) =
-        send({ it.volumeLevel == level }, CONFIRM_VOLUME_MS) { id -> setVolume(id, level) }
-
     override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> {
         val before = snapshot?.volumeLevel ?: 0
-        return send({ (it.volumeLevel ?: 0) < before }, CONFIRM_VOLUME_MS) { id -> volumeDown(id) }
+        return sendVolume({ (it.volumeLevel ?: 0) < before }) { id -> volumeDown(id) }
     }
+
+    private fun sendVolume(level: Int) = sendVolume({ it.volumeLevel == level }) { id -> setVolume(id, level) }
+
+    private fun sendVolume(
+        confirm: (SpeakerSnapshot) -> Boolean,
+        command: suspend SpeakerCommands.(playerId: String) -> Unit,
+    ): ListenableFuture<*> = sender.send(external = false, confirm, CONFIRM_VOLUME_MS, command)
 
     override fun handleSetDeviceMuted(muted: Boolean, flags: Int): ListenableFuture<*> = Futures.immediateVoidFuture()
 
@@ -200,6 +217,7 @@ class RemotePlayer(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
+        if (refused) return Futures.immediateVoidFuture()
         val resumed = mediaItems.singleOrNull()?.takeIf { it.mediaId == BrowseIds.RESUME }
         if (resumed != null) {
             prepared = null
@@ -227,9 +245,9 @@ class RemotePlayer(
 
     /** The target shows as soon as it is asked, so a tap right after steps on from it. */
     private fun seek(positionMs: Long, step: Boolean, intoSecond: Boolean = false): ListenableFuture<*> {
-        val item = snapshot?.current ?: return Futures.immediateVoidFuture()
+        val item = snapshot?.current?.takeUnless { refused } ?: return Futures.immediateVoidFuture()
         val seconds = item.seekSeconds(positionMs, intoSecond)
-        commands.seek(playerId, seconds, step)
+        sender.seek(external = asked != null, seconds, step)
         val shows = { s: SpeakerSnapshot ->
             s.current?.queueItemId != item.queueItemId || (s.elapsedSeconds == seconds.toDouble() && !s.runs)
         }
@@ -256,30 +274,12 @@ class RemotePlayer(
         }
     }
 
-    /** Done once the speaker reports what [confirm] waits for, or after [timeoutMs]. */
     private fun send(
         confirm: (SpeakerSnapshot) -> Boolean,
-        timeoutMs: Long = CONFIRM_TIMEOUT_MS,
         command: suspend SpeakerCommands.(playerId: String) -> Unit,
     ): ListenableFuture<*> {
-        val done = SettableFuture.create<Unit>()
-        commandScope.launch {
-            try {
-                if (sent(command)) withTimeoutOrNull(timeoutMs) { snapshots.first { it != null && confirm(it) } }
-            } finally {
-                done.set(Unit)
-            }
-        }
-        return done
-    }
-
-    /** For This phone it waits for the join: the server unregisters a disconnected phone's player. */
-    private suspend fun sent(command: suspend SpeakerCommands.(playerId: String) -> Unit): Boolean = try {
-        commands.command(local?.awaitConnected() ?: playerId)
-        true
-    } catch (e: MaException) {
-        onCommandFailed(CommandFailure(playerId, e) { commandScope.launch { sent(command) } })
-        false
+        if (refused) return Futures.immediateVoidFuture()
+        return sender.send(external = asked != null, confirm, CONFIRM_TIMEOUT_MS, command)
     }
 
     companion object {

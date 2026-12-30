@@ -25,6 +25,8 @@ data class Prefs(
     val followPlaying: Boolean = false,
     /** Speakers [followPlaying] leaves out; empty means it follows every one. */
     val followSkipped: Set<String> = emptySet(),
+    /** The speakers obey this phone from anywhere, not only at home. */
+    val speakersFromAway: Boolean = false,
     /** Above this level a volume change needs a confirmation; 0 for no limit. */
     val volumeLimit: Int = 0,
     /** On Home a station, a song or an episode is first offered in a bar, not played at the first tap. */

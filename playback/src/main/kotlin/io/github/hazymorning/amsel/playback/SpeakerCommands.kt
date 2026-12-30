@@ -31,6 +31,9 @@ interface SpeakerCommands {
     suspend fun setRepeat(playerId: String, mode: RepeatMode)
     suspend fun playMedia(request: PlayRequest)
 
+    /** The speakers that play along with [playerId] hear nothing more of what it is asked. */
+    suspend fun leaveGroup(playerId: String)
+
     /**
      * Playback is starting by other means (a play from a list, music moved there), or was asked again: a pause waiting
      * for a start is dropped.
@@ -49,6 +52,7 @@ class MaSpeakerCommands(
     private val seeks: SeekTracker,
     private val seekDispatcher: SeekDispatcher,
     private val scope: CoroutineScope,
+    private val leaveGroupOf: suspend (playerId: String) -> Unit,
 ) : SpeakerCommands {
     override suspend fun play(playerId: String) = controller(playerId).play { awake { api.play(playerId) } }
 
@@ -103,6 +107,8 @@ class MaSpeakerCommands(
         if (request.option == QueueOption.Replace) controller(request.queueId).dropWaiting()
         awake { dispatcher.play(request) }
     }
+
+    override suspend fun leaveGroup(playerId: String) = awake { leaveGroupOf(playerId) }
 
     override fun starting(playerId: String) = seekDispatcher.starting(playerId)
 

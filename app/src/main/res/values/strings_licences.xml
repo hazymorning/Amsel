@@ -10,7 +10,7 @@
 
     <!-- The privacy notice; PRIVACY.md says the same. -->
     <string name="privacy">Privacy</string>
-    <string name="privacy_music_assistant">Your own server. Amsel sends it your sign-in, the phone’s name and model, what you browse, search and play, and what you do with your speakers, and loads artwork and This phone’s music from it. With a widget on the home screen, Amsel also asks it every 30 minutes what plays.</string>
+    <string name="privacy_music_assistant">Your own server. Amsel sends it your sign-in, the phone’s name and model, what you browse, search and play, and what you do with your speakers, and loads artwork and This phone’s music from it. With a widget on the home screen, Amsel also asks it every 30 minutes what plays. To know whether the phone is at home, Amsel looks for the server on its Wi-Fi. Nothing about you goes with that.</string>
     <string name="audiobookshelf" translatable="false">Audiobookshelf</string>
     <string name="privacy_audiobookshelf">Only once you sign in to it for downloads: your sign-in, the books and episodes you download, and how far you are in them.</string>
     <string name="home_assistant" translatable="false">Home Assistant</string>

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
+import io.github.hazymorning.amsel.data.Prefs
 import io.github.hazymorning.amsel.data.PrefsStore
 import io.github.hazymorning.amsel.ui.theme.AmselTheme
 import kotlinx.coroutines.CoroutineScope
@@ -54,13 +55,21 @@ class SettingsRowsTest {
         assertEquals(1, signedOut)
     }
 
-    @Test fun aTapOnTheSwitchStopsHomeAskingBeforePlaying() = runBlocking {
+    @Test fun aTapOnTheSwitchStopsHomeAskingBeforePlaying() = tapped("Ask before playing") { before, after ->
+        assertTrue(before.askBeforePlaying && !after.askBeforePlaying)
+    }
+
+    @Test fun theSpeakersObeyFromAwayOnlyOnceTheSwitchIsOn() = tapped("Control speakers when away") { before, after ->
+        assertTrue(!before.speakersFromAway && after.speakersFromAway)
+    }
+
+    private fun tapped(switch: String, check: (before: Prefs, after: Prefs) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = PrefsStore(RuntimeEnvironment.getApplication(), scope)
         show("Anna", save = { write -> runBlocking { store.write() } })
-        assertEquals(true, withTimeout(5_000) { store.prefs.filterNotNull().first() }.askBeforePlaying)
-        compose.onNodeWithText("Ask before playing").performClick()
-        withTimeout(5_000) { store.prefs.first { it?.askBeforePlaying == false } }
+        val before = withTimeout(5_000) { store.prefs.filterNotNull().first() }
+        compose.onNodeWithText(switch).performClick()
+        check(before, withTimeout(5_000) { store.prefs.filterNotNull().first { it != before } })
         scope.cancel()
     }
 

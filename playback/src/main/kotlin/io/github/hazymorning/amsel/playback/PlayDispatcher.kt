@@ -2,7 +2,6 @@ package io.github.hazymorning.amsel.playback
 
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaException
-import io.github.hazymorning.amsel.api.NothingToMixException
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.Schema
 import io.github.hazymorning.amsel.api.endlessMixSeed
@@ -123,11 +122,8 @@ class PlayDispatcher(
         api.playMedia(queueId, uris, option, startItem, shuffle)
     }
 
-    private fun fail(request: PlayRequest, error: MaException) {
-        // Retried, a mix of nothing fails the same way.
-        val retry = { play(request) }.takeIf { error !is NothingToMixException }
-        onFailed(CommandFailure(request.queueId, error, play = true, retry = retry))
-    }
+    private fun fail(request: PlayRequest, error: MaException) =
+        onFailed(CommandFailure(request.queueId, error, play = true) { play(request) })
 
     private fun finish(queueId: String) = synchronized(this) {
         running.remove(queueId)

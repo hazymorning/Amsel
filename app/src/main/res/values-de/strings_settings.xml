@@ -45,6 +45,8 @@
     <string name="follow_intro">Beim Öffnen kann Amsel den Lautsprecher zeigen, der gerade spielt. Hier legst du fest, welchen Lautsprechern Amsel folgt. Mindestens einer bleibt immer an.</string>
     <string name="follow_last_stays">An, mindestens einer bleibt an</string>
     <string name="follow_all">Alle Lautsprecher</string>
+    <string name="settings_from_away">Lautsprecher unterwegs steuern</string>
+    <string name="settings_from_away_detail">Sonst geht das nur im WLAN zu Hause</string>
     <string name="settings_updates">Updates</string>
     <string name="updates_current">Du nutzt Amsel %1$s.</string>
     <string name="updates_looking">Neuere Version wird gesucht…</string>

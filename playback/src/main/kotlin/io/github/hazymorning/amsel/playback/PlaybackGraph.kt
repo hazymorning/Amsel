@@ -37,7 +37,8 @@ interface PlaybackGraph {
 
     val failures: Flow<CommandFailure>
 
-    fun playerFor(target: PlaybackTarget): Player
+    /** The media session gives its [external]; without one the player obeys whoever holds it. */
+    fun playerFor(target: PlaybackTarget, external: ExternalRequestHandler? = null): Player
 
     fun speakerName(playerId: String): String
 
@@ -48,7 +49,7 @@ interface PlaybackGraph {
 
     fun onServiceCreated()
 
-    /** Returns once [target] is This phone. */
+    /** Returns once both targets are This phone; that it cannot be stored does not matter. */
     suspend fun selectPhone()
 
     suspend fun blocked(): BrowseBlockReason?

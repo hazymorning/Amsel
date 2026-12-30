@@ -32,5 +32,5 @@ internal fun speakerCommands(
         onFailed = {},
         elapsedRealtime,
     )
-    return MaSpeakerCommands(api, dispatcher, wake, seeks, seekDispatcher, scope)
+    return MaSpeakerCommands(api, dispatcher, wake, seeks, seekDispatcher, scope, leaveGroupOf = {})
 }

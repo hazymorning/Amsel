@@ -103,7 +103,10 @@ class LiveJourneyTest {
         val speakers = runBlocking { api.fakeSpeakers() }
         kitchen = speakers.getValue("Kitchen")
         living = speakers.getValue("Living Room")
-        runBlocking { graph.data.prefs.setSpeaker(kitchen) }
+        runBlocking {
+            graph.data.prefs.setSpeakersFromAway(true)
+            graph.data.prefs.setSpeaker(kitchen)
+        }
         playAnAlbum()
         seekWhileItPlays()
         seekWhilePaused()

@@ -37,8 +37,9 @@ and pick Button, Buttons or Now playing. Each grows into a fuller form as you re
 widget and choose its settings to change its look, its speaker and its buttons. Its buttons work
 while Amsel is closed.
 
-Music widgets such as KWGT can choose Amsel as their player; their buttons work like Amsel's own,
-also while Amsel is closed. Hold Amsel's icon for Search, Now playing and Speakers. A widget's
+Music widgets such as KWGT can choose Amsel as their player; their buttons, as those of a headset, a
+watch or a car, control what plays on the phone, also while Amsel is closed. The speakers at home
+follow Amsel's own widgets. Hold Amsel's icon for Search, Now playing and Speakers. A widget's
 "open link" action reaches the same places: `amsel://search`, `amsel://now-playing` and
 `amsel://speakers`.
 

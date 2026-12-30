@@ -177,16 +177,17 @@ class PlaybackController(
         graph.commands.starting(queueId)
     }
 
+    /** The assistant asks, as a car or a headset does: This phone plays, and on its own. */
     fun playFromSearch(query: String, focus: String?) {
         scope.launch {
             // Signed out or on a too-old server, the screen on show already says what to do.
             if (graph.blocked() != null) return@launch
             try {
+                graph.selectPhone()
+                val phoneId = graph.phone.awaitConnected()
+                graph.commands.leaveGroup(phoneId)
                 val uri = graph.voiceUri(query.takeIf { it.isNotBlank() }, focus)
-                when {
-                    uri != null -> play(listOf(uri))
-                    playing.nowPlaying.value?.isPlaying != true -> control(PlayerControl.PlayPause)
-                }
+                if (uri != null) play(listOf(uri)) else graph.resumePhone(phoneId)
             } catch (e: NoSuchElementException) {
                 messages.show(PlaybackR.string.browse_not_found)
             } catch (e: MaException) {

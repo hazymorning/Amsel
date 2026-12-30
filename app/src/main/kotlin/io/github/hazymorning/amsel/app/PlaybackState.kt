@@ -38,10 +38,10 @@ class PlaybackState(
     scope: CoroutineScope,
 ) {
     /**
-     * This phone is always available: its player leaves the server while another speaker is selected, and joins again
-     * when it is picked.
+     * Every speaker in the home. This phone is always available: its player leaves the server while another speaker is
+     * selected, and joins again when it is picked.
      */
-    val speakers: StateFlow<List<SpeakerUi>> = combine(
+    val allSpeakers: StateFlow<List<SpeakerUi>> = combine(
         data.speakers.players,
         graph.phone.playerId,
     ) { players, phoneId ->
@@ -54,6 +54,11 @@ class PlaybackState(
             .sortedBy { it.shownName.lowercase() }
             .map { row(it, isPhone = false) }
     }.stateIn(scope, SharingStarted.Eagerly, listOf(SpeakerUi(PHONE, "", isPhone = true)))
+
+    /** Those to choose from: away from home This phone alone. */
+    val speakers: StateFlow<List<SpeakerUi>> = combine(allSpeakers, data.speakerAccess.away) { all, away ->
+        if (away == true) all.filter { it.isPhone } else all
+    }.stateIn(scope, SharingStarted.Eagerly, allSpeakers.value)
 
     val phone: SpeakerUi get() = speakers.value.first { it.isPhone }
 
@@ -152,7 +157,7 @@ class PlaybackState(
     fun nowPlayingOf(id: String): Flow<NowPlayingUi?> = combine(
         data.speakers.players,
         data.speakers.queues,
-        speakers,
+        allSpeakers,
         optimistic.pending,
         favorites.known,
     ) { players, queues, rows, pending, liked ->
@@ -221,7 +226,7 @@ class PlaybackState(
     }
 
     internal fun nameOf(playerId: String): String = nameOf(
-        speakers.value.firstOrNull { it.id == playerId }
+        allSpeakers.value.firstOrNull { it.id == playerId }
             ?: data.speakers.players.value[playerId]?.let { mapper.speaker(it, isPhone = false) }
             ?: speaker.value,
     )

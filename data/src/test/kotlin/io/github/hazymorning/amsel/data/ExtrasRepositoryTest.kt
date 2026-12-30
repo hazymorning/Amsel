@@ -5,6 +5,7 @@ import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaClient
 import io.github.hazymorning.amsel.api.MaEvent
 import io.github.hazymorning.amsel.api.QueueDj
+import io.github.hazymorning.amsel.api.everySpeaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.JsonArray
@@ -170,7 +171,7 @@ class ExtrasRepositoryTest {
     }
 
     @Test fun `a change of the server's plugins and the plugin's own events ask for a reload`() {
-        val dj = ExtrasRepository(MaApi(MaClient(OkHttpClient(), CoroutineScope(Job()))))
+        val dj = ExtrasRepository(MaApi(MaClient(OkHttpClient(), CoroutineScope(Job()), everySpeaker)))
         assertTrue(dj.reloadsOn(MaEvent("providers_updated", null, null)))
         assertTrue(dj.reloadsOn(MaEvent("provider_event", "ai_radio", null)))
         assertFalse(dj.reloadsOn(MaEvent("provider_event", "spotify", null)))

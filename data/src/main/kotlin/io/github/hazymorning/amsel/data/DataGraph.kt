@@ -23,6 +23,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -45,13 +46,32 @@ class DataGraph(
 ) {
     private val app = context.applicationContext
     val prefs = PrefsStore(app, scope)
-    val session = Session(prefs, vault, http, scope, deviceName = "Amsel (${Build.MODEL})", network = network)
+    val session: Session = Session(
+        prefs,
+        vault,
+        http,
+        scope,
+        "Amsel (${Build.MODEL})",
+        network,
+        speakerAccess = { speakerAccess.check(it) },
+    )
     val discovery = ServerDiscovery(app, http)
     private val db by lazy { openLibraryDb(app) }
     val library by lazy {
         LibraryRepository(db.dao(), session.api, userId = { session.user.value?.userId })
     }
     val speakers = SpeakerRepository(session.api, SystemClock::elapsedRealtime, scope)
+    val groups = GroupMembership(session.api, speakers)
+    private val homeNetwork = HomeNetworkDetector(
+        network.locals,
+        session.client.state,
+        session.reading,
+        prefs.prefs.map { it?.serverId }.stateIn(scope, SharingStarted.Eagerly, null),
+        session.foreground,
+        discovery::announcedOn,
+        scope,
+    )
+    val speakerAccess: SpeakerAccessController = SpeakerAccessController(prefs, homeNetwork, groups, scope)
     val pausedPlaces = PausedPlaceCheck(
         session.client.events,
         { session.user.value?.userId },
@@ -76,8 +96,9 @@ class DataGraph(
 
     val pages = PageCache(File(app.cacheDir, "pages")) { prefs.current().serverId }
 
-    private val speakerInUse =
-        prefs.prefs.map { it?.speakerId ?: it?.phonePlayerId }.stateIn(scope, SharingStarted.Eagerly, null)
+    private val speakerInUse = combine(prefs.prefs, speakerAccess.away) { prefs, away ->
+        prefs?.speakerId?.takeUnless { away == true } ?: prefs?.phonePlayerId
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     val home = HomeRepository(
         ServerSectionLoader(session.api, { library }, { speakerInUse.value }),

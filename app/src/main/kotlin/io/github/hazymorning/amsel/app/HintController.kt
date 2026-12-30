@@ -164,17 +164,18 @@ class HintController(
         )
     }
 
-    private fun cameBack() {
+    private suspend fun cameBack() {
         val now = playingNow() ?: return
         val speaker = playing.speaker.value
         val wifiSince = data.network.wifiSince
         when {
-            wifiSince == null && !speaker.isPhone ->
+            wifiSince == null && !speaker.isPhone && data.prefs.current().speakersFromAway ->
                 offerMove(now, playing.phone, HintKind.Away, R.string.hint_away, playing.nameOf(speaker))
 
             wifiSince != null && speaker.isPhone && SystemClock.elapsedRealtime() - wifiSince < ARRIVED_MS -> {
-                val homeId = data.prefs.prefs.value?.homeSpeakerId
-                val home = playing.speakers.value.firstOrNull { it.id == homeId } ?: return
+                if (!data.speakerAccess.allowsSpeakers()) return
+                val homeId = data.prefs.current().homeSpeakerId
+                val home = playing.allSpeakers.value.firstOrNull { it.id == homeId } ?: return
                 if (!home.available || home.isPlaying) return
                 offerMove(now, home, HintKind.Home, R.string.hint_home, playing.nameOf(home), R.string.resume)
             }
@@ -253,8 +254,7 @@ class HintController(
 
         const val SELECT_WAIT_MS = 2_000L
 
-        // Wi-Fi this recent means the user just got home; a longer window would take a café's Wi-Fi for home more
-        // often.
+        // The user just got home; later the phone is where they want the music.
         const val ARRIVED_MS = 30 * 60 * SECOND_MS
     }
 }

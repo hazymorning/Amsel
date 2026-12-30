@@ -159,7 +159,7 @@ fun HomeRoute(navigator: Navigator, editOnly: Boolean = false) {
             graph.mapper,
             graph.messages,
             graph.spokenWord,
-            combine(graph.playing.speakers, graph.playing.speaker, HomeSpeakers::of),
+            combine(graph.playing.allSpeakers, graph.playing.speaker, HomeSpeakers::of),
             editOnly = editOnly,
         )
     }

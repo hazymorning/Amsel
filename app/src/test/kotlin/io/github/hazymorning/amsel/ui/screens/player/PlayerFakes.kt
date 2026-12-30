@@ -58,6 +58,7 @@ internal fun TestPlayOn(
     onSelect: (SpeakerUi) -> Unit = {},
     onGroup: (String, List<String>, List<String>) -> Unit = { _, _, _ -> },
     onUngroup: () -> Unit = {},
+    onFromAway: (Boolean) -> Unit = {},
 ) = PlayOnSheetContent(
     state,
     question,
@@ -67,5 +68,6 @@ internal fun TestPlayOn(
     onUngroup,
     onMove = {},
     onSwitch = {},
+    onFromAway,
     onBack = {},
 )

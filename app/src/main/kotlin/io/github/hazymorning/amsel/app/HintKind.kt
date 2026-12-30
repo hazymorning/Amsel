@@ -16,4 +16,9 @@ enum class HintKind(val key: String, @StringRes val situation: Int, @StringRes v
     ;
 
     fun isOn(off: Set<String>): Boolean = HINTS_ALL !in off && key !in off
+
+    companion object {
+        /** Music at home is brought along only where the speakers there obey from away. */
+        fun all(speakersFromAway: Boolean): List<HintKind> = if (speakersFromAway) entries else entries - Away
+    }
 }

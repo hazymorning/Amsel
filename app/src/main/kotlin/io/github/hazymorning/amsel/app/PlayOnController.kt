@@ -6,6 +6,7 @@ import io.github.hazymorning.amsel.api.MaException
 import io.github.hazymorning.amsel.api.Player
 import io.github.hazymorning.amsel.api.QueueOption
 import io.github.hazymorning.amsel.api.membersOf
+import io.github.hazymorning.amsel.data.AwayFromHomeException
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.ItemPosition
 import io.github.hazymorning.amsel.data.SessionState
@@ -142,7 +143,10 @@ class PlayOnController(
             } catch (e: IOException) {
                 e
             }
-            val text = if (failure is PhoneNotReadyException) failureText(failure) else R.string.error_move_failed
+            val text = when (failure) {
+                is PhoneNotReadyException, is AwayFromHomeException -> failureText(failure)
+                else -> R.string.error_move_failed
+            }
             val retry = { moveTo(target, from, play) }
             messages.show(text, playing.nameOf(target), retry)
         }
@@ -187,13 +191,17 @@ class PlayOnController(
         }
     }
 
-    /** Waits for this connection's speaker list, and changes nothing without one rather than follow an old list. */
+    /**
+     * Waits for this connection's speaker list, and changes nothing without one rather than follow an old list. Away
+     * from home the speaker chosen there stays, for the return.
+     */
     suspend fun followPlaying() {
         val speakers = data.speakers
         if (data.session.state.value !is SessionState.Ready || speakers.loads.value == 0) {
             val before = speakers.loads.value
             withTimeoutOrNull(LIST_WAIT_MS) { speakers.loads.first { it > before } } ?: return
         }
+        if (!data.speakerAccess.allowsSpeakers()) return
         val skipped = data.prefs.current().followSkipped
         val leader = speakerToFollow(speakers.players.value, phone.playerId.value, phone.audible.value, skipped)
         val current = playing.speaker.value
@@ -203,8 +211,7 @@ class PlayOnController(
         }
     }
 
-    private suspend fun store(target: SpeakerUi) =
-        data.prefs.setSpeaker(target.id.takeUnless { target.isPhone }, target.name)
+    private suspend fun store(target: SpeakerUi) = graph.select(target.id.takeUnless { target.isPhone }, target.name)
 }
 
 /**

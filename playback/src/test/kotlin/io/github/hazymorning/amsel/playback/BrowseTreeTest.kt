@@ -3,6 +3,7 @@ package io.github.hazymorning.amsel.playback
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.os.Process
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
@@ -12,13 +13,14 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import io.github.hazymorning.amsel.api.MaConnectionException
 import io.github.hazymorning.amsel.api.MediaItemImage
+import java.time.Duration
 import java.util.concurrent.ExecutionException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,11 +43,11 @@ class BrowseTreeTest {
         emptyList(),
     ) { 0L }
     private val player = speaker.player(scope)
+    private val held = MutableStateFlow<PlaybackTarget?>(PlaybackTarget("kitchen", isPhone = false))
     private var session: MediaLibrarySession? = null
 
     private fun tree(
         catalog: Catalog,
-        beforeCarPlay: suspend () -> Boolean = { true },
         blocked: suspend () -> BrowseBlockReason? = { null },
         voiceUri: suspend (String?, String?) -> String? = { _, _ -> null },
         onHeart: () -> Unit = {},
@@ -53,7 +55,7 @@ class BrowseTreeTest {
         app,
         catalog,
         scope,
-        beforeCarPlay,
+        ExternalRequestHandler(app.packageManager, TestPlaybackGraph, held, standInItem(app), scope) { session },
         blocked,
         voiceUri,
         openApp = null,
@@ -68,7 +70,8 @@ class BrowseTreeTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    @Before fun installAndroidAuto() {
+    @Before fun setUp() {
+        TestPlaybackGraph.reset()
         installApp(ANDROID_AUTO, AUTO_UID, system = true)
     }
 
@@ -79,39 +82,30 @@ class BrowseTreeTest {
     }
 
     @Test fun aPlayFromAndroidAutoWaitsForThisPhone() {
-        val phoneHeld = CompletableDeferred<Unit>()
-        var asked = 0
-        val tree = tree(Catalogless, beforeCarPlay = {
-            asked++
-            phoneHeld.await()
-            true
-        })
+        val tree = tree(Catalogless)
         val result = tree.onSetMediaItems(sessionFor(tree), controller(ANDROID_AUTO), items, 0, 0)
         idle()
-        assertEquals(1, asked)
+        assertTrue(TestPlaybackGraph.target.value.isPhone)
         assertFalse(result.isDone)
-        phoneHeld.complete(Unit)
+        held.value = TestPlaybackGraph.target.value
         idle()
         assertEquals(items, result.get().mediaItems)
     }
 
     @Test fun aPlayFromAndroidAutoThePhoneCannotTakeGoesNowhere() {
-        val tree = tree(Catalogless, beforeCarPlay = { false })
+        val tree = tree(Catalogless)
         val result = tree.onSetMediaItems(sessionFor(tree), controller(ANDROID_AUTO), items, 0, 0)
-        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
         assertTrue(result.isDone)
         assertThrows(ExecutionException::class.java) { result.get() }
     }
 
-    @Test fun aPlayFromAnythingElseGoesToTheSelectedSpeaker() {
-        var asked = 0
-        val tree = tree(Catalogless, beforeCarPlay = {
-            asked++
-            true
-        })
-        val result = tree.onSetMediaItems(sessionFor(tree), controller(app.packageName), items, 0, 0)
+    @Test fun aPlayFromAmselGoesToTheSelectedSpeaker() {
+        val tree = tree(Catalogless)
+        val amsel = controllerOf(app.packageName, Process.myUid())
+        val result = tree.onSetMediaItems(sessionFor(tree), amsel, items, 0, 0)
         idle()
-        assertEquals(0, asked)
+        assertEquals("kitchen", TestPlaybackGraph.target.value.playerId)
         assertEquals(items, result.get().mediaItems)
     }
 

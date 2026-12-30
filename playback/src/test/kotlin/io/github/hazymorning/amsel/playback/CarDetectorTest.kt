@@ -5,9 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
@@ -17,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,25 +38,22 @@ class CarDetectorTest {
             covers += toPackage
         }
     }
-    private var carPlays = 0
     private val speaker = FakeSpeaker(SpeakerSnapshot("Kitchen", available = true, playing = false), emptyList()) {
         0L
     }
     private val player = speaker.player(scope)
+    private val held = MutableStateFlow<PlaybackTarget?>(null)
     private val tree = BrowseTree(
         context,
         Catalogless,
         scope,
-        beforeCarPlay = {
-            carPlays++
-            true
-        },
+        ExternalRequestHandler(app.packageManager, TestPlaybackGraph, held, standInItem(app), scope) { session },
         blocked = { null },
         voiceUri = { _, _ -> null },
         openApp = null,
         onHeart = {},
     )
-    private val session = MediaLibrarySession.Builder(app, player, tree).build()
+    private val session: MediaLibrarySession = MediaLibrarySession.Builder(app, player, tree).build()
 
     @After fun tearDown() {
         session.release()
@@ -103,15 +99,6 @@ class CarDetectorTest {
         installApp(ANDROID_AUTO, AUTO_UID, system = false)
         assertTrue(connect(ANDROID_AUTO, AUTO_UID, trusted = true).browses)
         assertEquals(listOf(ANDROID_AUTO), covers)
-    }
-
-    @Test fun aPlayFromAnAppUnderAndroidAutosNameStaysWithTheSelectedSpeaker() {
-        installApp(ANDROID_AUTO, OTHER_UID, system = false)
-        val items = mutableListOf(MediaItem.Builder().setMediaId("library://album/7").build())
-        val result = tree.onSetMediaItems(session, controllerOf(ANDROID_AUTO, OTHER_UID), items, 0, 0)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(items, result.get().mediaItems)
-        assertEquals(0, carPlays)
     }
 
     private companion object {

@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Amsel's media card is System UI's: it alone may control the speakers besides Amsel itself. -->
+    <queries>
+        <package android:name="com.android.systemui" />
+    </queries>
+
     <application>
         <meta-data
             android:name="com.google.android.gms.car.application"
@@ -22,7 +27,8 @@
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
             <!-- Exported without a permission: Android Auto, SystemUI and Bluetooth controllers bind
-                 it. BrowseTree.onConnectAsync limits browsing and control to trusted controllers and cars. -->
+                 it. BrowseTree.onConnectAsync limits browsing and control to trusted controllers and cars, and what
+                 they ask for is This phone's alone (ExternalRequestHandler). -->
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
@@ -33,7 +39,8 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- Exported without a permission: the system and other apps (a headset, a widget such as
-             KWGT) send media buttons to the app that played last, also while it is closed. -->
+             KWGT) send media buttons to the app that played last, also while it is closed. They reach This
+             phone alone. -->
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true"

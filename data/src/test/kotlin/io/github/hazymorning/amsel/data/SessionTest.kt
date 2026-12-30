@@ -5,6 +5,7 @@ import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaCommandException
 import io.github.hazymorning.amsel.api.MaJson
 import io.github.hazymorning.amsel.api.ServerInfo
+import io.github.hazymorning.amsel.api.everySpeaker
 import io.github.hazymorning.amsel.api.fixture
 import java.io.IOException
 import java.util.Base64
@@ -59,7 +60,8 @@ class SessionTest {
         val prefs = PrefsStore(RuntimeEnvironment.getApplication(), scope)
         prefs.saveServer(fake.address.toString(), storedId ?: fake.serverId, "Home", "token")
         prefs.saveCheckedNetwork(null)
-        val session = Session(prefs, plainVault, OkHttpClient(), scope, "Test", network, IDLE_MS, staleAfterMs)
+        val http = OkHttpClient()
+        val session = Session(prefs, plainVault, http, scope, "Test", network, everySpeaker, IDLE_MS, staleAfterMs)
         try {
             block(session, prefs, fake)
         } finally {
@@ -343,7 +345,7 @@ class SessionTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val prefs = PrefsStore(RuntimeEnvironment.getApplication(), scope)
         prefs.saveServer(fake.address.toString(), fake.serverId, "Home", "refused")
-        val session = Session(prefs, plainVault, OkHttpClient(), scope, "Test", FakePhoneNetwork())
+        val session = Session(prefs, plainVault, OkHttpClient(), scope, "Test", FakePhoneNetwork(), everySpeaker)
         try {
             session.restore()
             session.setForeground(true)
@@ -377,7 +379,7 @@ class SessionTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val prefs = PrefsStore(RuntimeEnvironment.getApplication(), scope)
         prefs.saveServer(fake.address.toString(), fake.serverId, "Home", old)
-        val session = Session(prefs, noRoom, OkHttpClient(), scope, "Test", FakePhoneNetwork())
+        val session = Session(prefs, noRoom, OkHttpClient(), scope, "Test", FakePhoneNetwork(), everySpeaker)
         try {
             session.restore()
             session.setForeground(true)

@@ -1,6 +1,6 @@
 # Privacy
 
-**Music Assistant.** Your own server. Amsel sends it your sign-in, the phone’s name and model, what you browse, search and play, and what you do with your speakers, and loads artwork and This phone’s music from it. With a widget on the home screen, Amsel also asks it every 30 minutes what plays.
+**Music Assistant.** Your own server. Amsel sends it your sign-in, the phone’s name and model, what you browse, search and play, and what you do with your speakers, and loads artwork and This phone’s music from it. With a widget on the home screen, Amsel also asks it every 30 minutes what plays. To know whether the phone is at home, Amsel looks for the server on its Wi-Fi. Nothing about you goes with that.
 
 **Audiobookshelf.** Only once you sign in to it for downloads: your sign-in, the books and episodes you download, and how far you are in them.
 
@@ -18,7 +18,7 @@
 
 # Datenschutz
 
-**Music Assistant.** Dein eigener Server. Amsel schickt ihm deine Anmeldung, den Namen und das Modell des Handys, was du durchstöberst, suchst und hörst und was du mit deinen Lautsprechern machst, und lädt Cover und die Musik für Dieses Handy von ihm. Liegt ein Widget auf dem Startbildschirm, fragt Amsel ihn außerdem alle 30 Minuten, was läuft.
+**Music Assistant.** Dein eigener Server. Amsel schickt ihm deine Anmeldung, den Namen und das Modell des Handys, was du durchstöberst, suchst und hörst und was du mit deinen Lautsprechern machst, und lädt Cover und die Musik für Dieses Handy von ihm. Liegt ein Widget auf dem Startbildschirm, fragt Amsel ihn außerdem alle 30 Minuten, was läuft. Um zu wissen, ob das Handy zu Hause ist, sucht Amsel den Server in dessen WLAN. Nichts über dich geht dabei mit.
 
 **Audiobookshelf.** Nur wenn du dich dort für Downloads anmeldest: deine Anmeldung, die Hörbücher und Folgen, die du herunterlädst, und wie weit du darin bist.
 

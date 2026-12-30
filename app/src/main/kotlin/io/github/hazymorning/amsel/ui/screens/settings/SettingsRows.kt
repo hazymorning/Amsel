@@ -156,6 +156,17 @@ internal fun ToggleRow(
     )
 }
 
+/** In Settings, and where away from home the speakers would be. */
+@Composable
+internal fun FromAwayRow(on: Boolean, shape: Shape?, onChange: (Boolean) -> Unit) = ToggleRow(
+    stringResource(R.string.settings_from_away),
+    on,
+    shape,
+    detail = stringResource(R.string.settings_from_away_detail),
+    glyph = R.drawable.ic_home,
+    onChange = onChange,
+)
+
 @Composable
 private fun SettingSwitch(checked: Boolean, alpha: Float) {
     val colors = MaterialTheme.colorScheme
@@ -205,12 +216,12 @@ internal fun sleepLine(prefs: Prefs): String = listOfNotNull(
 ).dotted()
 
 @Composable
-internal fun hintsLine(off: Set<String>): String {
-    val all = HintKind.entries.size
-    return when (val on = HintKind.entries.count { it.isOn(off) }) {
-        all -> stringResource(R.string.on)
+internal fun hintsLine(prefs: Prefs): String {
+    val kinds = HintKind.all(prefs.speakersFromAway)
+    return when (val on = kinds.count { it.isOn(prefs.hintsOff) }) {
+        kinds.size -> stringResource(R.string.on)
         0 -> stringResource(R.string.off)
-        else -> stringResource(R.string.hints_on_some, on, all)
+        else -> stringResource(R.string.hints_on_some, on, kinds.size)
     }
 }
 

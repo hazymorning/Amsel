@@ -11,6 +11,7 @@ import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.QueueState
 import io.github.hazymorning.amsel.data.SessionState
 import io.github.hazymorning.amsel.data.downloads.DownloadRepository
+import io.github.hazymorning.amsel.data.unlessStorageFull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -31,6 +33,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /** Everything that plays: the speakers through the server, and This phone. */
@@ -73,7 +78,7 @@ class DataPlaybackGraph(
         onFailed,
         elapsedRealtime,
     )
-    val commands = MaSpeakerCommands(api, dispatcher, wake, data.speakers, seekDispatcher, scope)
+    val commands = MaSpeakerCommands(api, dispatcher, wake, data.speakers, seekDispatcher, scope, data.groups::leave)
     override val catalog = DataCatalog(
         api,
         wake,
@@ -85,12 +90,21 @@ class DataPlaybackGraph(
     override val phoneAudible = phone.audible
     override val heart: StateFlow<Boolean?> get() = heartShown()
 
-    override val target: StateFlow<PlaybackTarget> =
-        combine(data.prefs.prefs.filterNotNull().map { it.speakerId }, phone.playerId) { selected, phoneId ->
-            val isPhone = selected == null || selected == phoneId
-            PlaybackTarget(if (isPhone) phoneId else selected, isPhone)
-        }.onEach { phone.setWanted(it.isPhone) }
-            .stateIn(scope, SharingStarted.Eagerly, PlaybackTarget(null, isPhone = true))
+    /** Counts before it is stored: a play from the car waits for no storage, not even a full one. */
+    private val phoneTaken = MutableStateFlow(false)
+    private val choosing = Mutex()
+
+    /** Away from home This phone, while the speaker chosen at home stays stored. */
+    override val target: StateFlow<PlaybackTarget> = combine(
+        data.prefs.prefs.filterNotNull().map { it.speakerId },
+        phone.playerId,
+        phoneTaken,
+        data.speakerAccess.away.filterNotNull(),
+    ) { selected, phoneId, taken, away ->
+        val isPhone = taken || away || selected == null || selected == phoneId
+        PlaybackTarget(if (isPhone) phoneId else selected, isPhone)
+    }.onEach { phone.setWanted(it.isPhone) }
+        .stateIn(scope, SharingStarted.Eagerly, PlaybackTarget(null, isPhone = true))
 
     override val sessionTarget: StateFlow<PlaybackTarget> =
         combine(target, phone.playerId, data.speakers.players, data.speakers.gone) { selected, phoneId, players, gone ->
@@ -116,6 +130,10 @@ class DataPlaybackGraph(
     init {
         // A download plays only on this phone: selecting a speaker pauses it.
         target.onEach { if (!it.isPhone) local.pause() }.launchIn(scope + Dispatchers.Main)
+        // What plays on the phone on the way home plays on there: the speaker chosen before does not take over.
+        combine(data.speakerAccess.away, phone.audible, local.now) { away, audible, download ->
+            away == true && (audible || download != null)
+        }.distinctUntilChanged().filter { it }.onEach { selectPhone() }.launchIn(scope)
         sessionPlaying.onEach(data.session::setPlaying).launchIn(scope)
         // This phone playing behind another speaker keeps the connection open too.
         phone.audible.onEach(data.session::setAudible).launchIn(scope)
@@ -131,7 +149,7 @@ class DataPlaybackGraph(
         scope.launch { commands.playMedia(request.copy(queueId = phone.id.orEmpty(), onPhone = true)) }
     }
 
-    override fun playerFor(target: PlaybackTarget): RemotePlayer = RemotePlayer(
+    override fun playerFor(target: PlaybackTarget, external: ExternalRequestHandler?): RemotePlayer = RemotePlayer(
         playerId = target.playerId.orEmpty(),
         snapshots = target.playerId?.let(::snapshots) ?: MutableStateFlow(null),
         commands = commands,
@@ -140,6 +158,7 @@ class DataPlaybackGraph(
         onCommandFailed = onFailed,
         appScope = scope,
         volumeLimit = { data.prefs.prefs.value?.volumeLimit ?: 0 },
+        external = external,
     )
 
     override fun speakerName(playerId: String): String = nameOf(playerId)
@@ -162,8 +181,26 @@ class DataPlaybackGraph(
         }
 
     override suspend fun selectPhone() {
-        data.prefs.setSpeaker(null)
+        phoneTaken.value = true
+        scope.launch {
+            choosing.withLock { if (phoneTaken.value) unlessStorageFull { data.prefs.setSpeaker(null) } }
+        }
         target.first { it.isPhone }
+        sessionTarget.first { it.isPhone }
+    }
+
+    /** What rests on This phone plays on: the download loaded here, else its queue on the server. */
+    suspend fun resumePhone(phoneId: String) {
+        val download = local.now.value?.manifest?.uri
+        if (download != null) return withContext(Dispatchers.Main) { local.play(download) }
+        phone.hold(false)
+        commands.play(phoneId)
+    }
+
+    /** [id] null is This phone. */
+    suspend fun select(id: String?, name: String?) = choosing.withLock {
+        data.prefs.setSpeaker(id, name)
+        phoneTaken.value = false
     }
 
     override suspend fun voiceUri(query: String?, focus: String?): String? {

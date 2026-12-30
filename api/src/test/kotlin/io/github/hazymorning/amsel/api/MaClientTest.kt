@@ -41,7 +41,7 @@ class MaClientTest {
             answer(command) ?: if (command == "auth") listOf(FakeMaServer.recorded("2.11", "auth")) else emptyList()
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope, PATIENCE) { sameNetwork }
+        val client = MaClient(OkHttpClient(), scope, everySpeaker, PATIENCE) { sameNetwork }
         try {
             withTimeout(10_000) { block(client, fake) }
         } finally {
@@ -133,14 +133,14 @@ class MaClientTest {
     @Test fun `a connection that died unnoticed is replaced before a command is sent over it`() =
         withDeadConnections(silent = 1) { client, fake ->
             delay(PATIENCE)
-            client.call("players/cmd/play")
+            MaApi(client).play("kitchen")
             assertEquals(listOf("auth", "time", "auth", "players/cmd/play"), fake.commands())
             assertEquals(2, fake.server.requestCount)
         }
 
     @Test fun `a quiet connection that still answers is kept`() = withDeadConnections(silent = 0) { client, fake ->
         delay(PATIENCE)
-        client.call("players/cmd/play")
+        MaApi(client).play("kitchen")
         assertEquals(listOf("auth", "time", "players/cmd/play"), fake.commands())
         assertEquals(1, fake.server.requestCount)
     }
@@ -165,7 +165,7 @@ class MaClientTest {
                 client.check()
                 delay(20)
             }
-            client.call("players/cmd/play")
+            MaApi(client).play("kitchen")
             assertEquals(6, fake.server.requestCount)
         }
     }
@@ -175,7 +175,7 @@ class MaClientTest {
         val oddUser = FakeMaServer.result(buildJsonObject { put("user", buildJsonObject { put("user_id", "u1") }) })
         val fake = FakeMaServer(ours) { command, _ -> if (command == "auth") listOf(oddUser) else emptyList() }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope) { false }
+        val client = MaClient(OkHttpClient(), scope, everySpeaker) { false }
         try {
             client.start(fake.address, "token", ourId)
             val connected = withTimeout(10_000) { client.state.first { it is ConnectionState.Connected } }

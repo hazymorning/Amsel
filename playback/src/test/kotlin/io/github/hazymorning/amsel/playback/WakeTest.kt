@@ -4,6 +4,7 @@ import io.github.hazymorning.amsel.api.ConnectionState
 import io.github.hazymorning.amsel.api.FakeMaServer
 import io.github.hazymorning.amsel.api.MaApi
 import io.github.hazymorning.amsel.api.MaClient
+import io.github.hazymorning.amsel.api.everySpeaker
 import io.github.hazymorning.amsel.api.fixture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ class WakeTest {
             )
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val client = MaClient(OkHttpClient(), scope)
+        val client = MaClient(OkHttpClient(), scope, everySpeaker)
         try {
             assertEquals(ConnectionState.Idle, client.state.value)
             withTimeout(5_000) { block(MaApi(client), { client.start(fake.address, "token", fake.serverId) }, fake) }

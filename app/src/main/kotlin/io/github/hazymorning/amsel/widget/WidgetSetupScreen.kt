@@ -49,7 +49,7 @@ fun WidgetSetupRoute(widgetId: Int, wallpaper: Color?, onDone: () -> Unit, onBac
         WidgetSetupViewModel(
             widgetId,
             graph.widgets,
-            speakers = graph.playing.speakers.map { all ->
+            speakers = graph.playing.allSpeakers.map { all ->
                 all.filterNot { it.isPhone }.map { WidgetSpeaker(it.id, it.name) }
             },
             volumeLimit = graph.data.prefs.prefs.map { it?.volumeLimit ?: 0 },

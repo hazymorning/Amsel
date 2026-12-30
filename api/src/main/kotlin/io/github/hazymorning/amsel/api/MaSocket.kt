@@ -32,6 +32,7 @@ internal class MaSocket(
     private val pending = ConcurrentHashMap<String, PendingCall>()
     private val serverInfo = CompletableDeferred<ServerInfo>()
     private var socket: WebSocket? = null
+    private var sockets: NotedSockets? = null
 
     @Volatile private var endReason: Exception? = null
 
@@ -41,9 +42,14 @@ internal class MaSocket(
 
     val closed = CompletableDeferred<Unit>()
 
+    val route: SocketRoute? get() = sockets?.route
+
     suspend fun open(): ServerInfo {
         val request = Request.Builder().url(address.webSocketUrl).build()
-        socket = http.forUrl(address.baseUrl).newWebSocket(request, Listener())
+        val client = http.forUrl(address.baseUrl)
+        val noted = NotedSockets(client.socketFactory)
+        if (client.isDirectTo(address.baseUrl)) sockets = noted
+        socket = client.newBuilder().socketFactory(noted).build().newWebSocket(request, Listener())
         try {
             return withTimeoutOrNull(OPEN_TIMEOUT) { serverInfo.await() }
                 ?: throw MaConnectionException("Could not reach $address").also(::lost)
