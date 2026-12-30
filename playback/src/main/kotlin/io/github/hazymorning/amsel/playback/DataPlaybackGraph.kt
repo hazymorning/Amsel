@@ -7,6 +7,7 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import co.touchlab.kermit.Logger
 import io.github.hazymorning.amsel.api.Player
+import io.github.hazymorning.amsel.api.isGrouped
 import io.github.hazymorning.amsel.data.DataGraph
 import io.github.hazymorning.amsel.data.QueueState
 import io.github.hazymorning.amsel.data.SessionState
@@ -130,9 +131,15 @@ class DataPlaybackGraph(
     init {
         // A download plays only on this phone: selecting a speaker pauses it.
         target.onEach { if (!it.isPhone) local.pause() }.launchIn(scope + Dispatchers.Main)
-        // What plays on the phone on the way home plays on there: the speaker chosen before does not take over.
-        combine(data.speakerAccess.away, phone.audible, local.now) { away, audible, download ->
-            away == true && (audible || download != null)
+        // What the phone plays by itself on the way home plays on there: the speaker chosen before does not take over.
+        combine(
+            data.speakerAccess.away,
+            phone.audible,
+            data.speakers.players,
+            local.now,
+        ) { away, audible, players, download ->
+            val byItself = audible && !players.isGrouped(phone.id.orEmpty())
+            away == true && (byItself || download?.playing == true)
         }.distinctUntilChanged().filter { it }.onEach { selectPhone() }.launchIn(scope)
         sessionPlaying.onEach(data.session::setPlaying).launchIn(scope)
         // This phone playing behind another speaker keeps the connection open too.

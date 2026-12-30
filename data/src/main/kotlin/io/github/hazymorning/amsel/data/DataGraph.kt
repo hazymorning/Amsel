@@ -71,7 +71,8 @@ class DataGraph(
         discovery::announcedOn,
         scope,
     )
-    val speakerAccess: SpeakerAccessController = SpeakerAccessController(prefs, homeNetwork, groups, scope)
+    val speakerAccess: SpeakerAccessController =
+        SpeakerAccessController(prefs, homeNetwork, groups, session.foreground, scope)
     val pausedPlaces = PausedPlaceCheck(
         session.client.events,
         { session.user.value?.userId },

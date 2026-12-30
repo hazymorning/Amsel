@@ -6,7 +6,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,9 +14,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The speakers in the home obey only at home, unless the user allows them from anywhere. */
 class AwayFromHomeException : MaException("Away from home only This phone plays")
@@ -29,6 +31,7 @@ class SpeakerAccessController(
     private val prefs: PrefsStore,
     private val network: HomeNetworkDetector,
     private val groups: GroupMembership,
+    inFront: Flow<Boolean>,
     scope: CoroutineScope,
 ) : SpeakerAccess {
     private val _away = MutableStateFlow<Boolean?>(null)
@@ -42,8 +45,8 @@ class SpeakerAccessController(
             combine(prefs.prefs.filterNotNull().map { it.speakersFromAway }, network.atHome) { allowed, atHome ->
                 if (allowed) false else atHome?.not()
             }.distinctUntilChanged().collectLatest { away ->
-                // A Wi-Fi that drops for a moment changes nothing on the screen; speakers obey only once it is back.
-                if (away == true && wasHome) delay(SHORT_GAP_MS)
+                // In the background a speaker's media card outlasts a short Wi-Fi gap: it could not come back there.
+                if (away == true && wasHome) withTimeoutOrNull(SHORT_GAP_MS) { inFront.first { it } }
                 if (away == null) _away.compareAndSet(null, false) else _away.value = away
                 wasHome = network.atHome.value == true
             }

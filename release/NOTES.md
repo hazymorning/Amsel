@@ -3,7 +3,7 @@
 ## New
 
 - If something goes wrong, Report a problem in Settings gives you a log to send along.
-- Away from home, Amsel now plays on the phone only and leaves the speakers there alone. Control speakers when away, in Settings, changes that.
+- Away from your home Wi-Fi, the speakers disappear from Amsel and music plays on the phone. Control speakers when away, in Settings, brings them back.
 
 ## Better
 
