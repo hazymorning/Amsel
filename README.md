@@ -18,20 +18,20 @@ Amsel is a free, open-source music player for Music Assistant, made for Android.
 <br>
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/design/readme/features-dark.webp">
-  <img src="docs/design/readme/features-light.webp" alt="Amsel on phone and tablet, Home being edited, speakers in a group, the sleep timer for audiobooks and widgets in six looks">
-</picture>
-
-<br>
-<br>
-
 **The ideas behind it:**
 
 - Pleasant design with minimal branding
 - Adjustable interface, behaviour and widgets
 - Easy speaker management and grouping
 
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/readme/features-dark.webp">
+  <img src="docs/design/readme/features-light.webp" alt="Amsel on phone and tablet, Home being edited, speakers in a group, the sleep timer for audiobooks and widgets in six looks">
+</picture>
+
+<br>
 <br>
 
 <details>
